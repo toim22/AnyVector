@@ -10599,3 +10599,5 @@ fn visual_save_options_dialog() {
         assert!(h.state().docs[i].path.is_none());
     }
 }
+
+mod readme_shots;

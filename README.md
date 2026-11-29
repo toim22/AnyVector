@@ -16,6 +16,10 @@
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/01_pick_objects.png" alt="AnyVector with a poster open, the Pick tool and the Objects docker" width="100%">
+</p>
+
+<p align="center">
   <a href="#latest-versions"><strong>Download AnyVector</strong></a>
   ·
   <a href="https://github.com/toim22/AnyVector/issues">Report a bug or share an idea</a>
@@ -51,6 +55,32 @@ Your muscle memory works on day one.
   Russian, Spanish, Swedish and Turkish. You can switch languages instantly without restarting.
 - **Always up to date.** AnyVector checks for new versions in the background and installs them when you close it,
   after asking you to save your drawings.
+
+## Screenshots
+
+The tools you use every day in CorelDRAW, in the same places and with the same names.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/02_shape_tool.png" alt="Shape tool editing the nodes of a curve"><br><b>Shape tool.</b> Edit nodes and curve segments, with the node property bar and the Properties docker.</td>
+    <td width="50%"><img src="docs/screenshots/06_effects.png" alt="Blend, Contour, Drop Shadow and Extrude effects"><br><b>Interactive effects.</b> Blend, Contour, Drop Shadow and Extrude, live on the canvas, with the Blend docker.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/04_text.png" alt="Text tool with the Text docker"><br><b>Text tool.</b> Artistic and paragraph text, with the Text docker's character, paragraph and frame settings.</td>
+    <td><img src="docs/screenshots/07_powertrace.png" alt="PowerTRACE dialog tracing a bitmap"><br><b>PowerTRACE.</b> Turn bitmaps into editable vectors, with a before-and-after preview.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/05_effects_menu.png" alt="The Effects menu"><br><b>Familiar menus.</b> The Effects menu, item for item, with its bitmap effects and CorelDRAW shortcuts.</td>
+    <td><img src="docs/screenshots/09_image_adjustment_lab.png" alt="Image Adjustment Lab"><br><b>Image Adjustment Lab.</b> Temperature, tint, saturation, tones and a live histogram.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/08_print_preview.png" alt="Print Preview"><br><b>Print Preview.</b> Print styles, fitting, invert and mirror, before anything reaches the printer.</td>
+    <td><img src="docs/screenshots/03_light_theme.png" alt="Light theme with the Color docker"><br><b>Light and dark themes.</b> Shown here in Light, with the Color docker's CMYK picker.</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/10_welcome.png" alt="The Welcome screen" width="50%"><br><b>Welcome screen.</b> Start a document, open a template or pick a workspace.</td>
+  </tr>
+</table>
 
 ## Features
 
