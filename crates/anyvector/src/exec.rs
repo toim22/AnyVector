@@ -2343,13 +2343,13 @@ impl AnyVectorApp {
             Cmd::CropBitmap => bm::crop_bitmap(self),
             Cmd::QuickTrace => {
                 let o = bm::TraceOpts::quick(&self.settings.quick_trace_method);
-                bm::trace_now(self, o);
+                bm::trace_now(self, ctx, o);
             }
             Cmd::OutlineTrace(k) => bm::open_trace(self, bm::TraceOpts::profile(false, k as usize)),
             Cmd::CenterlineTrace(k) => bm::open_trace(self, bm::TraceOpts::profile(true, k as usize)),
             Cmd::RepeatLastTrace => {
                 if let Some(o) = self.dialogs.bm.last_trace.clone() {
-                    bm::trace_now(self, o);
+                    bm::trace_now(self, ctx, o);
                 }
             }
             Cmd::OpenLastTraceSettings => {

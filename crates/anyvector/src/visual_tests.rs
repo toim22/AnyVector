@@ -2134,6 +2134,209 @@ fn sample_bitmap(h: &mut Harness<'_, AnyVectorApp>) {
     }
 }
 
+/// Steps until `done` (a trace runs on its own thread); at most a minute.
+fn wait_until(h: &mut Harness<'_, AnyVectorApp>, done: impl Fn(&AnyVectorApp) -> bool) {
+    let t = std::time::Instant::now();
+    while !done(h.state()) {
+        assert!(t.elapsed().as_secs() < 60, "timed out");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.step();
+    }
+}
+
+/// Steps until the PowerTRACE dialog has the trace of its settings.
+fn wait_for_powertrace(h: &mut Harness<'_, AnyVectorApp>) {
+    wait_until(h, |app| app.dialogs.bm.trace.as_ref().is_none_or(|st| st.job.is_none() && st.result.as_ref().is_some_and(|r| r.0 == st.o)));
+}
+
+/// A noisy picture, `w`×`ht` pixels, slow to trace, selected in a new document.
+fn noisy_bitmap(h: &mut Harness<'_, AnyVectorApp>, w: u32, ht: u32) {
+    use vector_core::document::ImageData;
+    use vector_core::object::ImageObj;
+    h.state_mut().new_default_document();
+    let d = h.state_mut().doc_mut().unwrap();
+    let mut rgba = Vec::with_capacity((w * ht * 4) as usize);
+    let mut s = 12345u32;
+    for _ in 0..w * ht {
+        s = s.wrapping_mul(1103515245).wrapping_add(12345);
+        let v = (s >> 16) as u8;
+        rgba.extend_from_slice(&[v, v.wrapping_mul(3), v.wrapping_mul(7), 255]);
+    }
+    let image = d.doc.add_image(ImageData { width: w, height: ht, rgba: std::sync::Arc::new(rgba), encoded: std::sync::Arc::new(vec![]), format: "png".into(), name: "noise.png".into() });
+    let id = d.doc.new_id();
+    d.add_objects("Bitmap", vec![Object::new(id, ObjKind::Image(ImageObj { image, w: 400.0, h: 400.0 * ht as f64 / w as f64, crop: [0.0, 0.0, 1.0, 1.0], adjust: Default::default() }), Affine::translate((100.0, 100.0)), Style::default())]);
+    d.selection = vec![id];
+}
+
+fn plain_harness<'a>() -> Harness<'a, AnyVectorApp> {
+    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).build_eframe(|cc| {
+        let mut app = AnyVectorApp::new(cc);
+        app.splash = None;
+        app.pending.clear();
+        app
+    });
+    h.step();
+    h
+}
+
+/// PowerTRACE traces on its own thread: the window goes on while a large picture is traced (it
+/// froze, a Linux user reported), with how far it is over the preview. OK pressed meanwhile
+/// puts the result in once it is done.
+#[test]
+fn powertrace_traces_on_its_own_thread() {
+    let mut h = plain_harness();
+    noisy_bitmap(&mut h, 3000, 2000);
+    let before = object_count(&h);
+    h.state_mut().dialogs.bm.hold_traces = true;
+    h.state_mut().run(Cmd::OutlineTrace(2));
+    for _ in 0..2 {
+        h.step();
+    }
+    let st = h.state().dialogs.bm.trace.as_ref().expect("PowerTRACE is open");
+    assert!(st.job.is_some() && st.result.is_none(), "the trace runs on its own");
+    let shown = |h: &Harness<'_, AnyVectorApp>| {
+        let mut texts = vec![];
+        texts_drawn(h, &mut texts);
+        texts.iter().any(|(t, _)| t.starts_with("Tracing the bitmap..."))
+    };
+    assert!(shown(&h), "how far it is");
+    click_label(&mut h, "OK");
+    assert!(h.state().dialogs.bm.trace.is_some(), "OK waits for the trace");
+    h.state().dialogs.bm.trace.as_ref().unwrap().job.as_ref().expect("still tracing").ctl.hold.store(false, std::sync::atomic::Ordering::Relaxed);
+    wait_until(&mut h, |app| app.dialogs.bm.trace.is_none());
+    assert_eq!(object_count(&h), before + 1);
+    let d = h.state().doc().unwrap();
+    assert_eq!(d.doc.find(d.selection[0]).unwrap().name, "Traced bitmap");
+    assert!(!shown(&h));
+}
+
+/// Changing a setting while PowerTRACE traces stops that trace and starts one with the new
+/// settings; Cancel stops it too.
+#[test]
+fn powertrace_restarts_and_cancels() {
+    let mut h = plain_harness();
+    noisy_bitmap(&mut h, 3000, 2000);
+    let before = object_count(&h);
+    h.state_mut().dialogs.bm.hold_traces = true;
+    h.state_mut().run(Cmd::OutlineTrace(1));
+    for _ in 0..2 {
+        h.step();
+    }
+    let first = h.state().dialogs.bm.trace.as_ref().unwrap().job.as_ref().expect("tracing").ctl.clone();
+    h.state_mut().dialogs.bm.trace.as_mut().unwrap().o.colors = 3;
+    h.step();
+    let st = h.state().dialogs.bm.trace.as_ref().unwrap();
+    assert!(first.cancel.load(std::sync::atomic::Ordering::Relaxed), "the first trace stops");
+    assert_eq!(st.job.as_ref().expect("tracing again").o.colors, 3);
+    let second = st.job.as_ref().unwrap().ctl.clone();
+    click_label(&mut h, "Cancel");
+    assert!(h.state().dialogs.bm.trace.is_none());
+    assert!(second.cancel.load(std::sync::atomic::Ordering::Relaxed), "Cancel stops it");
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(object_count(&h), before);
+}
+
+/// Quick Trace runs on its own thread too: the window waits, shows how far it is after a moment
+/// and Cancel stops it. Left to finish, it puts its result in.
+#[test]
+fn quick_trace_runs_on_its_own_thread() {
+    let mut h = plain_harness();
+    noisy_bitmap(&mut h, 3000, 2000);
+    let before = object_count(&h);
+    h.state_mut().dialogs.bm.hold_traces = true;
+    h.state_mut().run(Cmd::QuickTrace);
+    h.step();
+    assert!(h.state().dialogs.bm.quick.is_some(), "tracing");
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    for _ in 0..2 {
+        h.step();
+    }
+    let ctl = h.state().dialogs.bm.quick.as_ref().expect("still tracing").job.ctl.clone();
+    click_label(&mut h, "Cancel");
+    assert!(h.state().dialogs.bm.quick.is_none());
+    assert!(ctl.cancel.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(object_count(&h), before);
+    h.state_mut().dialogs.bm.hold_traces = false;
+    h.state_mut().run(Cmd::QuickTrace);
+    h.step();
+    wait_until(&mut h, |app| app.dialogs.bm.quick.is_none());
+    assert_eq!(object_count(&h), before + 1);
+    // Repeat Last Trace the same way
+    let bitmap = h.state().doc().unwrap().page_ref().all_objects().find(|o| matches!(o.kind, ObjKind::Image(_))).unwrap().id;
+    h.state_mut().doc_mut().unwrap().selection = vec![bitmap];
+    h.state_mut().run(Cmd::RepeatLastTrace);
+    h.step();
+    wait_until(&mut h, |app| app.dialogs.bm.quick.is_none());
+    assert_eq!(object_count(&h), before + 2);
+}
+
+/// What each trace profile makes of a picture: the bitmap first, then Line Art, Logo, Detailed
+/// Logo, Clipart, Low and High Quality Image and Centerline. AnyVector's logo and a black and
+/// white one with anti-aliasing and JPEG-like noise, as it is and small.
+#[test]
+#[ignore]
+fn visual_trace_profiles() {
+    use crate::dialogs::bitmaps::TraceOpts;
+    let logo = image::load_from_memory(&std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/logo.png")).unwrap()).unwrap().to_rgba8();
+    let (lw, lh) = logo.dimensions();
+    let (bw, bh) = (420u32, 220u32);
+    let mut bw_logo = Vec::with_capacity((bw * bh * 4) as usize);
+    for y in 0..bh {
+        for x in 0..bw {
+            let mut ink = 0.0;
+            for k in 0..16 {
+                let (fx, fy) = (x as f64 + (k % 4) as f64 / 4.0 + 0.125, y as f64 + (k / 4) as f64 / 4.0 + 0.125);
+                let ring = ((fx - 110.0).hypot(fy - 110.0) - 70.0).abs() < 16.0;
+                let star = (0..5).any(|i| {
+                    let a = i as f64 * std::f64::consts::TAU / 5.0;
+                    let (dx, dy) = (fx - 110.0, fy - 110.0);
+                    (dx * a.cos() + dy * a.sin()).abs() < 5.0 && (dx * a.sin() - dy * a.cos()) > -2.0 && (dx * a.sin() - dy * a.cos()) < 40.0
+                });
+                let bar = (220.0..400.0).contains(&fx) && ((50.0..80.0).contains(&fy) || (140.0..170.0).contains(&fy));
+                let slant = (fx - 230.0 - (fy - 50.0) * 0.6).abs() < 12.0 && (50.0..170.0).contains(&fy);
+                if ring || star || bar || slant {
+                    ink += 1.0 / 16.0;
+                }
+            }
+            let i = (y * bw + x) as usize;
+            let v = (245.0 - 235.0 * ink) as i32 + ((i * 7919) % 17) as i32 - 8;
+            let v = v.clamp(0, 255) as u8;
+            bw_logo.extend_from_slice(&[v, v, v, 255]);
+        }
+    }
+    let small = image::imageops::resize(&logo, lw / 5, lh / 5, image::imageops::FilterType::Triangle);
+    let pictures: [(&str, u32, u32, &[u8]); 3] = [("logo", lw, lh, logo.as_raw()), ("logo_small", lw / 5, lh / 5, small.as_raw()), ("black_white", bw, bh, &bw_logo)];
+    let profiles: Vec<(&str, TraceOpts)> = ["Line Art", "Logo", "Detailed Logo", "Clipart", "Low Quality Image", "High Quality Image"].iter().enumerate().map(|(k, n)| (*n, TraceOpts::profile(false, k))).chain([("Centerline", TraceOpts::profile(true, 0))]).collect();
+    for (name, w, ht, rgba) in pictures {
+        let (cw, ch) = (480u32, (480.0 * ht as f64 / w as f64).ceil() as u32);
+        let mut sheet = tiny_skia::Pixmap::new(cw * 4, (ch + 24) * 2).unwrap();
+        sheet.fill(tiny_skia::Color::from_rgba8(235, 235, 235, 255));
+        let img = vector_core::document::ImageData { width: w, height: ht, rgba: std::sync::Arc::new(rgba.to_vec()), encoded: std::sync::Arc::new(vec![]), format: "png".into(), name: name.into() };
+        let doc = vector_core::Document::default();
+        for k in 0..8 {
+            let (x, y) = ((k % 4) as u32 * cw, (k / 4) as u32 * (ch + 24));
+            let mut cell = tiny_skia::Pixmap::new(cw, ch).unwrap();
+            cell.fill(tiny_skia::Color::WHITE);
+            if k == 0 {
+                let mut pm = tiny_skia::Pixmap::new(w, ht).unwrap();
+                for (d, s) in pm.pixels_mut().iter_mut().zip(rgba.chunks_exact(4)) {
+                    *d = tiny_skia::ColorU8::from_rgba(s[0], s[1], s[2], s[3]).premultiply();
+                }
+                cell.draw_pixmap(0, 0, pm.as_ref(), &tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() }, tiny_skia::Transform::from_scale(cw as f32 / w as f32, cw as f32 / w as f32), None);
+            } else {
+                let (label, o) = &profiles[k - 1];
+                let r = crate::dialogs::bitmaps::trace_for_test(o, &img);
+                vector_render::Renderer::new().render_objects(&doc, &r.objects, Affine::scale(cw as f64 / w as f64), &mut cell, &vector_render::RenderOptions { draw_page: false, ..Default::default() });
+                eprintln!("{name} {label}: {} objects, {} nodes, {} colors", r.objects.len(), r.node_count, r.palette.len());
+            }
+            sheet.draw_pixmap(x as i32, y as i32 + 24, cell.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+        }
+        sheet.save_png(out_dir().join(format!("trace_profiles_{name}.png"))).unwrap();
+    }
+}
+
 /// The Bitmaps menu: Convert To Bitmap, Straighten Image, Image Adjustment Lab, Resample, Mode
 /// (1 bit, Duotone, Paletted), Inflate Bitmap and PowerTRACE, then the commands without a dialog.
 #[test]
@@ -2159,6 +2362,7 @@ fn visual_bitmap_dialogs() {
         for _ in 0..4 {
             h.step();
         }
+        wait_for_powertrace(&mut h);
         save(&mut h, name);
         h.state_mut().dialogs.bm = Default::default();
         h.step();
@@ -2182,6 +2386,8 @@ fn visual_bitmap_dialogs() {
         h.state_mut().run(c);
         h.step();
     }
+    // Quick Trace runs on its own thread
+    wait_until(&mut h, |app| app.dialogs.bm.quick.is_none());
     save(&mut h, "bm_20_after_commands");
     let a = h.state_mut();
     let d = a.doc().unwrap();
@@ -10601,3 +10807,4 @@ fn visual_save_options_dialog() {
 }
 
 mod readme_shots;
+
