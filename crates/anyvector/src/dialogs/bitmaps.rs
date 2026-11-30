@@ -8,8 +8,10 @@ use crate::bitmaps::{self, Px};
 use crate::theme;
 use egui::{pos2, vec2, Color32, Pos2, Rect, Sense, Stroke, TextureHandle, Ui, UiBuilder, Vec2};
 use kurbo::Affine;
+use std::sync::{mpsc, Arc};
+use vector_core::document::ImageData;
 use vector_core::object::ImageObj;
-use vector_core::{Color, ObjId, ObjKind};
+use vector_core::{Color, ObjId, ObjKind, Object};
 
 // ------------------------------------------------------------------------------ state
 
@@ -30,6 +32,11 @@ pub struct BitmapDialogs {
     pub paletted_presets: Vec<(String, bitmaps::Paletted)>,
     pub inflate: Option<InflateState>,
     pub trace: Option<TraceState>,
+    /// Quick Trace or Repeat Last Trace running.
+    pub quick: Option<QuickTrace>,
+    /// Tests: the traces started are held at their first step (`Control::hold`).
+    #[cfg(test)]
+    pub hold_traces: bool,
     /// The settings of the last trace (Repeat Last Trace, Open Last Trace Settings).
     pub last_trace: Option<TraceOpts>,
     /// Bitmaps being edited in the image editor: the file, the object and its last change.
@@ -39,7 +46,7 @@ pub struct BitmapDialogs {
 
 impl BitmapDialogs {
     pub fn any_open(&self) -> bool {
-        self.convert.is_some() || self.straighten.is_some() || self.lab.is_some() || self.resample.is_some() || self.one_bit.is_some() || self.duotone.is_some() || self.paletted.is_some() || self.inflate.is_some() || self.trace.is_some()
+        self.convert.is_some() || self.straighten.is_some() || self.lab.is_some() || self.resample.is_some() || self.one_bit.is_some() || self.duotone.is_some() || self.paletted.is_some() || self.inflate.is_some() || self.trace.is_some() || self.quick.is_some()
     }
 }
 
@@ -53,6 +60,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     paletted(app, ctx);
     inflate(app, ctx);
     trace(app, ctx);
+    quick_trace(app, ctx);
 }
 
 // ------------------------------------------------------------------------------ the bitmap
@@ -70,6 +78,15 @@ pub struct Target {
 }
 
 impl Target {
+    /// The bitmap object `obj` (placed by `transform`) showing `img`.
+    fn new(obj: ObjId, transform: Affine, io: &ImageObj, img: &ImageData) -> Target {
+        let c = transform.as_coeffs();
+        let scale = (c[0].hypot(c[1]), c[2].hypot(c[3]));
+        let cw = (io.crop[2] - io.crop[0]).max(1e-6);
+        let ppi = img.width as f64 * cw / (io.w * scale.0 / 72.0).max(1e-9);
+        Target { obj, io: io.clone(), full: Px::of(img), ppi, scale }
+    }
+
     /// The pixels shown (inside the crop).
     pub fn visible(&self) -> Px {
         if self.io.crop == [0.0, 0.0, 1.0, 1.0] {
@@ -82,18 +99,18 @@ impl Target {
 
 /// The first selected object when it is a bitmap.
 pub fn target(app: &AnyVectorApp) -> Option<Target> {
+    let (o, io, img) = selected_image(app)?;
+    Some(Target::new(o.id, o.transform, io, img))
+}
+
+/// The first selected object when it is a bitmap, with its image, without copying the pixels:
+/// what is checked every frame looks here (a large photo is a lot to copy).
+fn selected_image(app: &AnyVectorApp) -> Option<(&Object, &ImageObj, &ImageData)> {
     let d = app.doc()?;
     let o = d.doc.find(*d.selection.first()?)?;
     let ObjKind::Image(io) = &o.kind else { return None };
     let img = d.doc.images.get(&io.image)?;
-    if img.width == 0 || img.height == 0 {
-        return None;
-    }
-    let c = o.transform.as_coeffs();
-    let scale = (c[0].hypot(c[1]), c[2].hypot(c[3]));
-    let cw = (io.crop[2] - io.crop[0]).max(1e-6);
-    let ppi = img.width as f64 * cw / (io.w * scale.0 / 72.0).max(1e-9);
-    Some(Target { obj: o.id, io: io.clone(), full: Px::of(img), ppi, scale })
+    (img.width > 0 && img.height > 0).then_some((o, io, img))
 }
 
 /// The color mode of the selected bitmap (`bitmaps::MODES`).
@@ -213,7 +230,7 @@ pub fn crop_bitmap(app: &mut AnyVectorApp) {
 
 /// Whether the selected bitmap is cropped (Crop Bitmap has work to do).
 pub fn is_cropped(app: &AnyVectorApp) -> bool {
-    target(app).is_some_and(|t| t.io.crop != [0.0, 0.0, 1.0, 1.0])
+    selected_image(app).is_some_and(|(_, io, _)| io.crop != [0.0, 0.0, 1.0, 1.0])
 }
 
 /// The link file of the selected bitmap's image.
@@ -2087,7 +2104,8 @@ impl TraceOpts {
     /// The settings a profile starts with.
     pub fn profile(centerline: bool, k: usize) -> TraceOpts {
         let name = if centerline { CENTER_PROFILES[k.min(1)] } else { OUTLINE_PRESETS[k.min(5)] };
-        let detail = if centerline { [66.0, 33.0][k.min(1)] } else { [60.0, 67.0, 50.0, 75.0, 50.0, 75.0][k.min(5)] };
+        // Detailed Logo keeps more detail than Logo; Clipart less
+        let detail = if centerline { [66.0, 33.0][k.min(1)] } else { [60.0, 67.0, 75.0, 50.0, 50.0, 75.0][k.min(5)] };
         let base = crate::trace::preset(name);
         TraceOpts {
             centerline,
@@ -2136,8 +2154,9 @@ fn palette_modes(app: &AnyVectorApp) -> Vec<(String, Vec<[u8; 3]>)> {
     v
 }
 
-/// The pixels a trace works on and its parameters.
-fn trace_input(app: &AnyVectorApp, o: &TraceOpts, t: &Target) -> (Px, crate::trace::TraceParams) {
+/// The pixels a trace works on and its parameters. `pal`: the palette of the color mode, when
+/// it is one.
+fn trace_input(o: &TraceOpts, t: &Target, pal: Option<&[[u8; 3]]>) -> (Px, crate::trace::TraceParams) {
     let name = if o.centerline { CENTER_PROFILES[o.profile.min(1)] } else { OUTLINE_PRESETS[o.profile.min(5)] };
     let mut p = crate::trace::preset(name);
     let mut px = t.visible();
@@ -2154,7 +2173,8 @@ fn trace_input(app: &AnyVectorApp, o: &TraceOpts, t: &Target) -> (Px, crate::tra
     }
     let side = px.w.max(px.h) as u32;
     p.max_side = match o.resample {
-        0 => side.min(1000),
+        // about 1000 pixels: large ones smaller, small ones up to 4 times as large
+        0 => (side * 4).min(1000),
         1 => side,
         _ => (side * 2).min(2400),
     };
@@ -2165,10 +2185,10 @@ fn trace_input(app: &AnyVectorApp, o: &TraceOpts, t: &Target) -> (Px, crate::tra
     p.remove_overlap = o.remove_overlap;
     p.merge_adjacent = o.merge_adjacent;
     p.palette = o.palette.clone();
-    if o.color_mode >= 4 && p.palette.is_none() {
+    if p.palette.is_none() {
         // a palette: the found colors snap to its nearest ones
-        if let Some((_, pal)) = palette_modes(app).get(o.color_mode - 4).filter(|p| !p.1.is_empty()) {
-            let found = crate::trace::trace(px.w as u32, px.h as u32, &px.p.iter().flat_map(|c| *c).collect::<Vec<u8>>(), &crate::trace::TraceParams { max_side: 200, ..p.clone() }, Affine::IDENTITY, || 0).palette;
+        if let Some(pal) = pal.filter(|p| !p.is_empty()) {
+            let found = crate::trace::trace(px.w as u32, px.h as u32, px.p.as_flattened(), &crate::trace::TraceParams { max_side: 200, ..p.clone() }, Affine::IDENTITY, || 0).palette;
             let mut snapped: Vec<[u8; 3]> = vec![];
             for c in found {
                 let n = pal.iter().min_by_key(|q| (q[0] as i32 - c.r as i32).pow(2) + (q[1] as i32 - c.g as i32).pow(2) + (q[2] as i32 - c.b as i32).pow(2)).copied().unwrap_or([0, 0, 0]);
@@ -2186,15 +2206,92 @@ fn trace_input(app: &AnyVectorApp, o: &TraceOpts, t: &Target) -> (Px, crate::tra
     (px, p)
 }
 
-/// Traces the bitmap: the objects in document space, the colors and the node count.
-fn run_trace(app: &AnyVectorApp, o: &TraceOpts, t: &Target) -> crate::trace::TraceResult {
-    let (px, p) = trace_input(app, o, t);
-    let to_doc = app.doc().and_then(|d| d.doc.find(t.obj)).map(|ob| ob.transform).unwrap_or_default() * Affine::scale_non_uniform(t.io.w / px.w as f64, t.io.h / px.h as f64);
+/// Traces the bitmap placed by `transform`: the objects in document space, the colors and the
+/// node count (None when stopped).
+fn run_trace(o: &TraceOpts, t: &Target, pal: Option<&[[u8; 3]]>, transform: Affine, ctl: &crate::trace::Control) -> Option<crate::trace::TraceResult> {
+    let (px, p) = trace_input(o, t, pal);
+    let to_doc = transform * Affine::scale_non_uniform(t.io.w / px.w as f64, t.io.h / px.h as f64);
     let mut next = 1u64 << 40;
-    crate::trace::trace(px.w as u32, px.h as u32, &px.p.iter().flat_map(|c| *c).collect::<Vec<u8>>(), &p, to_doc, || {
+    let next_id = || {
         next += 1;
         next
-    })
+    };
+    crate::trace::trace_with(px.w as u32, px.h as u32, px.p.as_flattened(), &p, to_doc, next_id, ctl)
+}
+
+/// A trace of the selected bitmap running on its own thread, so that the window goes on while a
+/// large picture is traced. Dropping it stops it.
+pub struct TraceJob {
+    /// The settings it traces with.
+    pub o: TraceOpts,
+    /// The bitmap traced.
+    pub obj: ObjId,
+    pub(crate) ctl: Arc<crate::trace::Control>,
+    rx: mpsc::Receiver<Option<crate::trace::TraceResult>>,
+    started: std::time::Instant,
+}
+
+impl TraceJob {
+    /// Traces the selected bitmap with these settings; None when no bitmap is selected.
+    pub fn start(app: &AnyVectorApp, ctx: &egui::Context, o: &TraceOpts) -> Option<TraceJob> {
+        let (ob, io, img) = selected_image(app)?;
+        let (obj, transform, io, img) = (ob.id, ob.transform, io.clone(), img.clone());
+        let pal = o.color_mode.checked_sub(4).and_then(|k| palette_modes(app).into_iter().nth(k)).map(|p| p.1);
+        let ctl = Arc::new(crate::trace::Control::default());
+        #[cfg(test)]
+        ctl.hold.store(app.dialogs.bm.hold_traces, std::sync::atomic::Ordering::Relaxed);
+        let (tx, rx) = mpsc::channel();
+        let (opts, c, repaint) = (o.clone(), ctl.clone(), ctx.clone());
+        let work = move || {
+            // the pixels are copied here, not on the window's thread
+            let t = Target::new(obj, transform, &io, &img);
+            let _ = tx.send(run_trace(&opts, &t, pal.as_deref(), transform, &c));
+            repaint.request_repaint();
+        };
+        if let Err(e) = std::thread::Builder::new().name("trace".into()).spawn(work) {
+            log::warn!("trace: no thread: {e}");
+        }
+        Some(TraceJob { o: o.clone(), obj, ctl, rx, started: std::time::Instant::now() })
+    }
+
+    /// How far it is, 0 to 1.
+    pub fn done(&self) -> f32 {
+        self.ctl.done()
+    }
+
+    /// Its result once it is done (empty when it failed); None while it runs.
+    pub fn poll(&self) -> Option<crate::trace::TraceResult> {
+        let none = || crate::trace::TraceResult { objects: vec![], palette: vec![], node_count: 0 };
+        match self.rx.try_recv() {
+            Ok(r) => Some(r.unwrap_or_else(none)),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => Some(none()),
+        }
+    }
+}
+
+impl Drop for TraceJob {
+    fn drop(&mut self) {
+        self.ctl.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Quick Trace (or Repeat Last Trace) running: its result goes into the document it started in.
+pub struct QuickTrace {
+    pub job: TraceJob,
+    doc: u64,
+    delete_original: bool,
+    group: bool,
+}
+
+/// "Tracing the bitmap... 42%" with a bar, over `r`.
+fn tracing_overlay(ui: &Ui, r: Rect, done: f32) {
+    let p = ui.painter().with_clip_rect(r);
+    p.rect_filled(r, 0.0, Color32::from_black_alpha(120));
+    let bar = Rect::from_center_size(r.center() + vec2(0.0, 12.0), vec2((r.width() - 40.0).clamp(20.0, 240.0), 6.0));
+    p.text(r.center() - vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, format!("Tracing the bitmap... {}%", (done * 100.0) as u32), egui::FontId::proportional(13.0), Color32::WHITE);
+    p.rect_filled(bar, 3.0, Color32::from_white_alpha(50));
+    p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done.clamp(0.0, 1.0), bar.height())), 3.0, theme::ACCENT());
 }
 
 pub struct TraceState {
@@ -2209,6 +2306,10 @@ pub struct TraceState {
     pub sel: Vec<usize>,
     pub picking: bool,
     pub result: Option<(TraceOpts, crate::trace::TraceResult)>,
+    /// The trace of the current settings while it runs.
+    pub job: Option<TraceJob>,
+    /// OK was pressed: the trace goes into the document once it is done.
+    pub pending_ok: bool,
     pub before: Option<TextureHandle>,
     pub after: Option<(u64, TextureHandle)>,
     pub size: Vec2,
@@ -2221,19 +2322,53 @@ pub fn open_trace(app: &mut AnyVectorApp, o: TraceOpts) {
         app.flash("Select a bitmap to trace.");
         return;
     };
-    let src = t.visible().fit(700);
-    app.dialogs.bm.trace = Some(TraceState { history: vec![o.clone()], o, obj: t.obj, preview: 0, view: View::default(), folded: [false; 5], at: 0, sel: vec![], picking: false, result: None, before: None, after: None, size: vec2(src.w as f32, src.h as f32), src });
+    let src = if t.io.crop == [0.0, 0.0, 1.0, 1.0] { t.full.fit(700) } else { t.visible().fit(700) };
+    app.dialogs.bm.trace = Some(TraceState { history: vec![o.clone()], o, obj: t.obj, preview: 0, view: View::default(), folded: [false; 5], at: 0, sel: vec![], picking: false, result: None, job: None, pending_ok: false, before: None, after: None, size: vec2(src.w as f32, src.h as f32), src });
 }
 
-/// Traces with these settings without the dialog (Quick Trace, Repeat Last Trace).
-pub fn trace_now(app: &mut AnyVectorApp, o: TraceOpts) {
-    let Some(t) = target(app) else {
+/// Traces with these settings without the dialog (Quick Trace, Repeat Last Trace), on another
+/// thread: a progress window shows when it takes a while.
+pub fn trace_now(app: &mut AnyVectorApp, ctx: &egui::Context, o: TraceOpts) {
+    let Some(job) = TraceJob::start(app, ctx, &o) else {
         app.flash("Select a bitmap to trace.");
         return;
     };
-    let r = run_trace(app, &o, &t);
+    let doc = app.doc().map(|d| d.uid).unwrap_or_default();
     app.dialogs.bm.last_trace = Some(o.clone());
-    app.apply_trace(t.obj, r.objects, o.delete_original, o.group);
+    app.dialogs.bm.quick = Some(QuickTrace { job, doc, delete_original: o.delete_original, group: o.group });
+}
+
+/// Quick Trace while it runs: the result goes in when it is done. The rest of the window waits
+/// (and shows how far it is after a moment), and Cancel stops it.
+fn quick_trace(app: &mut AnyVectorApp, ctx: &egui::Context) {
+    let Some(q) = app.dialogs.bm.quick.take() else { return };
+    if let Some(r) = q.job.poll() {
+        // still the document and the bitmap it started with
+        if app.doc().is_some_and(|d| d.uid == q.doc && d.doc.find(q.job.obj).is_some()) {
+            app.apply_trace(q.job.obj, r.objects, q.delete_original, q.group);
+        }
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    if q.job.started.elapsed() < std::time::Duration::from_millis(300) {
+        // nothing to show yet (most traces are done by then), but the clicks wait
+        egui::Modal::new(egui::Id::unique("bm_quick_trace_wait")).backdrop_color(Color32::TRANSPARENT).frame(egui::Frame::NONE).show(ctx, |_| {});
+        app.dialogs.bm.quick = Some(q);
+        return;
+    }
+    let mut cancel = false;
+    let ((), dismissed) = window(ctx, "bm_quick_trace", "Quick Trace", vec2(380.0, 128.0), |ui| {
+        let r = ui.max_rect();
+        let area = Rect::from_min_max(pos2(r.left() + 16.0, r.top() + 14.0), pos2(r.right() - 16.0, r.bottom() - 40.0));
+        ui.painter().rect_filled(area, 3.0, theme::gray(0x2a));
+        tracing_overlay(ui, area, q.job.done());
+        at(ui, Rect::from_min_max(pos2(r.right() - 96.0, r.bottom() - 30.0), pos2(r.right() - 16.0, r.bottom() - 6.0)), |ui| {
+            cancel = ui.add_sized(vec2(80.0, 24.0), egui::Button::new("Cancel")).clicked();
+        });
+    });
+    if !(cancel || dismissed) {
+        app.dialogs.bm.quick = Some(q);
+    }
 }
 
 fn sort_colors(r: &crate::trace::TraceResult, sort: usize) -> Vec<Color> {
@@ -2253,21 +2388,31 @@ fn sort_colors(r: &crate::trace::TraceResult, sort: usize) -> Vec<Color> {
 
 fn trace(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.bm.trace.take() else { return };
-    let Some(t) = target(app).filter(|t| t.obj == st.obj) else { return };
+    if selected_image(app).map(|s| s.0.id) != Some(st.obj) {
+        return;
+    }
     if st.before.is_none() {
         st.before = Some(tex(ctx, "bm_trace_before", &st.src));
     }
-    // trace again once the settings settle
+    if let Some(r) = st.job.as_ref().and_then(|j| j.poll()) {
+        if let Some(job) = st.job.take() {
+            st.result = Some((job.o.clone(), r));
+            st.after = None;
+        }
+    }
+    // trace again once the settings settle, on another thread (the one before stops)
     let settled = !ctx.input(|i| i.pointer.any_down());
-    if settled && st.result.as_ref().map(|r| &r.0) != Some(&st.o) {
-        let r = run_trace(app, &st.o, &t);
-        st.result = Some((st.o.clone(), r));
-        st.after = None;
+    let current = st.result.as_ref().is_some_and(|r| r.0 == st.o);
+    if !current && (settled || st.pending_ok) && st.job.as_ref().map(|j| &j.o) != Some(&st.o) {
+        st.job = TraceJob::start(app, ctx, &st.o);
         if st.history.get(st.at) != Some(&st.o) {
             st.history.truncate(st.at + 1);
             st.history.push(st.o.clone());
             st.at = st.history.len() - 1;
         }
+    }
+    if st.job.is_some() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
     // the result drawn as a picture (plain, or as wireframe over the bitmap)
     let key = vector_render::hash_str(&format!("{}-{}", st.history.len() * 1000 + st.at, st.preview)) ^ st.result.as_ref().map(|r| r.1.node_count as u64 * 7919 + r.1.objects.len() as u64).unwrap_or(0);
@@ -2345,6 +2490,7 @@ fn trace(app: &mut AnyVectorApp, ctx: &egui::Context) {
             }
         };
         let mut picked = None;
+        let after_rect = if st.preview == 0 { Rect::from_min_size(full.min + vec2(0.0, full.height() / 2.0 + 4.0), vec2(full.width(), full.height() / 2.0 - 4.0)) } else { full };
         match st.preview {
             0 => {
                 let a = Rect::from_min_size(full.min, vec2(full.width(), full.height() / 2.0 - 4.0));
@@ -2358,6 +2504,9 @@ fn trace(app: &mut AnyVectorApp, ctx: &egui::Context) {
             _ => {
                 picked = draw(ui, full, after.as_ref(), before.as_ref(), &mut st.view, "bm_tr_b");
             }
+        }
+        if let Some(job) = &st.job {
+            tracing_overlay(ui, after_rect.shrink(1.0), job.done());
         }
         if let (true, Some(uv)) = (st.picking, picked) {
             let c = st.src.p[((uv.y * (st.src.h - 1) as f32) as usize) * st.src.w + (uv.x * (st.src.w - 1) as f32) as usize];
@@ -2410,16 +2559,18 @@ fn trace(app: &mut AnyVectorApp, ctx: &egui::Context) {
         });
         res = bottom(ui, true, false);
     });
-    if res.0 {
-        let r = match st.result.take() {
-            Some((o, r)) if o == st.o => r,
-            _ => run_trace(app, &st.o, &t),
-        };
-        app.dialogs.bm.last_trace = Some(st.o.clone());
-        app.apply_trace(st.obj, r.objects, st.o.delete_original, st.o.group);
-    } else if !(res.1 || dismissed) {
-        app.dialogs.bm.trace = Some(st);
+    if res.1 || dismissed {
+        // the trace running, if any, stops
+        return;
     }
+    st.pending_ok |= res.0;
+    if st.pending_ok && st.job.is_none() && st.result.as_ref().is_some_and(|r| r.0 == st.o) {
+        let (o, r) = st.result.take().unwrap();
+        app.dialogs.bm.last_trace = Some(o.clone());
+        app.apply_trace(st.obj, r.objects, o.delete_original, o.group);
+        return;
+    }
+    app.dialogs.bm.trace = Some(st);
 }
 
 /// A fold-out section title of the PowerTRACE settings; true when open.
@@ -2627,4 +2778,12 @@ fn trace_settings(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut TraceState, mode
         });
         ui.add_space(8.0);
     }
+}
+
+/// The trace of `img` placed at its size in pixels, with these settings.
+#[cfg(test)]
+pub(crate) fn trace_for_test(o: &TraceOpts, img: &ImageData) -> crate::trace::TraceResult {
+    let io = ImageObj { image: 0, w: img.width as f64, h: img.height as f64, crop: [0.0, 0.0, 1.0, 1.0], adjust: Default::default() };
+    let t = Target::new(1, Affine::IDENTITY, &io, img);
+    run_trace(o, &t, None, Affine::IDENTITY, &Default::default()).unwrap()
 }

@@ -212,6 +212,7 @@ fn readme_shots() {
     for _ in 0..10 {
         h.step();
     }
+    super::wait_for_powertrace(&mut h);
     shot(&mut h, "07_powertrace");
     h.state_mut().dialogs.bm = Default::default();
     h.step();

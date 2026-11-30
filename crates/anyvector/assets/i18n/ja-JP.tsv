@@ -5751,3 +5751,4 @@ Click a step of the blend	ブレンドのステップをクリックしてくだ
 Click a node of the start object	始点オブジェクトのノードをクリックしてください
 Click the matching node of the end object	終点オブジェクトの対応するノードをクリックしてください
 Child {}{} on {}	子オブジェクト: {}{} - {}
+Tracing the bitmap... {}%	ビットマップをトレースしています... {}%
