@@ -1,11 +1,12 @@
 # AnyVector — Status
 
-Last updated: 2026-11-30.
+Last updated: 2026-12-02.
 
 ## Version history
 
 | Version | Date | What it brings |
 | --- | --- | --- |
+| [0.7.1 for Windows](RELEASE-NOTES-0.7.1-windows.md) | 2026-12-02 | Tracing a bitmap no longer freezes AnyVector and gives clean outlines (corners, smooth curves, the picture's own colors); Detailed Logo keeps more detail; the document palette's hint leaves its arrows free. |
 | [0.1.2 for Linux](RELEASE-NOTES-0.1.2-linux.md) | 2026-11-30 | Tracing a bitmap no longer freezes AnyVector and gives clean outlines (corners, smooth curves, the picture's own colors); Detailed Logo keeps more detail; "Open with" lists AnyVector once on GNOME; the document palette's hint leaves its arrows free. |
 | [0.1.1 for Linux](RELEASE-NOTES-0.1.1-linux.md) | 2026-11-25 | The AppImage carries the keyboard and X11 libraries that not every system has, so it starts there too. |
 | [0.1.0 for Linux](RELEASE-NOTES-0.1.0-linux.md) | 2026-11-24 | The first AnyVector for Linux (beta), as an AppImage and a `.deb`, on X11 and Wayland, with printing, spell check, scanning and the eyedropper. Same code as 0.7.0 for Windows. |
