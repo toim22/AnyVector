@@ -44,7 +44,15 @@ pub struct ObjUi {
     /// Move to Layer (false) or Copy to Layer (true), waiting for a click on the destination.
     pub pending: Option<bool>,
     pub last_sel: Vec<ObjId>,
+    /// The object last clicked in the list: where a Shift+click range starts.
+    pub anchor: Option<ObjId>,
     pub rename_layer: Option<((usize, usize), String)>,
+    /// The rows of the tree and what they were built from: made again only when that changes, not on every
+    /// frame (a drawing of tens of thousands of objects takes long to list).
+    rows_cache: Option<(u64, std::sync::Arc<Vec<Row>>)>,
+    /// The object the list jumps to, once: set when the selection changes, cleared when the list has gone there
+    /// (so the list can be scrolled away from the selection afterwards).
+    scroll_to: Option<ObjId>,
 }
 
 /// What the Pages docker keeps between frames.
@@ -99,7 +107,8 @@ enum Act {
     GoPage(usize),
     ClickLayer(usize, usize),
     ClickSpecial(usize, usize),
-    ClickObj(ObjId, bool),
+    /// 0 a plain click, 1 Ctrl (toggle), 2 Shift (the range from the last one clicked).
+    ClickObj(ObjId, u8),
     RenameObj(ObjId, String),
     RenameLayer(usize, usize, String),
     Toggle(Kind, usize),
@@ -162,17 +171,47 @@ fn objects_body(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut ObjUi) {
         super::hint(ui, if copy { "Click the layer to copy the selected objects to." } else { "Click the layer to move the selected objects to." });
     }
     // the tree, then the buttons at the bottom
-    let rows = build_rows(app, st);
+    let rows = cached_rows(app, st);
     let rh = 26.0 + st.size * 30.0;
     let tree_h = (ui.clip_rect().bottom() - ui.cursor().top() - 36.0).max(60.0);
     let mut acts = vec![];
-    egui::ScrollArea::vertical().id_salt("om_tree").max_height(tree_h).min_scrolled_height(tree_h).auto_shrink([false, false]).show(ui, |ui| {
+    egui::ScrollArea::vertical().id_salt("om_tree").animated(false).max_height(tree_h).min_scrolled_height(tree_h).auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
         ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, line_gray()));
-        for row in &rows {
-            draw_row(app, ui, st, row, rh, &mut acts);
+        // only the rows in view are drawn: the others are space of their height
+        let heights: Vec<f32> = rows.iter().map(|r| if matches!(r.kind, Kind::PageBand(_) | Kind::MasterBand) { 26.0 } else { rh }).collect();
+        let total: f32 = heights.iter().sum();
+        let top = ui.cursor().top();
+        let (view_top, view_bottom) = (ui.clip_rect().top() - top, ui.clip_rect().bottom() - top);
+        let (mut y, mut first, mut last) = (0.0f32, rows.len(), rows.len());
+        for (i, h) in heights.iter().enumerate() {
+            if first == rows.len() && y + h >= view_top - 1.0 {
+                first = i;
+            }
+            if y > view_bottom + 1.0 {
+                last = i;
+                break;
+            }
+            y += h;
         }
+        let first = first.min(rows.len());
+        let before: f32 = heights[..first].iter().sum();
+        // a row to bring into view (the first selected object) is scrolled to by its place, drawn or not
+        if let Some(id) = st.scroll_to.take() {
+            if let Some(k) = rows.iter().position(|r| matches!(r.kind, Kind::Obj(i) if i == id)) {
+                let at: f32 = heights[..k].iter().sum();
+                let left = ui.max_rect().left();
+                ui.scroll_to_rect(Rect::from_min_size(pos2(left, top + at), vec2(10.0, heights[k])), Some(egui::Align::Center));
+            }
+        }
+        ui.add_space(before);
+        let mut shown = before;
+        for i in first..last {
+            draw_row(app, ui, st, &rows[i], rh, &mut acts);
+            shown += heights[i];
+        }
+        ui.add_space((total - shown).max(0.0));
     });
     apply(app, st, acts);
     bottom_bar(app, ui, st);
@@ -333,6 +372,7 @@ fn follow_selection(app: &mut AnyVectorApp, st: &mut ObjUi) {
     }
     st.last_sel = d.selection.clone();
     let Some(&id) = d.selection.first() else { return };
+    st.scroll_to = Some(id);
     st.row_sel = None;
     let Some((p, l, _)) = d.doc.locate(id) else { return };
     let master = d.doc.pages[p].layers[l].master != 0;
@@ -352,6 +392,35 @@ fn follow_selection(app: &mut AnyVectorApp, st: &mut ObjUi) {
             cur = d.doc.parent_of(g);
         }
     }
+}
+
+/// The rows, from the cache when what they are made from has not changed.
+fn cached_rows(app: &AnyVectorApp, st: &mut ObjUi) -> std::sync::Arc<Vec<Row>> {
+    use std::hash::{Hash, Hasher};
+    let Some(d) = app.doc() else { return std::sync::Arc::new(vec![]) };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    d.uid.hash(&mut h);
+    d.history.revision.hash(&mut h);
+    d.selection.hash(&mut h);
+    st.last_sel.hash(&mut h);
+    app.dockers.ui.objects_filter.hash(&mut h);
+    let mut folded: Vec<_> = st.folded.iter().collect();
+    folded.sort();
+    folded.hash(&mut h);
+    let mut open: Vec<_> = st.open_groups.iter().collect();
+    open.sort();
+    open.hash(&mut h);
+    st.row_sel.hash(&mut h);
+    (app.settings.om_layers_view, app.settings.om_show_master_on_pages, d.page, d.active_loc()).hash(&mut h);
+    let key = h.finish();
+    if let Some((k, rows)) = &st.rows_cache {
+        if *k == key {
+            return rows.clone();
+        }
+    }
+    let rows = std::sync::Arc::new(build_rows(app, st));
+    st.rows_cache = Some((key, rows.clone()));
+    rows
 }
 
 fn build_rows(app: &AnyVectorApp, st: &ObjUi) -> Vec<Row> {
@@ -459,7 +528,6 @@ fn object_rows(rows: &mut Vec<Row>, st: &ObjUi, d: &crate::docview::DocView, o: 
         r.outline = o.style.outline.color;
         r.flags = [(!o.visible).then_some(false), o.locked.then_some(true), None];
         r.selected = d.selection.contains(&o.id);
-        r.scroll = first_sel == Some(o.id);
         rows.push(r);
     }
     if open || !filter.is_empty() {
@@ -610,7 +678,7 @@ fn draw_row(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut ObjUi, row: &Row, rh: 
         p.with_clip_rect(Rect::from_min_max(r.min, pos2(right - 4.0, r.max.y)).intersect(ui.clip_rect())).galley(pos2(x, cy - g.size().y / 2.0), g, theme::TEXT());
     }
     // what the clicks do
-    let ctrl = ui.input(|i| i.modifiers.ctrl || i.modifiers.shift);
+    let mode = ui.input(|i| if i.modifiers.shift { 2u8 } else if i.modifiers.ctrl || i.modifiers.command { 1 } else { 0 });
     if chevron {
         match row.kind {
             Kind::PageBand(pi) => {
@@ -640,7 +708,7 @@ fn draw_row(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut ObjUi, row: &Row, rh: 
             Kind::PageBand(pi) => acts.push(Act::GoPage(pi)),
             Kind::Layer(pi, li) => acts.push(Act::ClickLayer(pi, li)),
             Kind::Special(pi, k) => acts.push(Act::ClickSpecial(pi, k)),
-            Kind::Obj(id) => acts.push(Act::ClickObj(id, ctrl)),
+            Kind::Obj(id) => acts.push(Act::ClickObj(id, mode)),
             Kind::MasterBand => {}
         }
     }
@@ -796,7 +864,7 @@ fn apply(app: &mut AnyVectorApp, st: &mut ObjUi, acts: Vec<Act>) {
                 }
                 st.row_sel = Some((pi, k));
             }
-            Act::ClickObj(id, add) => {
+            Act::ClickObj(id, mode) => {
                 st.pending = None;
                 st.row_sel = None;
                 let activate = app.settings.om_select_activates_layer;
@@ -813,7 +881,15 @@ fn apply(app: &mut AnyVectorApp, st: &mut ObjUi, acts: Vec<Act>) {
                     }
                 }
                 let Some(d) = app.doc_mut() else { continue };
-                if add {
+                if mode == 2 && st.anchor.is_some() {
+                    // the objects listed between the last one clicked and this one
+                    let ids: Vec<ObjId> = st.rows_cache.as_ref().map(|(_, rows)| rows.iter().filter_map(|r| if let Kind::Obj(x) = r.kind { Some(x) } else { None }).collect()).unwrap_or_default();
+                    let (a, b) = (ids.iter().position(|x| Some(*x) == st.anchor), ids.iter().position(|x| *x == id));
+                    match (a, b) {
+                        (Some(a), Some(b)) => d.selection = ids[a.min(b)..=a.max(b)].to_vec(),
+                        _ => d.selection = vec![id],
+                    }
+                } else if mode == 1 {
                     if let Some(i) = d.selection.iter().position(|x| *x == id) {
                         d.selection.remove(i);
                     } else {
@@ -821,6 +897,9 @@ fn apply(app: &mut AnyVectorApp, st: &mut ObjUi, acts: Vec<Act>) {
                     }
                 } else {
                     d.selection = vec![id];
+                }
+                if mode != 2 {
+                    st.anchor = Some(id);
                 }
                 st.last_sel = d.selection.clone();
             }

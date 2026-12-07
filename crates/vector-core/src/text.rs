@@ -172,6 +172,98 @@ pub struct TextObj {
     /// them per paragraph), by paragraph number; empty = every paragraph as the text.
     #[serde(default)]
     pub paragraphs: Vec<ParaStyle>,
+    /// The Character, Paragraph and Frame styles (Object Styles docker) the text is linked to, by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub char_style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub para_style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_style: Option<String>,
+}
+
+/// What a Paragraph style sets: alignment, spacing, indents, tabs, bullets, drop cap and hyphenation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ParaProps {
+    pub align: TextAlign,
+    pub line_spacing: f64,
+    pub para_spacing: f64,
+    pub word_spacing: f64,
+    pub first_indent: f64,
+    pub left_indent: f64,
+    pub right_indent: f64,
+    #[serde(default)]
+    pub tabs: Option<Vec<TabStop>>,
+    #[serde(default)]
+    pub leader: Leader,
+    #[serde(default)]
+    pub list: Option<ListFormat>,
+    #[serde(default)]
+    pub drop_cap: Option<DropCap>,
+    #[serde(default)]
+    pub hyphenate: bool,
+    #[serde(default)]
+    pub hyphenation: Hyphenation,
+}
+
+/// What a Frame style sets: columns and their gutters, text direction and the baseline grid.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FrameProps {
+    pub columns: u32,
+    pub column_gap: f64,
+    #[serde(default)]
+    pub column_widths: Vec<(f64, f64)>,
+    #[serde(default)]
+    pub vertical: bool,
+    #[serde(default)]
+    pub align_grid: bool,
+}
+
+/// The settings of a text style: a Character, Paragraph or Frame style.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum TextStyleProps {
+    Char(CharFormat),
+    Para(ParaProps),
+    Frame(FrameProps),
+}
+
+impl ParaProps {
+    pub fn of(t: &TextObj) -> ParaProps {
+        ParaProps {
+            align: t.align,
+            line_spacing: t.line_spacing,
+            para_spacing: t.para_spacing,
+            word_spacing: t.word_spacing,
+            first_indent: t.first_indent,
+            left_indent: t.left_indent,
+            right_indent: t.right_indent,
+            tabs: t.tabs.clone(),
+            leader: t.leader.clone(),
+            list: t.list.clone(),
+            drop_cap: t.drop_cap.clone(),
+            hyphenate: t.hyphenate,
+            hyphenation: t.hyphenation.clone(),
+        }
+    }
+}
+
+impl Default for ParaProps {
+    fn default() -> Self {
+        ParaProps::of(&TextObj::artistic("", CharFormat::default()))
+    }
+}
+
+impl FrameProps {
+    pub fn of(t: &TextObj) -> FrameProps {
+        FrameProps { columns: t.columns, column_gap: t.column_gap, column_widths: t.column_widths.clone(), vertical: t.vertical, align_grid: t.align_grid }
+    }
+}
+
+impl Default for FrameProps {
+    fn default() -> Self {
+        FrameProps::of(&TextObj::artistic("", CharFormat::default()))
+    }
 }
 
 /// A paragraph's own alignment and indents; None takes the text's.
@@ -483,6 +575,9 @@ impl TextObj {
             frame_shape: None,
             wrap_obstacles: vec![],
             paragraphs: vec![],
+            char_style: None,
+            para_style: None,
+            frame_style: None,
         }
     }
     /// Drop the settings of single paragraphs, so that the text's own apply to all of them.
@@ -498,6 +593,132 @@ impl TextObj {
             p.and_then(|p| p.left_indent).unwrap_or(self.left_indent),
             p.and_then(|p| p.right_indent).unwrap_or(self.right_indent),
         )
+    }
+    /// Apply a text style to the whole text: a character style replaces the characters' formats, a paragraph
+    /// style the settings of all the paragraphs, a frame style the columns and direction.
+    pub fn apply_text_style(&mut self, p: &TextStyleProps) {
+        match p {
+            TextStyleProps::Char(f) => {
+                // the language of the text stays its own
+                let lang = std::mem::take(&mut self.format.lang);
+                self.format = f.clone();
+                self.format.lang = lang;
+                self.spans.clear();
+            }
+            TextStyleProps::Para(s) => {
+                self.align = s.align;
+                self.line_spacing = s.line_spacing;
+                self.para_spacing = s.para_spacing;
+                self.word_spacing = s.word_spacing;
+                self.first_indent = s.first_indent;
+                self.left_indent = s.left_indent;
+                self.right_indent = s.right_indent;
+                self.tabs = s.tabs.clone();
+                self.leader = s.leader.clone();
+                self.list = s.list.clone();
+                self.drop_cap = s.drop_cap.clone();
+                self.hyphenate = s.hyphenate;
+                self.hyphenation = s.hyphenation.clone();
+                self.clear_paragraph_styles();
+            }
+            TextStyleProps::Frame(s) => {
+                self.columns = s.columns;
+                self.column_gap = s.column_gap;
+                self.column_widths = s.column_widths.clone();
+                self.vertical = s.vertical;
+                self.align_grid = s.align_grid;
+            }
+        }
+    }
+    /// A style changed from `old` to `new`: only what it changed is set again, so what was formatted on
+    /// the text itself (a bold word, a paragraph's own indent) stays.
+    pub fn restyle(&mut self, old: &TextStyleProps, new: &TextStyleProps) {
+        match (old, new) {
+            (TextStyleProps::Char(o), TextStyleProps::Char(n)) => {
+                let set = |f: &mut CharFormat| {
+                    if o.font != n.font {
+                        f.font = n.font.clone();
+                    }
+                    if o.size != n.size {
+                        f.size = n.size;
+                    }
+                    if o.bold != n.bold {
+                        f.bold = n.bold;
+                    }
+                    if o.italic != n.italic {
+                        f.italic = n.italic;
+                    }
+                    if o.underline != n.underline {
+                        f.underline = n.underline;
+                    }
+                    if o.strike != n.strike {
+                        f.strike = n.strike;
+                    }
+                    if o.overline != n.overline {
+                        f.overline = n.overline;
+                    }
+                    if o.color != n.color {
+                        f.color = n.color;
+                    }
+                    if o.tracking != n.tracking {
+                        f.tracking = n.tracking;
+                    }
+                    if o.baseline_shift != n.baseline_shift {
+                        f.baseline_shift = n.baseline_shift;
+                    }
+                    if o.caps != n.caps {
+                        f.caps = n.caps;
+                    }
+                    if o.variations != n.variations {
+                        f.variations = n.variations.clone();
+                    }
+                };
+                set(&mut self.format);
+                for sp in &mut self.spans {
+                    set(&mut sp.format);
+                }
+            }
+            (TextStyleProps::Para(o), TextStyleProps::Para(n)) => {
+                macro_rules! d {
+                    ($($f:ident),*) => {$(if o.$f != n.$f { self.$f = n.$f.clone(); })*};
+                }
+                d!(align, line_spacing, para_spacing, word_spacing, first_indent, left_indent, right_indent, tabs, leader, list, drop_cap, hyphenate, hyphenation);
+                if o.align != n.align || o.first_indent != n.first_indent || o.left_indent != n.left_indent || o.right_indent != n.right_indent {
+                    // a paragraph's own settings of what changed give way
+                    for ps in &mut self.paragraphs {
+                        if o.align != n.align {
+                            ps.align = None;
+                        }
+                        if o.first_indent != n.first_indent {
+                            ps.first_indent = None;
+                        }
+                        if o.left_indent != n.left_indent {
+                            ps.left_indent = None;
+                        }
+                        if o.right_indent != n.right_indent {
+                            ps.right_indent = None;
+                        }
+                    }
+                }
+            }
+            _ => self.apply_text_style(new),
+        }
+    }
+    /// The text's settings of the kind of `p` (for a new style or Apply to Style).
+    pub fn text_style_of(&self, kind: u8) -> TextStyleProps {
+        match kind {
+            4 => TextStyleProps::Char(self.format.clone()),
+            5 => TextStyleProps::Para(ParaProps::of(self)),
+            _ => TextStyleProps::Frame(FrameProps::of(self)),
+        }
+    }
+    /// The name of the style of `kind` (4 character, 5 paragraph, 6 frame) the text is linked to.
+    pub fn style_link(&mut self, kind: u8) -> &mut Option<String> {
+        match kind {
+            4 => &mut self.char_style,
+            5 => &mut self.para_style,
+            _ => &mut self.frame_style,
+        }
     }
     pub fn paragraph(s: &str, w: f64, h: f64, format: CharFormat) -> TextObj {
         let mut t = TextObj::artistic(s, format);

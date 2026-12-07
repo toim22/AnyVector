@@ -1,0 +1,7 @@
+[package]
+name = "vector-macro"
+version.workspace = true
+edition.workspace = true
+
+# Macro projects (.gms) and the VBA language: no dependencies, so a macro file is read by this code only.
+[dependencies]

@@ -4,6 +4,7 @@ members = [
     "crates/vector-core",
     "crates/vector-render",
     "crates/vector-io",
+    "crates/vector-macro",
     "crates/anyvector",
     "xtask",
 ]
@@ -28,6 +29,7 @@ license = "Proprietary"
 [workspace.dependencies]
 vector-core = { path = "crates/vector-core" }
 vector-render = { path = "crates/vector-render" }
+vector-macro = { path = "crates/vector-macro" }
 vector-io = { path = "crates/vector-io" }
 
 serde = { version = "1", features = ["derive", "rc"] }
@@ -68,6 +70,14 @@ opt-level = 3
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# For testing changes: `cargo build --profile fast` (no LTO, many codegen units, incremental).
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 64
+incremental = true
+strip = false
 
 [patch.crates-io]
 egui = { path = "vendor/egui" }

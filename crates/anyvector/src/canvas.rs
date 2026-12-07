@@ -189,15 +189,28 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
     let ai = app.active.unwrap();
 
     // ------------------------------------------------------------------ render
+    crate::prof::lap("canvas_input");
     render_cache(app, ui.ctx(), ai, canvas);
+    crate::prof::lap("render_cache");
     let painter = ui.painter_at(canvas);
     if let Some(tex) = &app.docs[ai].cache.tex {
-        painter.image(tex.id(), canvas, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        // a texture drawn for an earlier view is moved and stretched to the current one
+        let d = &app.docs[ai];
+        let mut r = canvas;
+        if d.cache.pending != d.cache.key {
+            let m = d.view() * d.cache.tex_view.inverse();
+            let b = m.transform_rect_bbox(kurbo::Rect::new(0.0, 0.0, canvas.width() as f64, canvas.height() as f64));
+            r = Rect::from_min_max(canvas.min + egui::vec2(b.x0 as f32, b.y0 as f32), canvas.min + egui::vec2(b.x1 as f32, b.y1 as f32));
+            painter.rect_filled(canvas, 0.0, theme::DESKTOP());
+        }
+        painter.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     } else {
         painter.rect_filled(canvas, 0.0, theme::DESKTOP());
     }
     tools::update_hover_cut(app, hovered && !modal);
+    crate::prof::lap("paint_texture");
     tools::draw_overlay(app, &painter);
+    crate::prof::lap("overlay");
     crate::dockers::draw_hotspots(app, &painter, &app.docs[ai]);
     printable_area(app, &painter, ai);
     if let Some((text, r)) = finish {
@@ -233,11 +246,50 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
     }
 }
 
+/// The sketch of a line tool's pointer: the points of the line (a 14 x 12 point box) and the ones that get a
+/// node dot.
+fn line_glyph(t: ToolId) -> Option<(Vec<Pos2>, Vec<usize>)> {
+    // a curve through `n` samples of `f(0..1)`
+    let curve = |f: &dyn Fn(f32) -> Pos2| -> Vec<Pos2> { (0..=16).map(|i| f(i as f32 / 16.0)).collect() };
+    Some(match t {
+        ToolId::Polyline => (vec![pos2(0.0, 11.0), pos2(4.0, 2.0), pos2(9.0, 9.0), pos2(13.0, 0.0)], vec![0, 1, 2, 3]),
+        ToolId::TwoPointLine => (vec![pos2(0.0, 11.0), pos2(13.0, 0.0)], vec![0, 1]),
+        ToolId::Freehand => (curve(&|u| pos2(u * 13.0, 6.0 - (u * std::f32::consts::TAU * 1.5).sin() * 5.0)), vec![]),
+        ToolId::Bezier => (curve(&|u| pos2(u * 13.0, 11.0 * (1.0 - u) * (1.0 - u) * 0.0 + 11.0 - 11.0 * (3.0 * u * u - 2.0 * u * u * u))), vec![0, 16]),
+        ToolId::Pen => (curve(&|u| pos2(u * 13.0, 11.0 - 11.0 * (3.0 * u * u - 2.0 * u * u * u))), vec![0, 8]),
+        ToolId::BSpline => (curve(&|u| pos2(u * 13.0, 6.0 - (u * std::f32::consts::PI * 2.0).sin() * 5.0)), vec![0, 8, 16]),
+        ToolId::ThreePointCurve => (curve(&|u| pos2(u * 13.0, 11.0 - (u * std::f32::consts::PI).sin() * 11.0)), vec![0, 8, 16]),
+        _ => return None,
+    })
+}
+
 /// The Virtual Segment Delete pointer carries the tool's icon, as the reference's does its knife
 /// (the system pointers have no such shape), so the tool is told from the other crosshair tools
 /// (#119).
 fn cursor_badge(app: &mut AnyVectorApp, painter: &egui::Painter, pos: Option<Pos2>) {
     let Some(p) = pos else { return };
+    // the line tools carry a small sketch of their line beside the crosshair, as the reference's do
+    if app.ts.pick_target.is_none() {
+        if let Some((mut pts, mut dots)) = line_glyph(app.tool) {
+            // over the first node of the curve being drawn, where a click closes it: the sketch is a closed loop
+            let closing = matches!(app.tool, ToolId::Bezier | ToolId::Pen | ToolId::Polyline | ToolId::BSpline)
+                && app.ts.curve.len() >= if matches!(app.tool, ToolId::Bezier | ToolId::Pen) { 2 } else { 3 }
+                && app.ts.join.is_none()
+                && app.doc().is_some_and(|d| (d.to_screen(app.ts.curve[0].p) - p).length() <= 6.0);
+            if closing {
+                pts = (0..=16).map(|i| { let a = i as f32 / 16.0 * std::f32::consts::TAU; pos2(6.5 + a.sin() * 6.0, 6.0 + a.cos() * 5.5) }).collect();
+                dots = vec![0];
+            }
+            let o = p + vec2(9.0, 9.0);
+            let pts: Vec<Pos2> = pts.into_iter().map(|q| o + q.to_vec2()).collect();
+            painter.add(egui::Shape::line(pts.clone(), Stroke::new(3.0, Color32::WHITE)));
+            painter.add(egui::Shape::line(pts.clone(), Stroke::new(1.3, Color32::BLACK)));
+            for i in dots {
+                painter.circle(pts[i.min(pts.len() - 1)], 2.0, Color32::WHITE, Stroke::new(1.0, Color32::BLACK));
+            }
+            return;
+        }
+    }
     if app.tool != ToolId::VirtualDelete || !app.ts.drag.is_none() || app.ts.pick_target.is_some() {
         return;
     }
@@ -266,9 +318,6 @@ fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: 
     let mut h = std::collections::hash_map::DefaultHasher::new();
     d.uid.hash(&mut h);
     d.history.revision.hash(&mut h);
-    d.zoom.to_bits().hash(&mut h);
-    d.origin.x.to_bits().hash(&mut h);
-    d.origin.y.to_bits().hash(&mut h);
     (pw, ph).hash(&mut h);
     ppp.to_bits().hash(&mut h);
     (d.view_mode as u8).hash(&mut h);
@@ -282,9 +331,27 @@ fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: 
     (settings.proof_colors, settings.proof_env_kind, settings.proof_preserve, gamut).hash(&mut h);
     crate::dialogs::colormgmt::hash_view(settings, &d.doc.settings.color, &mut h);
     ts.ime.preview_key(d.uid).hash(&mut h);
+    let static_key = h.finish() | 1;
+    d.zoom.to_bits().hash(&mut h);
+    d.origin.x.to_bits().hash(&mut h);
+    d.origin.y.to_bits().hash(&mut h);
     let key = h.finish() | 1;
     if d.cache.key == key && d.cache.tex.is_some() {
         return;
+    }
+    // Only pan or zoom changed: keep showing the old picture, moved and stretched to the new view, and
+    // draw the real one once the view has rested (a full redraw per wheel step is what made it lag).
+    if d.cache.tex.is_some() && d.cache.key != 0 && d.cache.static_key == static_key {
+        const REST: std::time::Duration = std::time::Duration::from_millis(140);
+        if d.cache.pending != key {
+            d.cache.pending = key;
+            d.cache.since = Some(std::time::Instant::now());
+        }
+        let waited = d.cache.since.map_or(REST, |t| t.elapsed());
+        if waited < REST {
+            ctx.request_repaint_after(REST - waited + std::time::Duration::from_millis(5));
+            return;
+        }
     }
     // an input method composing (#147): the drawing shows the text as it will be once committed
     let doc = ts.ime.preview_for(d.uid).map(|p| &p.doc).unwrap_or(&d.doc);
@@ -391,6 +458,9 @@ fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: 
         None => d.cache.tex = Some(ctx.load_texture(format!("canvas{}", d.uid), img, egui::TextureOptions::NEAREST)),
     }
     d.cache.key = key;
+    d.cache.static_key = static_key;
+    d.cache.tex_view = d.view();
+    d.cache.pending = key;
 }
 
 /// View ▸ Proof Colors: the colors as the proofing environment shows them (`lut`, see

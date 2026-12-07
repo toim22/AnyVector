@@ -560,11 +560,17 @@ fn search(app: &AnyVectorApp, st: &FrUi) -> Vec<(usize, ObjId)> {
                     ok &= if st.name_case { n.contains(&st.name) } else { n.to_lowercase().contains(&st.name.to_lowercase()) };
                 }
                 if st.style_on {
-                    ok &= match (&o.object_style, st.style_by_type) {
-                        (Some(s), false) => styles.get(st.style_name).is_some_and(|x| &x.name == s),
-                        (Some(s), true) => styles.iter().find(|x| &x.name == s).is_some_and(|x| super::ostyles::KINDS[x.kind as usize] == STYLE_TYPES[st.style_type]),
-                        (None, _) => false,
-                    };
+                    let mut links: Vec<&String> = o.object_style.iter().collect();
+                    if let vector_core::ObjKind::Text(t) = &o.kind {
+                        links.extend([&t.char_style, &t.para_style, &t.frame_style].into_iter().flatten());
+                    }
+                    ok &= links.into_iter().any(|s| {
+                        if st.style_by_type {
+                            styles.iter().find(|x| &x.name == s).is_some_and(|x| super::ostyles::KINDS.get(x.kind as usize).is_some_and(|k| *k == STYLE_TYPES[st.style_type]))
+                        } else {
+                            styles.get(st.style_name).is_some_and(|x| &x.name == s)
+                        }
+                    });
                 }
                 ok
             }

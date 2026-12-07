@@ -408,6 +408,8 @@ pub struct DockerUi {
     pub script_closed: Vec<String>,
     pub script_simple: bool,
     pub script_rename: Option<(std::path::PathBuf, String)>,
+    /// Scripts docker: the GMS (VBA) projects found in the Macros folder; None = not read yet.
+    pub gms: Option<Vec<crate::macros::GmsProject>>,
     /// Color Proofing: the installed color profiles, the description of the control under the
     /// pointer (and the last one shown), and the name of a preset being saved.
     pub proof_profiles: Vec<proofing::Env>,
@@ -548,6 +550,7 @@ impl Default for DockerUi {
             script_closed: vec![],
             script_simple: false,
             script_rename: None,
+            gms: None,
             proof_profiles: vec![],
             proof_desc: None,
             proof_last_desc: None,
@@ -701,6 +704,14 @@ impl DockerState {
 pub const TAB_STRIP: f32 = 28.0;
 
 fn docker_content(app: &mut AnyVectorApp, ui: &mut Ui, d: DockerId) {
+    let t = std::time::Instant::now();
+    docker_content_inner(app, ui, d);
+    if std::env::var_os("ANYVECTOR_PROF").is_some() && t.elapsed().as_millis() >= 10 {
+        eprintln!("  docker {d:?}: {} ms", t.elapsed().as_millis());
+    }
+}
+
+fn docker_content_inner(app: &mut AnyVectorApp, ui: &mut Ui, d: DockerId) {
     match d {
         Properties => props::properties(app, ui),
         Objects => objects::objects(app, ui),

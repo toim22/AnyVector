@@ -270,6 +270,128 @@ pub fn combo(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, w: f32
     r
 }
 
+/// A list the user can type in: click the field and type to narrow the list (names that hold the typed
+/// letters, those that start with them first); Up/Down move through the matches, Enter or a click picks
+/// one, Escape leaves. Returns the item picked. `recent` are listed first while nothing is typed.
+#[allow(clippy::too_many_arguments)]
+pub fn search_combo(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, current: &str, w: f32, tip: &str, items: &[String], recent: &[String]) -> Option<String> {
+    let lw = lead.width();
+    let (rect, _) = ui.allocate_exact_size(vec2(lw + w, ROW), Sense::hover());
+    lead.paint(app, ui, rect.left_center(), true);
+    let fr = Rect::from_min_max(rect.min + vec2(lw, 0.0), rect.max);
+    let edit_id = id.with("edit");
+    let focused = ui.memory(|m| m.has_focus(edit_id));
+    let mut query: String = if focused { ui.data_mut(|d| d.get_temp::<String>(edit_id)).unwrap_or_default() } else { String::new() };
+    let hovered = ui.rect_contains_pointer(fr);
+    ui.painter().rect_filled(fr, 2.0, if hovered || focused { theme::HOVER() } else { theme::BUTTON() });
+    let er = Rect::from_min_max(fr.min + vec2(4.0, 1.0), pos2(fr.right() - 17.0, fr.bottom() - 1.0));
+    let mut te = egui::TextEdit::singleline(&mut query).id(edit_id).frame(egui::Frame::NONE).font(font()).text_color(theme::TEXT()).align(egui::Align2::LEFT_CENTER).desired_width(er.width());
+    if !focused {
+        // the current name stands in the field until it is clicked
+        te = te.hint_text(egui::RichText::new(current).color(theme::TEXT()));
+    } else {
+        te = te.hint_text(egui::RichText::new(current).color(theme::DISABLED()));
+    }
+    let r = ui.put(er, te);
+    chevron(ui.painter(), pos2(fr.right() - 9.0, fr.center().y), 3.5, ink(true));
+    if !tip.is_empty() {
+        r.clone().on_hover_text(tip);
+    }
+    let open_id = id.with("open");
+    let sel_id = id.with("sel");
+    let mut open: bool = ui.data_mut(|d| d.get_temp(open_id)).unwrap_or(false);
+    if r.gained_focus() || r.clicked() {
+        open = true;
+    }
+    // the chevron opens the list too
+    let ar = Rect::from_min_max(pos2(fr.right() - 17.0, fr.top()), fr.max);
+    if ui.interact(ar, id.with("chev"), Sense::click()).clicked() {
+        open = !open;
+        if open {
+            r.request_focus();
+        }
+    }
+    let q = query.trim().to_lowercase();
+    let mut shown: Vec<&String> = Vec::new();
+    if q.is_empty() {
+        shown.extend(recent.iter());
+        shown.extend(items.iter());
+    } else {
+        shown.extend(items.iter().filter(|f| f.to_lowercase().starts_with(&q)));
+        shown.extend(items.iter().filter(|f| {
+            let l = f.to_lowercase();
+            !l.starts_with(&q) && l.contains(&q)
+        }));
+    }
+    let mut sel: usize = ui.data_mut(|d| d.get_temp(sel_id)).unwrap_or(0);
+    if r.changed() {
+        sel = 0;
+    }
+    let mut picked: Option<String> = None;
+    if open && (focused || r.has_focus()) {
+        let (down, up, enter, esc) = ui.input(|i| (i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+        if down {
+            sel = (sel + 1).min(shown.len().saturating_sub(1));
+        }
+        if up {
+            sel = sel.saturating_sub(1);
+        }
+        if enter {
+            picked = shown.get(sel).map(|f| (*f).clone());
+        }
+        if esc {
+            open = false;
+            r.surrender_focus();
+        }
+        if down || up {
+            // keep the arrow keys from moving the text caret
+            ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+            });
+        }
+    }
+    if open {
+        let mut close = false;
+        Popup::from_response(&r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).open_bool(&mut open).show(|ui| {
+            crate::menus::menu_style(ui);
+            ui.set_min_width(w.max(160.0));
+            if shown.is_empty() {
+                ui.label("No match");
+            }
+            egui::ScrollArea::vertical().max_height(420.0).show_rows(ui, 22.0, shown.len(), |ui, range| {
+                for i in range {
+                    let f = shown[i];
+                    let on = i == sel;
+                    let resp = ui.selectable_label(on || (q.is_empty() && f == current && sel == 0 && false), f);
+                    if on && (ui.input(|i| i.key_pressed(egui::Key::ArrowDown) || i.key_pressed(egui::Key::ArrowUp))) {
+                        resp.scroll_to_me(None);
+                    }
+                    if resp.clicked() {
+                        picked = Some(f.clone());
+                        close = true;
+                    }
+                }
+            });
+        });
+        if close {
+            open = false;
+        }
+    }
+    if picked.is_some() {
+        open = false;
+        query.clear();
+        sel = 0;
+        r.surrender_focus();
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(open_id, open);
+        d.insert_temp(sel_id, sel);
+        d.insert_temp(edit_id, query);
+    });
+    picked
+}
+
 /// A value the user can type, with a chevron that lists common values (`(caption, value)`).
 #[allow(clippy::too_many_arguments)]
 pub fn edit_list(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, v: Option<f64>, fmt: Fmt, w: f32, enabled: bool, tip: &str, list: &[(String, f64)]) -> Option<f64> {

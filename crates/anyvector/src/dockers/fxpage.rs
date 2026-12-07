@@ -291,7 +291,7 @@ fn check_resp(ui: &mut Ui, on: &mut bool, label: &str) -> egui::Response {
     resp
 }
 
-fn check(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
+pub(crate) fn check(ui: &mut Ui, on: &mut bool, label: &str) -> bool {
     check_resp(ui, on, label).changed()
 }
 
