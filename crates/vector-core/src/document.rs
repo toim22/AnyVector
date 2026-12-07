@@ -380,9 +380,12 @@ pub struct ObjectStyle {
     pub name: String,
     pub style: Style,
     /// 0 a style set (outline, fill and transparency); a style of 1 the outline, 2 the fill,
-    /// 3 the transparency.
+    /// 3 the transparency, 4 the character, 5 the paragraph, 6 the frame settings of text.
     #[serde(default)]
     pub kind: u8,
+    /// The settings of a text style (kind 4 Character, 5 Paragraph, 6 Frame); `style` is unused then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<crate::text::TextStyleProps>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1428,7 +1431,17 @@ impl Document {
             return None;
         }
         match &o.kind {
-            ObjKind::Group(c) => c.iter().rev().find(|x| x.visible && self.hit_object(x, p, tol, treat_as_filled)).map(|x| x.id),
+            ObjKind::Group(c) => {
+                // what is really under the pointer (a fill, an outline, a text) comes before an unfilled
+                // shape that only counts as filled: a frame drawn over a legend's texts and icons would
+                // otherwise take every Ctrl+click and the objects under it could not be picked
+                let at = |filled: bool| c.iter().rev().find(|x| x.visible && self.hit_object(x, p, tol, filled)).map(|x| x.id);
+                if treat_as_filled {
+                    at(false).or_else(|| at(true))
+                } else {
+                    at(false)
+                }
+            }
             ObjKind::Blend(b) => {
                 let part = crate::blend_path::control_at(b, |x, part| self.hit_object(x, p, tol, treat_as_filled && part != crate::object::BlendPart::Path))?;
                 b.part(part).map(|x| x.id)
@@ -1582,17 +1595,22 @@ impl Document {
             }
             ObjKind::Text(_) | ObjKind::Image(_) | ObjKind::Table(_) => {
                 let b = self.bounds_of(o);
+                // the tolerance is in points: in the object's own units it is smaller or larger by the
+                // scale of its transform (a bitmap 1 x 1 in its own units, drawn 480 pt wide, would
+                // otherwise pick from 1440 pt away)
+                let c = o.transform.as_coeffs();
+                let (tx, ty) = (tol / c[0].hypot(c[1]).max(1e-9), tol / c[2].hypot(c[3]).max(1e-9));
                 if let ObjKind::Text(t) = &o.kind {
                     // use the transformed layout box for rotated text
                     let l = crate::text::layout(t);
                     let inv = o.transform.inverse();
                     let lp = inv * p;
-                    return l.bounds.inflate(tol, tol).contains(lp);
+                    return l.bounds.inflate(tx, ty).contains(lp);
                 }
                 let inv = o.transform.inverse();
                 let lp = inv * p;
                 let local = o.local_path().bounding_box();
-                local.inflate(tol, tol).contains(lp) || b.width() == 0.0 && false
+                local.inflate(tx, ty).contains(lp) || b.width() == 0.0 && false
             }
             // a click on the value of a dimension picks it too (#150)
             ObjKind::Dimension(d) if crate::object::dimension_text(d).hit(o.transform.inverse() * p, tol) => true,

@@ -254,6 +254,7 @@ dependencies = [
  "usvg",
  "vector-core",
  "vector-io",
+ "vector-macro",
  "vector-render",
  "windows",
  "windows-core",
@@ -4898,6 +4899,10 @@ dependencies = [
  "zune-core",
  "zune-jpegxl",
 ]
+
+[[package]]
+name = "vector-macro"
+version = "0.0.0"
 
 [[package]]
 name = "vector-render"

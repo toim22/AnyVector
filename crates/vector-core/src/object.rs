@@ -1821,9 +1821,53 @@ impl Object {
         }
     }
 
+    /// A box that holds the object's geometry, cheap to get: for a curve the box of its nodes and control
+    /// points (no allocation, no curve extrema), so it can be a little larger than `bounds()`; the same as
+    /// `bounds()` for everything else. For culling and the like, where a slightly large box is harmless.
+    pub fn quick_bounds(&self) -> Rect {
+        if let ObjKind::Path(np) = &self.kind {
+            if !self.effects.warps_geometry() {
+                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                let t = self.transform.as_coeffs();
+                let mut add = |p: Point| {
+                    let x = t[0] * p.x + t[2] * p.y + t[4];
+                    let y = t[1] * p.x + t[3] * p.y + t[5];
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x);
+                    y1 = y1.max(y);
+                };
+                let mut any = false;
+                for sp in &np.subpaths {
+                    let n = sp.nodes.len();
+                    for (i, a) in sp.nodes.iter().enumerate() {
+                        any = true;
+                        add(a.p);
+                        if i < sp.segment_count() && !a.line_out {
+                            add(a.c_out);
+                            add(sp.nodes[(i + 1) % n].c_in);
+                        }
+                    }
+                }
+                if any {
+                    return Rect::new(x0, y0, x1, y1);
+                }
+            }
+        }
+        self.bounds()
+    }
+
+    /// `visual_bounds` from `quick_bounds`.
+    pub fn quick_visual_bounds(&self) -> Rect {
+        self.visual_bounds_from(self.quick_bounds())
+    }
+
     /// Bounds including outline width and effects (for rendering invalidation and export).
     pub fn visual_bounds(&self) -> Rect {
-        let mut b = self.bounds();
+        self.visual_bounds_from(self.bounds())
+    }
+
+    fn visual_bounds_from(&self, mut b: Rect) -> Rect {
         if self.style.outline.is_visible() {
             let w = self.style.outline.width.max(1.0);
             b = b.inflate(w, w);

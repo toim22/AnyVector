@@ -33,6 +33,47 @@ fn native_roundtrip() {
 }
 
 #[test]
+fn text_styles_roundtrip() {
+    use vector_core::document::ObjectStyle;
+    use vector_core::text::{FrameProps, ParaProps, TextAlign, TextStyleProps};
+    let mut d = sample();
+    let mut cf = CharFormat::default();
+    cf.bold = true;
+    cf.size = 31.0;
+    let mut pp = ParaProps::default();
+    pp.align = TextAlign::Justify;
+    pp.first_indent = 12.0;
+    let mut fp = FrameProps::default();
+    fp.columns = 3;
+    for (n, k, p) in [("Head", 4u8, TextStyleProps::Char(cf)), ("Body", 5, TextStyleProps::Para(pp)), ("Cols", 6, TextStyleProps::Frame(fp))] {
+        d.object_styles.push(ObjectStyle { name: n.into(), style: Style::default(), kind: k, text: Some(p) });
+    }
+    if let ObjKind::Text(t) = &mut d.pages[0].layers[0].objects[3].kind {
+        t.char_style = Some("Head".into());
+        t.para_style = Some("Body".into());
+        t.frame_style = Some("Cols".into());
+    }
+    let d2 = vector_io::native::load_from_bytes(&vector_io::native::save_to_bytes(&d).unwrap()).unwrap();
+    assert_eq!(d.object_styles, d2.object_styles);
+    assert_eq!(d.pages[0].layers[0].objects, d2.pages[0].layers[0].objects);
+    // applying a style sets what it holds and leaves the rest
+    let mut t = TextObj::artistic("x", CharFormat::default());
+    t.apply_text_style(&d.object_styles[1].text.clone().unwrap());
+    assert_eq!((t.align, t.first_indent), (TextAlign::Justify, 12.0));
+    t.apply_text_style(&d.object_styles[2].text.clone().unwrap());
+    assert_eq!((t.columns, t.align), (3, TextAlign::Justify));
+    // a style edit changes what it changed and keeps the text's own formatting
+    let (mut old, mut new) = (CharFormat::default(), CharFormat::default());
+    new.size = 40.0;
+    old.bold = false;
+    let mut t = TextObj::artistic("ab", old.clone());
+    t.apply_format(0, 1, &|f: &mut CharFormat| f.bold = true);
+    t.restyle(&TextStyleProps::Char(old), &TextStyleProps::Char(new));
+    assert!(t.format_at(0).bold && !t.format_at(1).bold);
+    assert_eq!((t.format_at(0).size, t.format_at(1).size), (40.0, 40.0));
+}
+
+#[test]
 fn exports() {
     let d = sample();
     let dir = std::env::temp_dir().join("vector-io-test");

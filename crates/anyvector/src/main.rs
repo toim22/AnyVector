@@ -32,9 +32,11 @@ mod palette;
 mod platform;
 mod powerclip;
 mod printing;
+mod prof;
 mod propbar;
 mod renderer;
 mod save_dialog;
+mod macros;
 mod scripting;
 #[cfg(any(target_os = "linux", test))]
 mod screen_pick;

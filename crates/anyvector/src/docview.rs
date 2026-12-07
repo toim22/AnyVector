@@ -32,11 +32,19 @@ impl ViewMode {
 pub struct RenderCache {
     pub key: u64,
     pub tex: Option<egui::TextureHandle>,
+    /// The key without zoom and origin: when only the view moved, the texture can stand in (stretched)
+    /// until the view has rested.
+    pub static_key: u64,
+    /// The view (document to canvas points) the texture was rendered with.
+    pub tex_view: kurbo::Affine,
+    /// The view being waited on and since when.
+    pub pending: u64,
+    pub since: Option<std::time::Instant>,
 }
 
 impl Default for RenderCache {
     fn default() -> Self {
-        RenderCache { key: 0, tex: None }
+        RenderCache { key: 0, tex: None, static_key: 0, tex_view: kurbo::Affine::IDENTITY, pending: 0, since: None }
     }
 }
 

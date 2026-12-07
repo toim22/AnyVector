@@ -316,9 +316,12 @@ impl AnyVectorApp {
         }
         crate::splash::maximize_again(self, &ctx);
         self.handle_dropped_files(&ctx);
+        crate::prof::lap("head");
         crate::tools::ime::begin_frame(self);
         crate::shortcuts::handle(self, &ctx);
+        crate::prof::lap("shortcuts");
         self.process_pending(&ctx);
+        crate::prof::lap("process_pending");
         // a shadow clicked (#106) stays chosen only while its object is the selection
         for d in self.docs.iter_mut() {
             d.prune_shadow_sel();
@@ -327,6 +330,7 @@ impl AnyVectorApp {
         crate::ai::poll(self);
         self.poll_background(&ctx);
         crate::dialogs::bitmaps::poll_edits(self, &ctx);
+        crate::prof::lap("polls");
 
         if self.fullscreen_preview {
             crate::canvas::fullscreen_preview(self, ui);
@@ -353,6 +357,7 @@ impl AnyVectorApp {
             });
             crate::menus::command_bar_context(self, &r.response, BarSpot::Toolbar("Project timer"));
         }
+        crate::prof::lap("toolbars");
         self.floating_toolbars(ui.ctx());
         if self.settings.show_property_bar {
             let r = egui::Panel::top("propbar").frame(bar).exact_size(44.0).show(ui, |ui| {
@@ -360,20 +365,23 @@ impl AnyVectorApp {
             });
             crate::menus::command_bar_context(self, &r.response, BarSpot::Toolbar("Property Bar"));
         }
+        crate::prof::lap("propbar");
         if self.settings.show_status_bar {
             let r = egui::Panel::bottom("status").frame(Frame::new().fill(theme::BAR()).inner_margin(Margin::symmetric(4, 0))).exact_size(30.0).show(ui, |ui| {
                 crate::statusbar::status_bar(self, ui);
             });
             crate::menus::command_bar_context(self, &r.response, BarSpot::StatusBar);
         }
+        crate::prof::lap("statusbar");
         if self.settings.show_toolbox {
             let r = egui::Panel::left("toolbox").frame(Frame::new().fill(theme::BAR()).inner_margin(Margin { left: 2, right: 0, top: 4, bottom: 4 })).exact_size(33.0).show(ui, |ui| {
                 crate::toolbox::toolbox(self, ui);
             });
             crate::menus::command_bar_context(self, &r.response, BarSpot::Toolbar("Toolbox"));
         }
-        // the dockers docked on the left, inside the toolbox
+        crate::prof::lap("toolbox");
         crate::dockers::side_panel(self, ui, crate::dockers::DockerSide::Left);
+        crate::prof::lap("dockers_left");
         // the open palettes: the default one at the edge, the others docked to its left
         for i in 0..self.palettes.palettes.len() {
             if i == 0 && !self.settings.default_palette_visible {
@@ -385,7 +393,9 @@ impl AnyVectorApp {
             });
         }
         // the dockers docked on the right, inside the palettes
+        crate::prof::lap("palettes");
         crate::dockers::side_panel(self, ui, crate::dockers::DockerSide::Right);
+        crate::prof::lap("dockers_right");
         if self.settings.doc_palette_visible {
             egui::Panel::bottom("docpalette").frame(Frame::new().fill(theme::BG()).inner_margin(Margin::symmetric(2, 0))).exact_size(24.0).show(ui, |ui| {
                 crate::palette::document_palette(self, ui);
@@ -403,9 +413,12 @@ impl AnyVectorApp {
                 }
             }
         });
+        crate::prof::lap("central(canvas)");
         // the floating dockers, over the drawing window
         crate::dockers::floats(self, &ctx);
+        crate::prof::lap("floats");
         crate::dialogs::show(self, &ctx);
+        crate::prof::lap("dialogs");
         // an item dragged onto, along or off a command bar
         crate::customize::end_frame(self, &ctx);
         // a docker tab or group dragged to another place
@@ -413,7 +426,9 @@ impl AnyVectorApp {
         self.show_message(&ctx);
         self.process_pending(&ctx);
         self.sync_windows();
+        crate::prof::lap("sync_windows");
         self.autosave_tick();
+        crate::prof::lap("autosave");
         // window title
         let title = match self.doc() {
             Some(d) => format!("{} - [{}]", vector_core::APP_NAME, d.display_name()),
@@ -536,8 +551,11 @@ fn egui_extras_install(_ctx: &egui::Context) {}
 impl eframe::App for AnyVectorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // colors show and convert through the active document's color profiles
+        crate::prof::begin();
         crate::dialogs::colormgmt::sync(self);
+        crate::prof::lap("colormgmt");
         self.ui_impl(ui);
+        crate::prof::end();
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

@@ -287,14 +287,46 @@ impl Renderer {
         Some(arc)
     }
 
+    /// A plain shape smaller than a device pixel (zoomed far out, drawings of tens of thousands of small
+    /// objects): its bounding box is filled with its color, the coverage doing the rest, instead of
+    /// flattening, filling and stroking its outline. Only for the simple case: a solid fill or a plain
+    /// outline, no effects, transparency, blend modes, dimming or wireframe. Returns true when drawn.
+    fn tiny_object(&self, ctx: &Ctx, o: &Object, vb: Rect, target: &mut sk::Pixmap) -> bool {
+        if vb.width() >= 1.0 || vb.height() >= 1.0 || ctx.opts.wireframe || ctx.opts.dim_others.is_some() || ctx.opts.overprint {
+            return false;
+        }
+        if !matches!(o.kind, ObjKind::Path(_) | ObjKind::Rect(_) | ObjKind::Ellipse(_) | ObjKind::Polygon(_)) {
+            return false;
+        }
+        let st = &o.style;
+        if !matches!(st.transparency, Transparency::None) || st.merge != vector_core::style::MergeMode::Normal || o.effects != vector_core::object::Effects::default() || o.hinting {
+            return false;
+        }
+        let color = match (&st.fill, st.outline.is_visible()) {
+            (Fill::Solid(c), _) => *c,
+            (Fill::None, true) => match st.outline.color {
+                Some(c) => c,
+                None => return false,
+            },
+            (Fill::None, false) => return true,
+            _ => return false,
+        };
+        let Some(r) = sk::Rect::from_ltrb(vb.x0 as f32, vb.y0 as f32, (vb.x1.max(vb.x0 + 1e-3)) as f32, (vb.y1.max(vb.y0 + 1e-3)) as f32) else { return false };
+        target.fill_rect(r, &paint_solid(color, true), sk::Transform::identity(), None);
+        true
+    }
+
     fn render_object(&mut self, ctx: &Ctx, o: &Object, target: &mut sk::Pixmap) {
         if !o.visible || (ctx.opts.printing && !o.printable) || ctx.opts.hidden.contains(&o.id) {
             return;
         }
         // cull
-        let vb = ctx.view.transform_rect_bbox(o.visual_bounds());
+        let vb = ctx.view.transform_rect_bbox(o.quick_visual_bounds());
         let canvas = Rect::new(0.0, 0.0, target.width() as f64, target.height() as f64);
         if !matches!(o.kind, ObjKind::Symbol(_)) && vb.intersect(canvas).area() <= 0.0 && vb.width() > 0.0 && vb.height() > 0.0 {
+            return;
+        }
+        if self.tiny_object(ctx, o, vb, target) {
             return;
         }
         let dimmed = ctx.opts.dim_others.as_ref().map(|(keep, a)| (!keep.contains(&o.id), *a)).filter(|x| x.0).map(|x| x.1);
@@ -479,14 +511,25 @@ impl Renderer {
                 // contents clipped
                 let fp = frame.world_path();
                 if let Some(path) = to_sk_path(&fp) {
-                    let mut mask = sk::Mask::new(target.width(), target.height()).unwrap();
-                    mask.fill_path(&path, sk::FillRule::Winding, aa, to_sk(view));
-                    let mut layer = sk::Pixmap::new(target.width(), target.height()).unwrap();
-                    for c in contents {
-                        self.render_object(ctx, c, &mut layer);
+                    // only the part of the screen the frame covers: a layer and mask of the whole
+                    // viewport per PowerClip cost tens of ms each in a drawing with many of them
+                    let canvas = Rect::new(0.0, 0.0, target.width() as f64, target.height() as f64);
+                    // 256 px around it: effects and lenses in the contents read past the frame's edge
+                    let fb = ctx.view.transform_rect_bbox(fp.bounding_box()).inflate(256.0, 256.0).intersect(canvas);
+                    let (x0, y0) = (fb.x0.floor() as i32, fb.y0.floor() as i32);
+                    let (lw, lh) = ((fb.x1.ceil() as i32 - x0).max(0) as u32, (fb.y1.ceil() as i32 - y0).max(0) as u32);
+                    let shift = Affine::translate((-x0 as f64, -y0 as f64));
+                    if lw > 0 && lh > 0 && !contents.is_empty() {
+                        let mut mask = sk::Mask::new(lw, lh).unwrap();
+                        mask.fill_path(&path, sk::FillRule::Winding, aa, to_sk(shift * view));
+                        let mut layer = sk::Pixmap::new(lw, lh).unwrap();
+                        let sub = Ctx { doc: ctx.doc, view: shift * ctx.view, opts: ctx.opts };
+                        for c in contents {
+                            self.render_object(&sub, c, &mut layer);
+                        }
+                        layer.apply_mask(&mask);
+                        target.draw_pixmap(x0, y0, layer.as_ref(), &sk::PixmapPaint::default(), sk::Transform::identity(), None);
                     }
-                    layer.apply_mask(&mask);
-                    target.draw_pixmap(0, 0, layer.as_ref(), &sk::PixmapPaint::default(), sk::Transform::identity(), None);
                     if contents.is_empty() && ctx.opts.show_powerclip_frames && !ctx.opts.printing {
                         // empty frame: diagonal lines
                         let b = fp.bounding_box();
@@ -498,7 +541,9 @@ impl Renderer {
                         if let Some(xp) = to_sk_path(&x) {
                             let mut st = sk::Stroke::default();
                             st.width = 0.0;
-                            target.stroke_path(&xp, &paint_solid(Color::rgb(128, 128, 128), aa), &st, to_sk(view), Some(&mask));
+                            let mut full = sk::Mask::new(target.width(), target.height()).unwrap();
+                            full.fill_path(&path, sk::FillRule::Winding, aa, to_sk(view));
+                            target.stroke_path(&xp, &paint_solid(Color::rgb(128, 128, 128), aa), &st, to_sk(view), Some(&full));
                         }
                     }
                 }

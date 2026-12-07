@@ -1771,12 +1771,17 @@ pub fn scripts(app: &mut AnyVectorApp, ui: &mut Ui) {
             }
         }
     }
+    let mut run_gms: Option<(std::path::PathBuf, String, String)> = None;
+    gms_section(app, ui, &mut run_gms);
     if let Some(e) = &app.dockers.ui.script_error {
         ui.add_space(4.0);
         ui.label(egui::RichText::new(e).color(egui::Color32::from_rgb(0xe8, 0x6a, 0x6a)));
     }
     if let Some(p) = run {
         run_script_file(app, &p);
+    }
+    if let Some((p, m, n)) = run_gms {
+        run_gms_macro(app, &p, &m, &n);
     }
     if let Some(p) = edit {
         edit_script_file(app, &p);
@@ -1792,6 +1797,88 @@ pub fn scripts(app: &mut AnyVectorApp, ui: &mut Ui) {
     if let Some(d) = unload {
         app.settings.script_folders.retain(|x| *x != d);
         app.settings.save();
+    }
+}
+
+/// The VBA macros (GMS projects) of the Macros folder: projects, then their macros; a double click runs one.
+fn gms_section(app: &mut AnyVectorApp, ui: &mut Ui, run: &mut Option<(std::path::PathBuf, String, String)>) {
+    let dir = crate::macros::macros_dir();
+    let open = !app.dockers.ui.script_closed.iter().any(|k| k == "gms");
+    let (r, chev) = list_row(app, ui, 0, Some(Some(open)), "macro_manager", "VBA macros (GMS)", None);
+    if chev || r.clicked() {
+        toggle_fold(app, "gms");
+    }
+    r.on_hover_text(dir.display().to_string());
+    if !open {
+        return;
+    }
+    if app.dockers.ui.gms.is_none() {
+        app.dockers.ui.gms = Some(crate::macros::list(&dir));
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(22.0);
+        if ui.button("Import GMS...").on_hover_text("Copy .gms files into AnyVector's Macros folder (the originals are not touched)").clicked() {
+            let _ = std::fs::create_dir_all(&dir);
+            let mut dlg = rfd::FileDialog::new().set_title("Import GMS").add_filter("CorelDRAW macros", &["gms"]);
+            if let Some(c) = dirs::config_dir().map(|c| c.join("Corel")).filter(|c| c.is_dir()) {
+                dlg = dlg.set_directory(c);
+            }
+            for f in dlg.pick_files().unwrap_or_default() {
+                let stem = f.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Macro".into());
+                let mut to = dir.join(format!("{stem}.gms"));
+                let mut k = 2;
+                while to.exists() {
+                    to = dir.join(format!("{stem} {k}.gms"));
+                    k += 1;
+                }
+                if let Err(e) = std::fs::copy(&f, &to) {
+                    app.dockers.ui.script_error = Some(format!("Could not import {}: {e}", f.display()));
+                }
+            }
+            app.dockers.ui.gms = None;
+        }
+        if ui.button("Refresh").clicked() {
+            app.dockers.ui.gms = None;
+        }
+    });
+    let Some(list) = app.dockers.ui.gms.take() else { return };
+    if list.is_empty() {
+        ui.label(egui::RichText::new("No GMS files yet: use Import GMS.").weak());
+    }
+    for pr in &list {
+        let key = format!("gms:{}", pr.path.display());
+        let fopen = !app.dockers.ui.script_closed.contains(&key);
+        let label = if pr.locked { format!("{} (locked)", pr.name) } else { pr.name.clone() };
+        let (r, chev) = list_row(app, ui, 1, Some(Some(fopen)), "open", label.as_str(), None);
+        if chev || r.clicked() {
+            toggle_fold(app, &key);
+        }
+        r.on_hover_text(pr.path.display().to_string());
+        if !fopen {
+            continue;
+        }
+        for (m, p) in &pr.macros {
+            let (r, _) = list_row(app, ui, 2, Some(None), "script", format!("{m}.{p}"), None);
+            if r.double_clicked() {
+                *run = Some((pr.path.clone(), m.clone(), p.clone()));
+            }
+            r.on_hover_text("Double-click to run");
+        }
+        for n in &pr.notes {
+            ui.label(egui::RichText::new(n).weak().small());
+        }
+    }
+    app.dockers.ui.gms = Some(list);
+}
+
+fn run_gms_macro(app: &mut AnyVectorApp, path: &std::path::Path, module: &str, proc: &str) {
+    let Some(d) = app.doc_mut() else {
+        app.dockers.ui.script_error = Some("Open a document first".into());
+        return;
+    };
+    match crate::macros::run(d, path, module, proc) {
+        Ok(()) => app.dockers.ui.script_error = None,
+        Err(e) => app.dockers.ui.script_error = Some(format!("{module}.{proc}: {e}")),
     }
 }
 

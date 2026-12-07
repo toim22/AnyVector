@@ -72,22 +72,7 @@ pub fn font_list(app: &mut AnyVectorApp, ui: &mut Ui, lead: fields::Lead, w: f32
     let fmt = format(app);
     let families: Vec<String> = vector_core::text::fonts().lock().families().to_vec();
     let recent = app.ts.recent_fonts.clone();
-    let mut chosen: Option<String> = None;
-    fields::combo(app, ui, lead, &fmt.font, w, true, tip, |_, ui| {
-        for f in &recent {
-            if ui.selectable_label(*f == fmt.font, egui::RichText::new(f).strong()).clicked() {
-                chosen = Some(f.clone());
-            }
-        }
-        if !recent.is_empty() {
-            ui.separator();
-        }
-        for f in &families {
-            if ui.selectable_label(*f == fmt.font, f).clicked() {
-                chosen = Some(f.clone());
-            }
-        }
-    });
+    let chosen = fields::search_combo(app, ui, egui::Id::new("pb_font"), lead, &fmt.font, w, tip, &families, &recent);
     if let Some(f) = chosen {
         app.ts.recent_fonts.retain(|x| *x != f);
         app.ts.recent_fonts.insert(0, f.clone());

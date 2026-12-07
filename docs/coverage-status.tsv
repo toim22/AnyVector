@@ -570,7 +570,7 @@ docker	Objects	partial	matches the reference; no drag and drop of layers and obj
 docker	Pages	partial	matches the reference; the Custom multipage arrangement is horizontal
 docker	Comments	partial	matches the reference; no anonymous mode
 docker	Object Data	partial	matches the reference; no Application Defaults, field formats or Print
-docker	Object Styles	partial	matches the reference; the style editor is simpler, Character/Paragraph/Frame styles are disabled
+docker	Object Styles	partial	matches the reference; the style editor is simpler; Character, Paragraph and Frame styles: create from text, apply (selected characters while editing), edit, rename, delete, linked texts follow; tab stops, bullets and drop cap are kept from the text but not edited in the docker
 docker	Symbols	partial	matches the reference; Network Symbols is empty
 docker	Find and Replace	partial	matches the reference; Pantone queries find nothing, Color model or palette replace is disabled
 docker	Export	partial	matches the reference; the export list cannot be reordered by dragging
@@ -608,7 +608,7 @@ docker	Links and Rollovers	partial	matches the reference; the hotspot is always 
 docker	Sources	partial	matches the reference; only bitmaps can be linked
 docker	Views	partial	matches the reference; views are not listed in the zoom list
 docker	History	partial	matches the reference; no Save as a script
-docker	Scripts	partial	matches the reference; scripts are Rhai
+docker	Scripts	partial	matches the reference; scripts are Rhai; VBA macros (GMS): import, list and run a CorelDRAW object-model subset; no UserForms
 menu	Window > Dockers > Properties	done	opens the docker (its status is in the Dockers table)
 menu	Window > Dockers > Objects	done	opens the docker (its status is in the Dockers table)
 menu	Window > Dockers > Pages	done	opens the docker (its status is in the Dockers table)
