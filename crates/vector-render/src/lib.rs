@@ -3,15 +3,20 @@
 pub mod bitfx;
 pub mod bitfx_art;
 pub mod fx;
+pub mod known;
 
-use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape, Vec2};
+use kurbo::{Affine, BezPath, PathEl, PathSeg, Point, Rect, Shape, Vec2};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tiny_skia as sk;
 use vector_core::color::Color;
+use vector_core::contour;
 use vector_core::document::{Document, ImageData};
+use vector_core::extrude;
 use vector_core::geom;
 use vector_core::object::*;
+use vector_core::perspective::Projective;
 use vector_core::style::*;
 use vector_core::text;
 
@@ -37,6 +42,11 @@ pub struct RenderOptions {
     pub antialias: bool,
     /// Simulate overprints: objects set to overprint multiply with what is below them.
     pub overprint: bool,
+    /// What is known of the objects of the document, when it is drawn again as it is.
+    pub known: Option<Arc<known::Known>>,
+    /// Drawn to be looked at in a window, not for a file or a printer: the lines of dimensions are
+    /// at least one full pixel wide (#179).
+    pub on_screen: bool,
 }
 
 impl Default for RenderOptions {
@@ -54,6 +64,8 @@ impl Default for RenderOptions {
             editing_powerclip: None,
             antialias: true,
             overprint: false,
+            known: None,
+            on_screen: false,
         }
     }
 }
@@ -153,19 +165,22 @@ fn image_to_local(img: &ImageObj, iw: f64, ih: f64) -> Affine {
     Affine::scale_non_uniform(img.w / (cw * iw), img.h / (ch * ih)) * Affine::translate((-c[0] * iw, -c[1] * ih))
 }
 
-/// Rendering context for one pass.
+/// Draws documents. Its clones share what they keep from one picture to the next, so that a thread
+/// can draw a picture while another one draws one too.
+#[derive(Clone, Default)]
 pub struct Renderer {
+    kept: Arc<Mutex<Kept>>,
+    /// Set by another thread to give up the page being drawn: what is left of it is skipped.
+    pub stop: Option<Arc<AtomicBool>>,
+}
+
+/// What a renderer keeps from one picture to the next.
+#[derive(Default)]
+struct Kept {
     images: HashMap<(u64, usize, u64), Arc<sk::Pixmap>>,
     /// The light gray copies of the images that Wireframe view shows (same keys as `images`).
     ghosts: HashMap<(u64, usize, u64), Arc<sk::Pixmap>>,
-    geo_cache: HashMap<ObjId, (u64, Arc<Vec<(BezPath, Fill, Option<Color>)>>)>,
-    pattern_cache: HashMap<String, Arc<sk::Pixmap>>,
-}
-
-impl Default for Renderer {
-    fn default() -> Self {
-        Renderer::new()
-    }
+    patterns: HashMap<String, Arc<sk::Pixmap>>,
 }
 
 struct Ctx<'a> {
@@ -176,14 +191,16 @@ struct Ctx<'a> {
 
 impl Renderer {
     pub fn new() -> Renderer {
-        Renderer { images: HashMap::new(), ghosts: HashMap::new(), geo_cache: HashMap::new(), pattern_cache: HashMap::new() }
+        Renderer::default()
+    }
+
+    /// What the renderer keeps. Locked only to look something up or to add it, never while drawing.
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn clear_caches(&mut self) {
-        self.images.clear();
-        self.ghosts.clear();
-        self.geo_cache.clear();
-        self.pattern_cache.clear();
+        *self.kept() = Kept::default();
     }
 
     /// Render a page. `view` maps document points to device pixels of `target`.
@@ -231,7 +248,7 @@ impl Renderer {
     /// in sight while the vectors are edited. Made once per image and adjustment.
     fn ghost_pixmap(&mut self, doc: &Document, id: u64, adjust: &ImageAdjust) -> Option<Arc<sk::Pixmap>> {
         let key = Self::image_key(doc, id, adjust)?;
-        if let Some(p) = self.ghosts.get(&key) {
+        if let Some(p) = self.kept().ghosts.get(&key) {
             return Some(p.clone());
         }
         let src = self.image_pixmap(doc, id, adjust)?;
@@ -250,14 +267,14 @@ impl Renderer {
             px[2] = v;
         }
         let arc = Arc::new(pm);
-        self.ghosts.insert(key, arc.clone());
+        self.kept().ghosts.insert(key, arc.clone());
         Some(arc)
     }
 
     fn image_pixmap(&mut self, doc: &Document, id: u64, adjust: &ImageAdjust) -> Option<Arc<sk::Pixmap>> {
         let key = Self::image_key(doc, id, adjust)?;
         let data: &ImageData = doc.images.get(&id)?;
-        if let Some(p) = self.images.get(&key) {
+        if let Some(p) = self.kept().images.get(&key) {
             return Some(p.clone());
         }
         let mut pm = sk::Pixmap::new(data.width.max(1), data.height.max(1))?;
@@ -283,18 +300,32 @@ impl Renderer {
             fx::invert(&mut pm);
         }
         let arc = Arc::new(pm);
-        self.images.insert(key, arc.clone());
+        self.kept().images.insert(key, arc.clone());
         Some(arc)
     }
 
     fn render_object(&mut self, ctx: &Ctx, o: &Object, target: &mut sk::Pixmap) {
+        if self.stop.as_ref().is_some_and(|s| s.load(Ordering::Relaxed)) {
+            return;
+        }
         if !o.visible || (ctx.opts.printing && !o.printable) || ctx.opts.hidden.contains(&o.id) {
             return;
         }
+        let symbols = ctx.doc.has_symbols(o);
+        if symbols && !ctx.opts.wireframe {
+            // a symbol doesn't know its box, which these are drawn in
+            let e = &o.effects;
+            let dimmed = ctx.opts.dim_others.as_ref().is_some_and(|(keep, _)| !keep.contains(&o.id));
+            let shadows = o.cast_shadow().is_some() || e.block_shadow.is_some() || e.inner_shadow.is_some();
+            let look = o.style.transparency != Transparency::None || o.style.merge != MergeMode::Normal || !e.bitmap.is_empty() || e.bevel.is_some() || o.shown_lens().is_some();
+            if dimmed || shadows || look || e.extrude.is_some() || e.contour.is_some() || (o.hinting && !ctx.opts.printing) {
+                return self.render_object(ctx, &ctx.doc.with_symbols_opened(o), target);
+            }
+        }
         // cull
-        let vb = ctx.view.transform_rect_bbox(o.visual_bounds());
+        let vb = ctx.view.transform_rect_bbox(known::visual_bounds(ctx.opts.known.as_deref(), o));
         let canvas = Rect::new(0.0, 0.0, target.width() as f64, target.height() as f64);
-        if !matches!(o.kind, ObjKind::Symbol(_)) && vb.intersect(canvas).area() <= 0.0 && vb.width() > 0.0 && vb.height() > 0.0 {
+        if !symbols && out_of_sight(vb, canvas) {
             return;
         }
         let dimmed = ctx.opts.dim_others.as_ref().map(|(keep, a)| (!keep.contains(&o.id), *a)).filter(|x| x.0).map(|x| x.1);
@@ -421,39 +452,28 @@ impl Renderer {
         if ctx.opts.wireframe {
             return self.render_wire(ctx, o, target);
         }
-        if let Some(l) = &o.effects.lens {
-            // a lens shows what is under it, changed; its own fill is not drawn
-            return self.render_lens(ctx, o, l, target);
+        if let Some(l) = o.shown_lens() {
+            // a lens shows what is under it, changed; its own fill is not drawn, but can give it
+            // its color
+            return self.render_lens(ctx, o, &l, target);
         }
         // shadows / extrusions behind the object
-        if let Some(s) = &o.effects.drop_shadow {
+        if let Some(s) = o.cast_shadow() {
             self.render_drop_shadow(ctx, o, s, target);
         }
         if let Some(b) = &o.effects.block_shadow {
             self.render_block_shadow(ctx, o, b, target);
         }
-        if let Some(e) = &o.effects.extrude {
-            if !matches!(e.kind, 1 | 3 | 5) {
-                self.render_extrude(ctx, o, e, target);
-            }
-        }
+        let extruded = extrude::faces(o);
+        self.render_faces(ctx, &extruded.behind, target);
         if let Some(c) = &o.effects.contour {
             if c.dir == ContourDir::Outside {
                 self.render_contour(ctx, o, c, target);
             }
         }
         self.render_body(ctx, o, target);
-        if let Some(e) = &o.effects.extrude {
-            if matches!(e.kind, 1 | 3 | 5) && !e.bevel_only {
-                // front extrusions come toward the viewer: drawn over the object, capped with its fill
-                self.render_extrude(ctx, o, e, target);
-                let cap = extrude_back(o.world_path().bounding_box(), e) * o.world_path();
-                self.fill_path_simple(&cap, extrude_far_color(o, e), ctx.view, target, ctx.opts.antialias);
-            }
-            if e.bevel.is_some() && !e.bevel_only {
-                self.render_bevel(ctx, o, &o.world_path(), e, target);
-            }
-        }
+        // front extrusions come toward the viewer, and the bevel is cut into the object
+        self.render_faces(ctx, &extruded.front, target);
     }
 
     /// The object itself, without the effects drawn behind or in front of it.
@@ -465,6 +485,7 @@ impl Renderer {
                 for c in children {
                     self.render_object(ctx, c, target);
                 }
+                self.render_inside_contour(ctx, o, target);
             }
             ObjKind::PowerClip { contents, .. } if ctx.opts.editing_powerclip == Some(o.id) => {
                 for c in contents {
@@ -472,21 +493,19 @@ impl Renderer {
                 }
             }
             ObjKind::PowerClip { frame, contents } => {
-                // frame fill
-                let mut f2 = (**frame).clone();
-                let outline = std::mem::replace(&mut f2.style.outline, Outline::none());
-                self.render_object(ctx, &f2, target);
+                // the frame's fill lies under the contents, its outline over them
+                let (under, over) = vector_core::look::frame_halves(frame);
+                self.render_object(ctx, &under, target);
                 // contents clipped
                 let fp = frame.world_path();
                 if let Some(path) = to_sk_path(&fp) {
                     let mut mask = sk::Mask::new(target.width(), target.height()).unwrap();
-                    mask.fill_path(&path, sk::FillRule::Winding, aa, to_sk(view));
+                    mask.fill_path(&path, if frame.clips_even_odd() { sk::FillRule::EvenOdd } else { sk::FillRule::Winding }, aa, to_sk(view));
                     let mut layer = sk::Pixmap::new(target.width(), target.height()).unwrap();
                     for c in contents {
                         self.render_object(ctx, c, &mut layer);
                     }
-                    layer.apply_mask(&mask);
-                    target.draw_pixmap(0, 0, layer.as_ref(), &sk::PixmapPaint::default(), sk::Transform::identity(), None);
+                    draw_masked(&layer, &mask, &path, view, target);
                     if contents.is_empty() && ctx.opts.show_powerclip_frames && !ctx.opts.printing {
                         // empty frame: diagonal lines
                         let b = fp.bounding_box();
@@ -502,27 +521,31 @@ impl Renderer {
                         }
                     }
                 }
-                f2.style.outline = outline;
-                f2.style.fill = Fill::None;
-                self.render_object(ctx, &f2, target);
+                if let Some(over) = &over {
+                    self.render_object(ctx, over, target);
+                }
             }
             ObjKind::Blend(b) => {
                 // the path a blend follows is drawn with its own style, under the blend
-                if let Some(p) = &b.path {
-                    self.render_object(ctx, &p.obj, target);
+                for x in b.stacked(&known::steps(ctx.opts.known.as_deref(), o, b)) {
+                    self.render_object(ctx, x, target);
                 }
-                self.render_object(ctx, &b.start, target);
-                for step in vector_core::object::blend_steps(b, || 0) {
-                    self.render_object(ctx, &step, target);
-                }
-                self.render_object(ctx, &b.end, target);
             }
             ObjKind::Symbol(sid) => {
                 if let Some(def) = ctx.doc.symbols.iter().find(|s| s.id == *sid) {
-                    for c in &def.objects {
+                    let place = |c: &Object| {
                         let mut c2 = c.clone();
                         c2.apply_transform(o.transform);
-                        self.render_object(ctx, &c2, target);
+                        c2
+                    };
+                    let bounds = ctx.opts.known.as_deref().and_then(|k| k.placed(o, || def.objects.iter().map(|c| place(c).visual_bounds()).collect()));
+                    let canvas = Rect::new(0.0, 0.0, target.width() as f64, target.height() as f64);
+                    for (i, c) in def.objects.iter().enumerate() {
+                        // what is known to be out of sight isn't put in its place to find that out
+                        if !ctx.doc.has_symbols(c) && bounds.and_then(|b| b.get(i)).is_some_and(|b| out_of_sight(view.transform_rect_bbox(*b), canvas)) {
+                            continue;
+                        }
+                        self.render_object(ctx, &place(c), target);
                     }
                 }
             }
@@ -536,20 +559,14 @@ impl Renderer {
                     st.outline.color = Some(Color::BLACK);
                 }
                 st.fill = Fill::None;
-                self.stroke(ctx, &path, &st.outline, o, target, None);
+                let crisp = |p: BezPath| if ctx.opts.on_screen { on_whole_pixels(&p, st.outline.width, view) } else { p };
+                self.stroke(ctx, &crisp(path), &st.outline, o, target, None);
                 // the value where its placement puts it (the box around it is part of the lines)
                 let tp = o.transform * dimension_text(d).path();
                 let c = st.outline.color.unwrap_or(Color::BLACK);
                 self.fill_path_simple(&tp, c, view, target, aa);
-                if d.kind == vector_core::object::DimensionKind::Callout && d.callout_shape > 0 && !tp.elements().is_empty() {
-                    let g = d.callout_gap.max(0.0);
-                    let r = tp.bounding_box().inflate(g, g);
-                    let shape = match d.callout_shape {
-                        1 => r.to_path(0.1),
-                        2 => kurbo::RoundedRect::from_rect(r, (r.height() / 4.0).min(8.0)).to_path(0.1),
-                        _ => kurbo::Ellipse::from_rect(r.inflate(r.width() * 0.2, r.height() * 0.3)).to_path(0.1),
-                    };
-                    self.stroke(ctx, &shape, &st.outline, o, target, None);
+                if let Some(shape) = (!tp.elements().is_empty()).then(|| callout_outline(d, tp.bounding_box())).flatten() {
+                    self.stroke(ctx, &crisp(shape), &st.outline, o, target, None);
                 }
             }
             _ => {
@@ -557,13 +574,10 @@ impl Renderer {
                 if o.style.outline.behind_fill {
                     self.stroke(ctx, &path, &o.style.outline, o, target, None);
                     self.fill(ctx, &path, &o.style.fill, o, target);
+                    self.render_inside_contour(ctx, o, target);
                 } else {
                     self.fill(ctx, &path, &o.style.fill, o, target);
-                    if let Some(c) = &o.effects.contour {
-                        if c.dir != ContourDir::Outside {
-                            self.render_contour(ctx, o, c, target);
-                        }
-                    }
+                    self.render_inside_contour(ctx, o, target);
                     if let Some(s) = &o.effects.inner_shadow {
                         self.render_inner_shadow(ctx, o, &path, s, target);
                     }
@@ -600,7 +614,11 @@ impl Renderer {
                 }
             }
             ObjKind::Image(img) => {
-                if let Some(pm) = self.ghost_pixmap(ctx.doc, img.image, &img.adjust) {
+                let seen = o.perspective_map();
+                if let (Some(m), Some(pm), Some(sp)) = (&seen, self.ghost_pixmap(ctx.doc, img.image, &img.adjust), to_sk_path(&o.world_path())) {
+                    let map = image_to_local(img, pm.width() as f64, pm.height() as f64);
+                    self.fill_projected(ctx, &sp, &pm, &Projective::from(o.transform * map).then(m), target);
+                } else if let Some(pm) = self.ghost_pixmap(ctx.doc, img.image, &img.adjust) {
                     let map = image_to_local(img, pm.width() as f64, pm.height() as f64);
                     let mut paint = sk::Paint::default();
                     paint.shader = sk::Pattern::new(pm.as_ref().as_ref(), sk::SpreadMode::Pad, sk::FilterQuality::Bilinear, 1.0, to_sk(o.transform * map));
@@ -610,7 +628,7 @@ impl Renderer {
                     }
                 }
                 // the frame stays, so the bounds show however light the bitmap is
-                if let Some(sp) = to_sk_path(&(o.transform * o.local_path())) {
+                if let Some(sp) = to_sk_path(&if seen.is_some() { o.world_path() } else { o.transform * o.local_path() }) {
                     target.stroke_path(&sp, &paint, &st, to_sk(ctx.view), None);
                 }
             }
@@ -637,7 +655,9 @@ impl Renderer {
     pub fn fill_space(o: &Object, path: &BezPath) -> Affine {
         let (local_bb, xf) = match &o.kind {
             ObjKind::Path(_) | ObjKind::Dimension(_) | ObjKind::Connector(_) => (path.bounding_box(), Affine::IDENTITY),
-            ObjKind::Text(t) => (text::layout(t).bounds, o.transform),
+            // (every color of a text shares this space, so it isn't that of the path)
+            ObjKind::Text(_) if o.perspective_map().is_some() => (o.world_path().bounding_box(), Affine::IDENTITY),
+            ObjKind::Text(t) => (text::layout_shared(t).bounds, o.transform),
             _ => {
                 if o.effects.warps_geometry() {
                     (path.bounding_box(), Affine::IDENTITY)
@@ -663,13 +683,15 @@ impl Renderer {
             Fill::None => {}
             Fill::Solid(c) => target.fill_path(&sp, &paint_solid(*c, aa), rule, view, None),
             Fill::Gradient(g) => {
-                let space = Self::fill_space(o, path);
+                let (mut g, space) = g.placed(Self::fill_space(o, path));
                 if g.steps > 0 || g.kind == GradientKind::Rectangular || g.accel != 0.0 || g.blend != 0 || g.smooth {
-                    let g2 = g.clone();
-                    self.fill_per_pixel(ctx, &sp, rule, space, target, move |u, v| gradient_color(&g2, u, v));
+                    for s in &mut g.stops {
+                        s.color = vector_core::cms::display(s.color);
+                    }
+                    self.fill_per_pixel(ctx, &sp, rule, space, target, move |u, v| gradient_color(&g, u, v));
                     return;
                 }
-                if let Some(shader) = gradient_shader(g, space) {
+                if let Some(shader) = gradient_shader(&g, space) {
                     let mut p = sk::Paint::default();
                     p.shader = shader;
                     p.anti_alias = aa;
@@ -685,7 +707,10 @@ impl Renderer {
             }
             Fill::Mesh(m) => {
                 let space = Self::fill_space(o, path);
-                let m2 = m.clone();
+                let mut m2 = m.clone();
+                for c in &mut m2.colors {
+                    *c = vector_core::cms::display(*c);
+                }
                 self.fill_per_pixel(ctx, &sp, rule, space, target, move |u, v| m2.color_at(u, v));
             }
         }
@@ -726,10 +751,49 @@ impl Renderer {
         target.draw_pixmap(x0, y0, layer.as_ref(), &sk::PixmapPaint::default(), sk::Transform::identity(), Some(&mask_offset(&mask, target, x0, y0)));
     }
 
+    /// A bitmap in perspective: each pixel of the page looks up its place in the bitmap, because
+    /// tiny-skia places bitmaps with affine maps only. `place` takes the bitmap's pixels to the page.
+    fn fill_projected(&mut self, ctx: &Ctx, sp: &sk::Path, pm: &sk::Pixmap, place: &Projective, target: &mut sk::Pixmap) {
+        let Some(back) = place.then(&ctx.view.into()).inverse() else { return };
+        let (w, h, pixels) = (pm.width() as i64, pm.height() as i64, pm.pixels());
+        let draft = ctx.opts.draft;
+        self.fill_per_pixel(ctx, sp, sk::FillRule::Winding, ctx.view.inverse(), target, |x, y| {
+            let mut sum = [0.0f32; 4];
+            let mut add = |x: f64, y: f64, part: f32| {
+                let c = pixels[((y as i64).clamp(0, h - 1) * w + (x as i64).clamp(0, w - 1)) as usize];
+                for (s, v) in sum.iter_mut().zip([c.red(), c.green(), c.blue(), c.alpha()]) {
+                    *s += v as f32 * part;
+                }
+            };
+            let p = back.apply(Point::new(x, y));
+            // the pixels of the bitmap that fall into this one
+            let step = (back.apply(Point::new(x + 1.0, y)) - p).hypot().max((back.apply(Point::new(x, y + 1.0)) - p).hypot());
+            if draft {
+                add(p.x, p.y, 1.0);
+            } else if step <= 1.5 {
+                let (i, j) = ((p.x - 0.5).floor(), (p.y - 0.5).floor());
+                let (u, v) = ((p.x - 0.5 - i) as f32, (p.y - 0.5 - j) as f32);
+                add(i, j, (1.0 - u) * (1.0 - v));
+                add(i + 1.0, j, u * (1.0 - v));
+                add(i, j + 1.0, (1.0 - u) * v);
+                add(i + 1.0, j + 1.0, u * v);
+            } else {
+                let n = step.ceil().min(4.0);
+                for k in 0..(n * n) as usize {
+                    let (i, j) = (k as f64 % n, (k as f64 / n).floor());
+                    let q = back.apply(Point::new(x - 0.5 + (i + 0.5) / n, y - 0.5 + (j + 0.5) / n));
+                    add(q.x, q.y, (1.0 / (n * n)) as f32);
+                }
+            }
+            let [r, g, b] = [sum[0], sum[1], sum[2]].map(|v| (v * 255.0 / sum[3].max(1e-3)).round().min(255.0) as u8);
+            Color::rgb(r, g, b).with_alpha(sum[3].round() as u8)
+        });
+    }
+
     /// The tile of a pattern fill and its transform (object space).
     fn pattern_paint(&mut self, ctx: &Ctx, o: &Object, path: &BezPath, pf: &PatternFill) -> (Arc<sk::Pixmap>, Affine) {
-        let zoom = view_scale(ctx.view);
-        let tile_px = (pf.tile * zoom).clamp(2.0, 1024.0);
+        // no smaller than two pixels
+        let size = pf.tile.max(2.0 / view_scale(ctx.view));
         let img_pm = pf.image.and_then(|id| self.image_pixmap(ctx.doc, id, &ImageAdjust::default()));
         let tile = match img_pm {
             Some(p) => p,
@@ -737,7 +801,7 @@ impl Renderer {
         };
         let tw = tile.width() as f64;
         let tile = if pf.mirror != 0 { mirror_tile(&tile, pf.mirror) } else { tile };
-        let scale = tile_px / tw / zoom;
+        let scale = size / tw;
         let space = if pf.transform_with_object {
             let s = Self::fill_space(o, path);
             let origin = s * Point::ZERO;
@@ -772,8 +836,8 @@ impl Renderer {
     }
 
     fn pattern_tile(&mut self, pf: &PatternFill, size: u32) -> Arc<sk::Pixmap> {
-        let key = format!("{:?}{:?}{:?}{}", pf.kind, pf.fg, pf.bg, size);
-        if let Some(t) = self.pattern_cache.get(&key) {
+        let key = format!("{:?}{:?}{:?}{}{}", pf.kind, pf.fg, pf.bg, size, vector_core::cms::is_on_screen());
+        if let Some(t) = self.kept().patterns.get(&key) {
             return t.clone();
         }
         let s = size as f32;
@@ -854,7 +918,7 @@ impl Renderer {
             }
         }
         let a = Arc::new(pm);
-        self.pattern_cache.insert(key, a.clone());
+        self.kept().patterns.insert(key, a.clone());
         a
     }
 
@@ -866,7 +930,7 @@ impl Renderer {
         if let Some(profile) = &ol.profile {
             match profile {
                 WidthProfile::Painterly { bristles, jitter, seed, opts } => {
-                    painterly(path, ol.width.max(1.0), color, *bristles, *jitter, *seed, opts, ctx.view, target, aa);
+                    painterly(path, ol.width.max(1.0), color.shown_rgb(), *bristles, *jitter, *seed, opts, ctx.view, target, aa);
                 }
                 _ => {
                     let shape = variable_width_outline(path, ol.width.max(0.1), profile);
@@ -883,6 +947,7 @@ impl Renderer {
             Some(t) => to_sk(ctx.view * t),
             None => view,
         };
+        let whole = path;
         let nib_path;
         let path = match nib {
             Some(t) => {
@@ -894,6 +959,9 @@ impl Renderer {
         let Some(sp) = to_sk_path(path) else { return };
         let mut st = sk::Stroke::default();
         st.width = ol.width as f32;
+        if ctx.opts.on_screen && matches!(o.kind, ObjKind::Dimension(_)) {
+            st.width = st.width.max((1.0 / view_scale(ctx.view)) as f32);
+        }
         st.miter_limit = ol.miter_limit as f32;
         st.line_join = match ol.join {
             LineJoin::Miter => sk::LineJoin::Miter,
@@ -906,7 +974,7 @@ impl Renderer {
             LineCap::Square => sk::LineCap::Square,
         };
         if !ol.dash.is_empty() {
-            let w = ol.width.max(0.5) as f32;
+            let w = st.width.max(ol.dash_min_width as f32);
             let mut arr: Vec<f32> = ol.dash.iter().map(|d| (*d as f32 * w).max(0.1)).collect();
             if arr.len() % 2 == 1 {
                 arr.extend(arr.clone());
@@ -943,7 +1011,7 @@ impl Renderer {
         // arrowheads
         if ol.start_arrow.is_some() || ol.end_arrow.is_some() {
             let w = ol.width.max(0.5);
-            let polys = geom::flatten_polylines(path, 0.1);
+            let polys = geom::flatten_polylines(whole, 0.1);
             if let Some((pts, closed)) = polys.first() {
                 if !closed && pts.len() >= 2 {
                     if let Some(a) = ol.start_arrow {
@@ -976,6 +1044,16 @@ impl Renderer {
             return;
         };
         let img_to_local = image_to_local(img, pm.width() as f64, pm.height() as f64);
+        if let Some(m) = o.perspective_map() {
+            let p = o.world_path();
+            if let Some(sp) = to_sk_path(&p) {
+                self.fill_projected(ctx, &sp, &pm, &Projective::from(o.transform * img_to_local).then(&m), target);
+                if o.style.outline.is_visible() {
+                    self.stroke(ctx, &p, &o.style.outline, o, target, None);
+                }
+            }
+            return;
+        }
         let full = ctx.view * o.transform * img_to_local;
         let quality = if ctx.opts.draft { sk::FilterQuality::Nearest } else if view_scale(full) > 1.5 { sk::FilterQuality::Bicubic } else { sk::FilterQuality::Bilinear };
         let mut paint = sk::Paint::default();
@@ -992,23 +1070,34 @@ impl Renderer {
     }
 
     fn render_text(&mut self, ctx: &Ctx, o: &Object, t: &text::TextObj, target: &mut sk::Pixmap) {
-        let layout = text::layout(t);
+        let layout = text::layout_shared(t);
         let groups = layout.colored_paths();
         let base_fill = o.style.fill.clone();
+        // the outline goes over a contour inside the letters, so it is drawn after all of them
+        let inside = o.effects.contour.as_ref().is_some_and(|c| c.dir != ContourDir::Outside);
+        let mut outlines = vec![];
+        let mut o2 = o.clone();
+        o2.style.even_odd = false;
         for (c, local) in groups {
             let wp = o.apply_warps(o.transform * local);
             let fill = match c {
                 Some(c) => Fill::Solid(c),
                 None => base_fill.clone(),
             };
-            let mut o2 = o.clone();
-            o2.style.even_odd = false;
             if o.style.outline.behind_fill {
                 self.stroke(ctx, &wp, &o.style.outline, &o2, target, None);
             }
             self.fill_text(ctx, &wp, &fill, o, target);
-            if !o.style.outline.behind_fill {
+            if inside {
+                outlines.push(wp);
+            } else if !o.style.outline.behind_fill {
                 self.stroke(ctx, &wp, &o.style.outline, &o2, target, None);
+            }
+        }
+        if inside {
+            self.render_inside_contour(ctx, o, target);
+            for wp in outlines.iter().filter(|_| !o.style.outline.behind_fill) {
+                self.stroke(ctx, wp, &o.style.outline, &o2, target, None);
             }
         }
     }
@@ -1038,7 +1127,7 @@ impl Renderer {
                     let tr = t.text_rect(r, c);
                     let mut tobj = text::TextObj::paragraph(&cell.text, tr.width().max(1.0), tr.height().max(1.0), t.text_format.clone());
                     tobj.align = text::TextAlign::Left;
-                    let lay = text::layout(&tobj);
+                    let lay = text::layout_shared(&tobj);
                     let tp = Affine::translate((tr.x0, tr.y0)) * lay.to_path();
                     let col = t.text_format.color.unwrap_or(Color::BLACK);
                     let mut mask = sk::Mask::new(target.width(), target.height()).unwrap();
@@ -1072,9 +1161,17 @@ impl Renderer {
     fn silhouette(&mut self, ctx: &Ctx, o: &Object, layer: &mut sk::Pixmap) {
         // object drawn in solid black (fill + outline)
         let mut o2 = o.clone();
-        o2.effects = Effects::default();
+        o2.effects = o.effects.perspective_only();
         o2.style.transparency = Transparency::None;
         o2.style.merge = MergeMode::Normal;
+        // a PowerClip casts its frame's shadow: this is what casts it
+        let mut x = &mut o2;
+        while let ObjKind::PowerClip { frame, .. } = &mut x.kind {
+            // (without what is drawn behind it and in front, like any object's)
+            let e = &mut frame.effects;
+            (e.drop_shadow, e.block_shadow, e.contour, e.extrude) = (None, None, None, None);
+            x = frame;
+        }
         recolor(&mut o2, Color::BLACK);
         let sub = Ctx { doc: ctx.doc, view: ctx.view, opts: ctx.opts };
         self.render_plain(&sub, &o2, layer);
@@ -1095,9 +1192,7 @@ impl Renderer {
             }
             None => o,
         };
-        let vb = ctx.view.transform_rect_bbox(o.bounds()).inflate(feather * 2.0 + 4.0, feather * 2.0 + 4.0);
-        let off = ctx.view.transform_rect_bbox(Rect::from_points(Point::ZERO, Point::new(s.offset.x, s.offset.y)));
-        let _ = off;
+        let vb = ctx.view.transform_rect_bbox(o.outlined_bounds()).inflate(feather * 2.0 + 4.0, feather * 2.0 + 4.0);
         let lin = linear_part(ctx.view);
         let dv = lin * Point::new(s.offset.x, s.offset.y);
         let canvas = Rect::new(0.0, 0.0, target.width() as f64, target.height() as f64);
@@ -1173,159 +1268,61 @@ impl Renderer {
         }
     }
 
-    fn render_extrude(&mut self, ctx: &Ctx, o: &Object, e: &ExtrudeEffect, target: &mut sk::Pixmap) {
-        let path = o.world_path();
-        if e.bevel_only {
-            return self.render_bevel(ctx, o, &path, e, target);
-        }
-        let back_m = extrude_back(path.bounding_box(), e);
-        let polys = geom::flatten_polylines(&path, 0.5);
-        // each side: its corners, its light and its outward normal
-        let mut quads: Vec<([Point; 4], f64, Vec2)> = vec![];
-        let light = extrude_light(e);
-        // with every light off the sides are not lit, as in CorelDRAW: one color, or the
-        // shading from the extrusion's color at the object to the shade color at the far end
-        let lit = e.lights.iter().any(|l| l.0 < 27);
-        let base = match e.color_mode {
-            0 => o.style.fill.main_color().unwrap_or(e.color),
-            _ => e.color,
-        };
-        for (pts, closed) in &polys {
-            let n = pts.len();
-            let m = if *closed { n } else { n - 1 };
-            // counterclockwise (y up) outlines have their outside on the right of each edge
-            let area: f64 = (0..n).map(|k| pts[k].x * pts[(k + 1) % n].y - pts[(k + 1) % n].x * pts[k].y).sum();
-            let out_sign = if area > 0.0 { 1.0 } else { -1.0 };
-            for k in 0..m {
-                let a = pts[k];
-                let b = pts[(k + 1) % n];
-                let edge = b - a;
-                if edge.hypot() < 1e-6 {
-                    continue;
-                }
-                let normal = Vec2::new(edge.y, -edge.x).normalize();
-                let shade = (normal.dot(light.0) * 0.5 + 0.5).clamp(0.0, 1.0) * light.1;
-                quads.push(([a, b, back_m * b, back_m * a], shade, normal * out_sign));
-            }
-        }
-        // painter's order: the sides turned away from the viewer first (their outside faces
-        // along the depth of a back extrusion, against it for a front one), then the faces
-        // farther along the depth
-        let depth = (back_m * path.bounding_box().center()) - path.bounding_box().center();
-        let dir = depth.normalize();
-        let toward = if matches!(e.kind, 1 | 3 | 5) { -1.0 } else { 1.0 };
-        let shown = |q: &([Point; 4], f64, Vec2)| q.2.dot(dir) * toward > 1e-9;
-        quads.sort_by(|x, y| {
-            let dx = (x.0[0].to_vec2() + x.0[1].to_vec2()).dot(dir);
-            let dy = (y.0[0].to_vec2() + y.0[1].to_vec2()).dot(dir);
-            shown(x).cmp(&shown(y)).then(dy.partial_cmp(&dx).unwrap_or(std::cmp::Ordering::Equal))
-        });
-        // the sides are outlined with the object's outline, as CorelDRAW draws them
-        let edge = o.style.outline.color.filter(|_| o.style.outline.width > 0.0).map(|c| (c, o.style.outline.width.min(2.0)));
-        // back face
-        let back = back_m * path.clone();
-        let back_c = extrude_far_color(o, e);
-        self.fill_path_simple(&back, back_c, ctx.view, target, ctx.opts.antialias);
-        for (q, shade, _) in quads {
-            let mut bp = BezPath::new();
-            bp.move_to(q[0]);
-            bp.line_to(q[1]);
-            bp.line_to(q[2]);
-            bp.line_to(q[3]);
-            bp.close_path();
-            let c = match e.color_mode {
-                1 => base,
-                0 if !lit => base,
-                // draped: the fill runs over the sides, lightly shaded
-                0 if e.drape => Color::lerp(Color::lerp(Color::BLACK, base, 0.8), base, shade),
-                0 => Color::lerp(Color::lerp(Color::BLACK, base, 0.45), base, shade),
-                _ => Color::lerp(e.shade, e.color, shade),
-            };
-            if let Some(sp) = to_sk_path(&bp) {
-                let mut p = paint_solid(c, ctx.opts.antialias);
-                if e.color_mode == 2 && !lit {
-                    // straight back from the object's edge
-                    let near = q[0].midpoint(q[1]);
-                    let across = (q[1] - q[0]).normalize();
-                    let back = q[3].midpoint(q[2]) - near;
-                    let far = near + (back - across * back.dot(across));
-                    let stops = vec![sk::GradientStop::new(0.0, sk_color(e.color)), sk::GradientStop::new(1.0, sk_color(e.shade))];
-                    if let Some(sh) = sk::LinearGradient::new(sk::Point::from_xy(near.x as f32, near.y as f32), sk::Point::from_xy(far.x as f32, far.y as f32), stops, sk::SpreadMode::Pad, sk::Transform::identity()) {
-                        p.shader = sh;
+    /// Faces of an extrusion, one over the other.
+    fn render_faces(&mut self, ctx: &Ctx, faces: &[extrude::Face], target: &mut sk::Pixmap) {
+        let (aa, view) = (ctx.opts.antialias, to_sk(ctx.view));
+        for f in faces {
+            let rule = if f.even_odd { sk::FillRule::EvenOdd } else { sk::FillRule::Winding };
+            for (path, paint) in &f.fill {
+                let Some(sp) = to_sk_path(path) else { continue };
+                let p = match paint {
+                    extrude::Paint::Solid(c) => paint_solid(*c, aa),
+                    extrude::Paint::Fade([(from, a), (to, b)]) => {
+                        let mut p = paint_solid(*a, aa);
+                        let at = |p: &Point| sk::Point::from_xy(p.x as f32, p.y as f32);
+                        let stops = vec![sk::GradientStop::new(0.0, sk_color(*a)), sk::GradientStop::new(1.0, sk_color(*b))];
+                        if let Some(sh) = sk::LinearGradient::new(at(from), at(to), stops, sk::SpreadMode::Pad, sk::Transform::identity()) {
+                            p.shader = sh;
+                        }
+                        p
                     }
+                };
+                target.fill_path(&sp, &p, rule, view, None);
+                if f.seam {
+                    let st = sk::Stroke { width: extrude::SEAM as f32, ..Default::default() };
+                    target.stroke_path(&sp, &p, &st, view, None);
                 }
-                target.fill_path(&sp, &p, sk::FillRule::Winding, to_sk(ctx.view), None);
-                let mut st = sk::Stroke::default();
-                st.width = 0.6;
-                target.stroke_path(&sp, &p, &st, to_sk(ctx.view), None);
-                if let Some((c, w)) = edge {
-                    let mut st = sk::Stroke::default();
-                    st.width = w as f32;
-                    st.line_join = sk::LineJoin::Round;
-                    target.stroke_path(&sp, &paint_solid(c, ctx.opts.antialias), &st, to_sk(ctx.view), None);
+            }
+            if let Some((path, c, w)) = &f.line {
+                if let Some(sp) = to_sk_path(path) {
+                    let st = sk::Stroke { width: *w as f32, line_join: sk::LineJoin::Round, ..Default::default() };
+                    target.stroke_path(&sp, &paint_solid(*c, aa), &st, view, None);
                 }
             }
         }
     }
 
-    /// The bevel of an extrusion: a ring inside the front face, lit from the extrusion's lights.
-    fn render_bevel(&mut self, ctx: &Ctx, o: &Object, path: &BezPath, e: &ExtrudeEffect, target: &mut sk::Pixmap) {
-        let Some((depth, angle)) = e.bevel else { return };
-        let inner = geom::offset_path(path, -depth.max(0.1), kurbo::Join::Miter);
-        let base = if e.bevel_fill { e.color } else { e.bevel_color.or(o.style.fill.main_color()).unwrap_or(e.color) };
-        let light = extrude_light(e);
-        let lit = Color::lerp(base, Color::WHITE, (0.35 * light.1).clamp(0.0, 0.8));
-        let dark = Color::lerp(base, Color::BLACK, (0.25 + angle.clamp(0.0, 89.0) / 300.0).clamp(0.0, 0.8));
-        // the ring: outer minus inner, split into a lit half (top left) and a dark half
-        let mut ring = path.clone();
-        ring.extend(inner.elements().iter().copied());
-        let Some(sp) = to_sk_path(&ring) else { return };
-        let bb = path.bounding_box();
-        let mut mask_lit = sk::Mask::new(target.width(), target.height()).unwrap();
-        let mut tri = BezPath::new();
-        tri.move_to((bb.x0 - 1.0, bb.y0 - 1.0));
-        tri.line_to((bb.x1 + 1.0, bb.y0 - 1.0));
-        tri.line_to((bb.x0 - 1.0, bb.y1 + 1.0));
-        tri.close_path();
-        if let Some(tp) = to_sk_path(&tri) {
-            mask_lit.fill_path(&tp, sk::FillRule::Winding, true, to_sk(ctx.view));
+    /// A contour to the inside or to the center lies on the object, under its outline.
+    fn render_inside_contour(&mut self, ctx: &Ctx, o: &Object, target: &mut sk::Pixmap) {
+        if let Some(c) = o.effects.contour.as_ref().filter(|c| c.dir != ContourDir::Outside) {
+            self.render_contour(ctx, o, c, target);
         }
-        let aa = ctx.opts.antialias;
-        target.fill_path(&sp, &paint_solid(dark, aa), sk::FillRule::EvenOdd, to_sk(ctx.view), None);
-        target.fill_path(&sp, &paint_solid(lit, aa), sk::FillRule::EvenOdd, to_sk(ctx.view), Some(&mask_lit));
     }
 
     fn render_contour(&mut self, ctx: &Ctx, o: &Object, c: &ContourEffect, target: &mut sk::Pixmap) {
-        let key = obj_hash(o);
-        let geo = if let Some((h, g)) = self.geo_cache.get(&o.id) {
-            if *h == key {
-                Some(g.clone())
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        let geo = match geo {
-            Some(g) => g,
-            None => {
-                let v = vector_core::object::contour_rings(o, c);
-                let g = Arc::new(v);
-                self.geo_cache.insert(o.id, (key, g.clone()));
-                g
-            }
-        };
-        let filled = !o.style.fill.is_none();
-        for (p, f, oc) in geo.iter() {
+        let filled = contour::start_fill(o).is_some();
+        let line = contour::start_outline(o);
+        // each step is filled as a curve of its own (a fountain fill spans the step)
+        let step = Object::new(0, ObjKind::Path(Default::default()), Affine::IDENTITY, Style::default());
+        for (p, f, oc) in &contour_rings(o, c) {
             if let Some(sp) = to_sk_path(p) {
                 if filled {
-                    if let Fill::Solid(col) = f {
-                        target.fill_path(&sp, &paint_solid(*col, ctx.opts.antialias), sk::FillRule::EvenOdd, to_sk(ctx.view), None);
-                    }
+                    self.fill(ctx, p, f, &step, target);
                 }
-                if let (Some(col), true) = (oc, o.style.outline.is_visible()) {
+                if let (Some(col), Some(line)) = (oc, line) {
                     let mut st = sk::Stroke::default();
-                    st.width = o.style.outline.width as f32;
+                    st.width = line.width as f32;
+                    st.miter_limit = line.miter_limit as f32;
                     st.line_join = match c.corner {
                         1 => sk::LineJoin::Round,
                         2 => sk::LineJoin::Bevel,
@@ -1369,10 +1366,13 @@ impl Renderer {
             }
             LensKind::Wireframe => fx::wireframe(&mut copy, l.outline.map(vector_core::cms::display).map(|c| [c.r, c.g, c.b]), l.fill.map(vector_core::cms::display).map(|c| [c.r, c.g, c.b])),
             LensKind::BitmapEffect => {}
-            _ => fx::map_colors(&mut copy, |r, g, b| {
-                let [r, g, b] = vector_core::object::lens_color(l, [r, g, b]);
-                (r, g, b)
-            }),
+            _ => {
+                let through = vector_core::object::lens_colors(l);
+                fx::map_colors(&mut copy, |r, g, b| {
+                    let [r, g, b] = through([r, g, b]);
+                    (r, g, b)
+                })
+            }
         }
         if l.remove_face {
             // only where there is something under the lens
@@ -1386,6 +1386,29 @@ impl Renderer {
         // outline on top
         self.stroke(ctx, &path, &o.style.outline, o, target, None);
     }
+}
+
+/// Whether an object with the device bounds `vb` has nothing to show on `canvas`.
+fn out_of_sight(vb: Rect, canvas: Rect) -> bool {
+    vb.intersect(canvas).area() <= 0.0 && vb.width() > 0.0 && vb.height() > 0.0
+}
+
+/// Draws `layer` over `target` where `mask`, made from `path`, lets it through; all three are of one
+/// size. Only the pixels around the path are looked at: a page may have hundreds of small
+/// PowerClips, and going through the whole window for each took most of the time (#174).
+fn draw_masked(layer: &sk::Pixmap, mask: &sk::Mask, path: &sk::Path, view: Affine, target: &mut sk::Pixmap) {
+    let Some(b) = path.clone().transform(to_sk(view)).map(|p| p.bounds()) else { return };
+    let whole = Rect::new(0.0, 0.0, target.width() as f64, target.height() as f64);
+    let r = Rect::new(b.left() as f64, b.top() as f64, b.right() as f64, b.bottom() as f64).expand().inflate(1.0, 1.0).intersect(whole);
+    let Some(r) = sk::IntRect::from_ltrb(r.x0 as i32, r.y0 as i32, r.x1 as i32, r.y1 as i32) else { return };
+    let (Some(mut part), Some(mut m)) = (layer.clone_rect(r), sk::Mask::new(r.width(), r.height())) else { return };
+    let (w, x, y) = (r.width() as usize, r.x() as usize, r.y() as usize);
+    for (row, to) in m.data_mut().chunks_exact_mut(w).enumerate() {
+        let from = (y + row) * mask.width() as usize + x;
+        to.copy_from_slice(&mask.data()[from..from + w]);
+    }
+    part.apply_mask(&m);
+    target.draw_pixmap(r.x(), r.y(), part.as_ref(), &sk::PixmapPaint::default(), sk::Transform::identity(), None);
 }
 
 fn mask_offset(mask: &sk::Mask, _target: &sk::Pixmap, _x0: i32, _y0: i32) -> sk::Mask {
@@ -1434,6 +1457,57 @@ fn effect_scale(ctx: &Ctx, o: &Object) -> f32 {
 
 pub fn view_scale(a: Affine) -> f64 {
     a.determinant().abs().sqrt()
+}
+
+/// The lines of a dimension with the level and the upright ones put on whole pixels: a line as
+/// thin as a pixel that lies between two rows of them is only half as dark, on both. What sits on
+/// such a line (the arrowheads) goes along with it. `width`: of the outline.
+fn on_whole_pixels(path: &BezPath, width: f64, view: Affine) -> BezPath {
+    let w = (width * view_scale(view)).max(1.0);
+    if w >= 2.0 {
+        // covers a whole pixel wherever it is
+        return path.clone();
+    }
+    let mut subpaths: Vec<Vec<PathEl>> = vec![];
+    for el in (view * path.clone()).elements() {
+        match el {
+            PathEl::MoveTo(_) => subpaths.push(vec![*el]),
+            _ => subpaths.last_mut().into_iter().for_each(|s| s.push(*el)),
+        }
+    }
+    // where the upright and the level lines are
+    let (mut xs, mut ys) = (vec![], vec![]);
+    let mut straight = vec![];
+    for s in &subpaths {
+        let mut all = true;
+        for seg in BezPath::from_vec(s.clone()).segments() {
+            match seg {
+                PathSeg::Line(l) if (l.p0.x - l.p1.x).abs() < 1e-3 => xs.push(l.p0.x),
+                PathSeg::Line(l) if (l.p0.y - l.p1.y).abs() < 1e-3 => ys.push(l.p0.y),
+                _ => all = false,
+            }
+        }
+        straight.push(all);
+    }
+    let to = |lines: &[f64], v: f64| lines.iter().find(|l| (**l - v).abs() < 1e-3).map(|l| (l - w / 2.0).round() + w / 2.0 - l);
+    let mut out = BezPath::new();
+    for (s, straight) in subpaths.iter().zip(straight) {
+        let shape = BezPath::from_vec(s.clone());
+        // an arrowhead: by its tip, or its middle
+        let on = |f: fn(Point) -> f64, lines: &[f64]| s.iter().filter_map(|e| e.end_point()).chain([shape.bounding_box().center()]).find_map(|p| to(lines, f(p))).unwrap_or(0.0);
+        let whole = Vec2::new(on(|p| p.x, &xs), on(|p| p.y, &ys));
+        let put = |p: Point| p + if straight { Vec2::new(to(&xs, p.x).unwrap_or(0.0), to(&ys, p.y).unwrap_or(0.0)) } else { whole };
+        for el in s {
+            out.push(match *el {
+                PathEl::MoveTo(p) => PathEl::MoveTo(put(p)),
+                PathEl::LineTo(p) => PathEl::LineTo(put(p)),
+                PathEl::QuadTo(a, p) => PathEl::QuadTo(put(a), put(p)),
+                PathEl::CurveTo(a, b, p) => PathEl::CurveTo(put(a), put(b), put(p)),
+                PathEl::ClosePath => PathEl::ClosePath,
+            });
+        }
+    }
+    view.inverse() * out
 }
 
 
@@ -1492,7 +1566,8 @@ fn blend_mode(m: MergeMode) -> sk::BlendMode {
 }
 
 fn stops(g: &Gradient) -> Vec<sk::GradientStop> {
-    g.sorted_stops().iter().map(|s| sk::GradientStop::new(s.pos.clamp(0.0, 1.0) as f32, sk_color(s.color))).collect()
+    // the midpoints as stops of their own
+    g.flattened().sorted_stops().iter().map(|s| sk::GradientStop::new(s.pos.clamp(0.0, 1.0) as f32, sk_color(s.color))).collect()
 }
 
 fn spread(s: SpreadMode) -> sk::SpreadMode {
@@ -1583,14 +1658,14 @@ fn mirror_tile(tile: &sk::Pixmap, mirror: u8) -> Arc<sk::Pixmap> {
 
 fn gradient_mask(o: &Object, g: &Gradient, view: &Affine, w: u32, h: u32) -> Option<sk::Mask> {
     let path = o.world_path();
-    let space = Renderer::fill_space(o, &path);
+    let (g, space) = g.placed(Renderer::fill_space(o, &path));
     let inv = (*view * space).inverse();
     let mut m = sk::Mask::new(w, h)?;
     let data = m.data_mut();
     for y in 0..h {
         for x in 0..w {
             let uv = inv * Point::new(x as f64 + 0.5, y as f64 + 0.5);
-            let c = gradient_color(g, uv.x, uv.y);
+            let c = gradient_color(&g, uv.x, uv.y);
             // black = transparent, white = opaque (luminance), stop alpha also applies
             let l = c.luminance() / 255.0 * (c.a as f64 / 255.0);
             data[(y * w + x) as usize] = (l * 255.0).round().clamp(0.0, 255.0) as u8;
@@ -1873,6 +1948,11 @@ fn painterly(path: &BezPath, width: f64, color: Color, bristles: u32, jitter: f6
 
 /// Render a document page to an RGBA image at a given resolution (for export/print/thumbnails).
 pub fn render_page_image(doc: &Document, page: usize, dpi: f64, background: Option<Color>, area: Option<Rect>, antialias: bool) -> Option<sk::Pixmap> {
+    render_page_image_with(&mut Renderer::new(), doc, page, dpi, background, area, antialias)
+}
+
+/// The same with a renderer that has drawn other pages: it keeps the bitmaps it has made ready.
+pub fn render_page_image_with(r: &mut Renderer, doc: &Document, page: usize, dpi: f64, background: Option<Color>, area: Option<Rect>, antialias: bool) -> Option<sk::Pixmap> {
     let pg = doc.pages.get(page)?;
     let area = area.unwrap_or(pg.rect());
     let scale = dpi / 72.0;
@@ -1887,7 +1967,6 @@ pub fn render_page_image(doc: &Document, page: usize, dpi: f64, background: Opti
     }
     let view = Affine::scale(scale) * Affine::translate((-area.x0, -area.y0));
     let opts = RenderOptions { draw_page: false, printing: false, antialias, ..Default::default() };
-    let mut r = Renderer::new();
     r.render_page(doc, page, view, &mut pm, &opts);
     Some(pm)
 }
@@ -1920,7 +1999,8 @@ pub fn shadow_image(doc: &Document, o: &Object, inner: bool, dpi: f64) -> Option
     let area = if inner {
         o.world_path().bounding_box()
     } else {
-        let line = if o.style.outline.is_visible() { o.style.outline.width } else { 0.0 };
+        let ol = &o.look().style.outline;
+        let line = if ol.is_visible() { ol.width } else { 0.0 };
         let pad = s.feather.max(0.0) * 2.0 + line + 2.0;
         s.placement(bb).transform_rect_bbox(bb).inflate(pad, pad)
     };
@@ -1974,59 +2054,4 @@ pub fn pixmap_to_rgba(pm: &sk::Pixmap) -> Vec<u8> {
 /// from the base of the object.
 pub fn perspective_shadow(bb: Rect, s: &DropShadow) -> Affine {
     s.ground(bb)
-}
-
-/// Where the back (or front) face of an extrusion goes: along the depth, converging toward the
-/// vanishing point (small), away from it (big) or parallel; turned by the extrusion's rotation.
-pub fn extrude_back(bb: Rect, e: &ExtrudeEffect) -> Affine {
-    let [rx, ry, rz] = e.rotation;
-    let mut d = e.depth;
-    // rotation: turn the depth around the view axis and foreshorten it around the other two
-    let (sz, cz) = rz.to_radians().sin_cos();
-    d = Vec2::new(d.x * cz - d.y * sz, d.x * sz + d.y * cz);
-    d = Vec2::new(d.x * ry.to_radians().cos() + bb.width() * 0.5 * ry.to_radians().sin(), d.y * rx.to_radians().cos() + bb.height() * 0.5 * rx.to_radians().sin());
-    let front = matches!(e.kind, 1 | 3 | 5);
-    if front {
-        d = -d;
-    }
-    let scale = e.scale.unwrap_or(match e.kind {
-        0 | 1 => 0.7,
-        2 | 3 => 1.4,
-        _ => 1.0,
-    });
-    let c = bb.center();
-    Affine::translate(d) * Affine::translate(c.to_vec2()) * Affine::scale(scale) * Affine::translate(-c.to_vec2())
-}
-
-/// The color of an extrusion's far face (the back, or the front of a front extrusion): the
-/// shade color when shaded, the extrusion's or object's color otherwise (darkened under lights).
-fn extrude_far_color(o: &Object, e: &ExtrudeEffect) -> Color {
-    let lit = e.lights.iter().any(|l| l.0 < 27);
-    match e.color_mode {
-        1 => e.color,
-        0 => {
-            let base = o.style.fill.main_color().unwrap_or(e.color);
-            if lit { Color::lerp(Color::BLACK, base, 0.55) } else { base }
-        }
-        _ => e.shade,
-    }
-}
-
-/// The extrusion's light: direction (toward the light) and intensity factor.
-fn extrude_light(e: &ExtrudeEffect) -> (Vec2, f64) {
-    if e.lights.iter().all(|l| l.0 >= 27) {
-        return (Vec2::new(-0.6, -0.8), 1.0);
-    }
-    let mut dir = Vec2::ZERO;
-    let mut total = 0.0;
-    for (pos, intensity) in e.lights.iter().filter(|l| l.0 < 27) {
-        // where the lines of the light cube cross: layer × 9 + row × 3 + column
-        let gx = (*pos % 3) as f64 - 1.0;
-        let gy = ((*pos % 9) / 3) as f64 - 1.0;
-        let k = intensity / 100.0;
-        dir += Vec2::new(gx, gy) * k;
-        total += k;
-    }
-    let n = if dir.hypot() > 1e-6 { dir.normalize() } else { Vec2::new(-0.6, -0.8) };
-    (n, (0.4 + total * 0.6).clamp(0.2, 1.6))
 }

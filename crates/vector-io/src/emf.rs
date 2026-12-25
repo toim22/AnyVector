@@ -152,7 +152,7 @@ pub fn export(doc: &Document, page: usize, path: &Path, opts: &EmfOptions) -> Re
 /// One page as EMF bytes.
 pub fn page_to_emf(doc: &Document, page: usize, opts: &EmfOptions) -> Vec<u8> {
     let Some(pg) = doc.pages.get(page) else { return vec![] };
-    let mut f = Flattener::new(doc, FlatOptions { raster_dpi: opts.raster_dpi, conical_gradients: false, repeat_gradients: true, gradient_alpha: true, printing: false, text_as_text: false });
+    let mut f = Flattener::new(doc, FlatOptions { raster_dpi: opts.raster_dpi, conical_gradients: false, repeat_gradients: true, any_fountain: false, gradient_alpha: true, printing: false, text_as_text: false });
     f.page(page);
     let prims = std::mem::take(&mut f.out);
     write(doc, &prims, Rect::new(0.0, 0.0, pg.width, pg.height), opts)
@@ -319,7 +319,7 @@ fn cubic_elements(path: &BezPath) -> Vec<PathEl> {
 
 /// The color stops of a gradient, positions 0..1 with a stop at each end (acceleration, smooth
 /// and color-wheel blends are sampled).
-fn gradient_stops(g: &Gradient) -> Vec<(f64, Color)> {
+pub(crate) fn gradient_stops(g: &Gradient) -> Vec<(f64, Color)> {
     if g.accel.abs() > 1e-9 || g.smooth || g.blend != 0 {
         return (0..=32).map(|i| (i as f64 / 32.0, g.color_at(i as f64 / 32.0))).collect();
     }
@@ -334,7 +334,7 @@ fn gradient_stops(g: &Gradient) -> Vec<(f64, Color)> {
 }
 
 /// Color of the stops at `t` (0..1).
-fn stop_color(stops: &[(f64, Color)], t: f64) -> Color {
+pub(crate) fn stop_color(stops: &[(f64, Color)], t: f64) -> Color {
     if t <= stops[0].0 {
         return stops[0].1;
     }
@@ -367,7 +367,7 @@ fn spread_t(t: f64, spread: SpreadMode) -> f64 {
 }
 
 /// The stops over the parameter range lo..hi (spread applied), as positions 0..1 of that range.
-fn expand_stops(stops: &[(f64, Color)], spread: SpreadMode, lo: f64, hi: f64) -> Vec<(f32, Color)> {
+pub(crate) fn expand_stops(stops: &[(f64, Color)], spread: SpreadMode, lo: f64, hi: f64) -> Vec<(f32, Color)> {
     let span = (hi - lo).max(1e-9);
     let color = |t: f64| stop_color(stops, spread_t(t, spread));
     let mut ts = vec![lo, hi];
@@ -388,20 +388,27 @@ fn expand_stops(stops: &[(f64, Color)], spread: SpreadMode, lo: f64, hi: f64) ->
         }
     }
     ts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let mut out: Vec<(f32, Color)> = vec![];
     let eps = span * 1e-5;
+    // where the color jumps, the end of one part and the start of the next are at the same place
+    ts.dedup_by(|b, a| *b - *a < eps);
+    let mut out: Vec<(f32, Color)> = vec![];
     for t in ts {
         let pos = ((t - lo) / span) as f32;
         let (before, after) = (color(t - eps), color(t + eps));
         if out.last().is_some_and(|l| (l.0 - pos).abs() < 1e-6 && l.1 == before && before == after) {
             continue;
         }
-        if before != after && t > lo && t < hi {
+        if before == after {
+            out.push((pos, color(t)));
+        } else if t - lo < eps {
+            out.push((pos, after));
+        } else if hi - t < eps {
+            // a cycle ends with the range: its last color, not the first one of the next
+            out.push((pos, before));
+        } else {
             // a hard stop: two colors, a hair apart
             out.push((pos, before));
             out.push(((pos + 1e-4).min(1.0), after));
-        } else {
-            out.push((pos, color(t)));
         }
     }
     if let Some(f) = out.first_mut() {
@@ -964,7 +971,8 @@ impl Writer {
             let step = (hi - lo) / n as f64;
             for k in 0..n {
                 let u0 = lo + step * k as f64;
-                let u1 = u0 + step * 1.05;
+                // each band runs on to the end and the next one covers it, so no seam shows
+                let u1 = hi + step * 0.05;
                 let c = scale_alpha(stop_color(&stops, spread_t(u0 + step * 0.5, g.spread)), a);
                 let band: Vec<(i32, i32)> = [Point::new(u0, v0), Point::new(u1, v0), Point::new(u1, v1), Point::new(u0, v1)].iter().map(|p| Self::log_pt(m * *p)).collect();
                 self.gdi_brush(c);

@@ -20,7 +20,7 @@ const ARG_COORDS: u32 = 0x1e;
 pub(super) const ARG_STYLE: u32 = 0xc8;
 pub(super) const ARG_STYLE_JSON: u32 = 0xc9;
 const ARG_NAME: u32 = 0x3e8;
-const ARG_LENS: u32 = 0x1f40;
+pub(super) const ARG_LENS: u32 = 0x1f40;
 const ARG_POLYGON: u32 = 0x2af8;
 const ARG_PAGE_SIZE: u32 = 0x4aba;
 const ARG_POWERCLIP: u32 = 0x1f45;
@@ -57,8 +57,9 @@ pub(super) enum RawFill {
     #[allow(dead_code)]
     None,
     Solid(Color),
-    /// kind, angle (degrees), center offset (fractions of the box), edge pad (0..0.5), stops
-    Gradient { kind: GradientKind, angle: f64, cx: f64, cy: f64, pad: f64, stops: Vec<GradientStop> },
+    /// kind, angle (degrees), center offset (fractions of the box), edge pad (0..0.5), stops, and
+    /// from X7 on the transform the fill has inside the object's box (see [`fit_gradient`])
+    Gradient { kind: GradientKind, angle: f64, cx: f64, cy: f64, pad: f64, stops: Vec<GradientStop>, matrix: Option<InBox> },
     /// A bitmap, full-color or texture fill: the bitmap id and the tile width in points.
     Image { bitmap: u32, tile: f64, angle: f64 },
     /// A two-color pattern: the pattern's id, the tile width in points, and the colors of its
@@ -166,8 +167,6 @@ pub(super) struct Ctx<'a> {
     pub path_places: HashMap<u64, text::PathPlace>,
     /// Converted objects by their `spnd` id.
     pub by_spnd: HashMap<u32, u64>,
-    /// Perspectives of the groups being converted, innermost last.
-    pub warps: Vec<persp::Warp>,
     /// CorelDRAW 4 paragraph texts (`btxt`) by their id: each paragraph's style and characters.
     pub texts4: HashMap<u32, Vec<(u32, Vec<u16>)>>,
     /// The text whose records are being read.
@@ -991,20 +990,21 @@ impl<'a> Ctx<'a> {
             r.skip(11);
             edge = r.i16() as f64;
         }
-        let angle = self.angle(r);
-        let cx = self.int(r) as f64;
-        let cy = self.int(r) as f64;
+        let mut angle = self.angle(r);
+        let (mut cx, mut cy) = (self.int(r) as f64 / 100.0, self.int(r) as f64 / 100.0);
+        let mut pad = edge / 100.0;
         if self.ver >= 600 {
             r.skip(2);
         }
         let _mode = self.uint(r);
-        let _midpoint = r.u8();
+        let midpoint = r.u8();
         r.skip(1);
         let n = (self.uint(r) & 0xffff) as usize;
         if self.ver >= 1300 {
             r.skip(3);
         }
         let mut stops = vec![];
+        let mut tail = r.clone();
         for _ in 0..n.min(512) {
             if r.eof() {
                 break;
@@ -1013,16 +1013,27 @@ impl<'a> Ctx<'a> {
             if self.ver >= 1300 {
                 r.skip(if new_stops { 26 } else { 5 });
             }
+            tail = r.clone();
             let pos = (self.uint(r) & 0xffff) as f64 / 100.0;
             if self.ver >= 1300 {
                 r.skip(3);
             }
-            stops.push(GradientStop { pos: pos.clamp(0.0, 1.0), color: c });
+            stops.push(GradientStop::new(pos.clamp(0.0, 1.0), c));
         }
         if stops.len() < 2 {
             return stops.first().map(|s| RawFill::Solid(s.color)).unwrap_or(RawFill::None);
         }
-        RawFill::Gradient { kind, angle, cx: cx / 100.0, cy: cy / 100.0, pad: (edge / 100.0).clamp(0.0, 0.49), stops }
+        if stops.len() == 2 && (1..100).contains(&midpoint) {
+            stops[0].mid = midpoint as f64 / 100.0;
+        }
+        let mut matrix = if new_stops { free_scale(&mut tail, &mut stops) } else { None };
+        if let Some(InBox { m, .. }) = matrix.filter(|_| self.ver < 1700 && kind != GradientKind::Linear) {
+            // up to X6 these are round or square on the page: the transform says no more than the old fields
+            let [a, b, _, _, x, y] = m.as_coeffs();
+            (angle, cx, cy, pad) = (b.atan2(a).to_degrees(), x, y, (1.0 - a.hypot(b)) / 2.0);
+            matrix = None;
+        }
+        RawFill::Gradient { kind, angle, cx, cy, pad: pad.clamp(0.0, 0.49), stops, matrix }
     }
 
     /// An arrowhead: its id, then its points. `arrx` (X5 and later) also has a name; its points
@@ -1106,12 +1117,12 @@ impl<'a> Ctx<'a> {
         }
         let width = self.coord(&mut r) * self.k;
         let stretch = r.u16() as f64;
-        if self.ver >= 600 {
+        if self.ver >= 600 && self.ver < 1300 {
             r.skip(2);
         }
         let nib = self.angle(&mut r);
         if self.ver >= 1300 {
-            r.skip(46);
+            r.skip(48);
         } else if self.ver >= 600 {
             r.skip(52);
         }
@@ -1153,6 +1164,7 @@ impl<'a> Ctx<'a> {
             o.stretch = stretch;
             o.nib_angle = nib;
         }
+        measure_dashes(&mut o);
         if line_type & 0x01 != 0 {
             o.color = None;
         }
@@ -1177,8 +1189,8 @@ impl<'a> Ctx<'a> {
                     cy = self.int(&mut r) as f64;
                 }
                 let kind = if t == 4 { GradientKind::Elliptical } else { GradientKind::Linear };
-                let stops = vec![GradientStop { pos: 0.0, color: c1 }, GradientStop { pos: 1.0, color: c2 }];
-                RawFill::Gradient { kind, angle, cx: cx / 100.0, cy: cy / 100.0, pad: (edge / 100.0).clamp(0.0, 0.49), stops }
+                let stops = vec![GradientStop::new(0.0, c1), GradientStop::new(1.0, c2)];
+                RawFill::Gradient { kind, angle, cx: cx / 100.0, cy: cy / 100.0, pad: (edge / 100.0).clamp(0.0, 0.49), stops, matrix: None }
             }
             // a two-color pattern: its id, tile size and offsets, then the two colors
             7 => {
@@ -1412,7 +1424,7 @@ impl<'a> Ctx<'a> {
                 let d = kurbo::Vec2::new(angle.to_radians().cos(), -angle.to_radians().sin());
                 (GuideKind::Angled(angle), p + d * (center - p).dot(d))
             };
-            out.push(Guide { kind, pos: p, locked: false, color: Color::rgb(0, 153, 255) });
+            out.push(Guide::new(kind, p, Color::rgb(0, 153, 255)));
         }
         out
     }
@@ -1455,7 +1467,7 @@ impl<'a> Ctx<'a> {
         if let Some(mut o) = shape {
             o.name = name;
             if let Some(lens) = loda.as_ref().and_then(|l| l.arg(ARG_LENS)).and_then(|a| self.lens(a)) {
-                o.effects.lens = Some(lens);
+                o.import_lens(lens);
             }
             if let Some(e) = lgob.and_then(|l| self.extrude(l, to_page, &o)) {
                 o.effects.extrude = Some(e);
@@ -1474,9 +1486,9 @@ impl<'a> Ctx<'a> {
                     o = pc;
                 }
             }
-            let own = own.or_else(|| envelope_warp(std::slice::from_ref(&o)));
-            let warps: Vec<persp::Warp> = own.into_iter().chain(self.warps.iter().rev().cloned()).collect();
-            persp::bake(&mut o, &warps);
+            if let Some(w) = own.or_else(|| envelope_warp(std::slice::from_ref(&o))) {
+                persp::apply(&mut o, &w);
+            }
             if let Some(s) = c.child(b"spnd") {
                 self.by_spnd.insert(spnd(&s.data), o.id);
             }
@@ -1485,25 +1497,16 @@ impl<'a> Ctx<'a> {
         }
         if has_children {
             let mut kids = vec![];
-            if envelope.is_some() && own.is_none() {
-                // the envelope needs the box of the contents: make them without the outer warps,
-                // then apply the envelope and the outer warps in that order
-                let outer = std::mem::take(&mut self.warps);
-                self.children(c, to_page, t, &mut kids);
-                self.warps = outer;
-                let warps: Vec<persp::Warp> = envelope_warp(&kids).into_iter().chain(self.warps.iter().rev().cloned()).collect();
-                kids.iter_mut().for_each(|k| persp::bake(k, &warps));
-            } else {
-                let pushed = own.map(|w| self.warps.push(w)).is_some();
-                self.children(c, to_page, t, &mut kids);
-                if pushed {
-                    self.warps.pop();
-                }
-            }
+            self.children(c, to_page, t, &mut kids);
+            // (an envelope needs the box of the contents)
+            let warp = own.or_else(|| envelope_warp(&kids));
             if kids.is_empty() {
                 return;
             }
             if &lt != b"grp " && kids.len() == 1 && name.is_empty() {
+                if let Some(w) = &warp {
+                    persp::apply(&mut kids[0], w);
+                }
                 out.extend(kids);
                 return;
             }
@@ -1511,6 +1514,9 @@ impl<'a> Ctx<'a> {
             let mut g = Object::new(id, ObjKind::Group(kids), Affine::IDENTITY, Style::default());
             g.style.outline = Outline::none();
             g.name = name;
+            if let Some(w) = &warp {
+                persp::apply(&mut g, w);
+            }
             out.push(g);
         }
         // a CorelDRAW 4 PowerLine is the outline of the shapes CorelDRAW drew for it, which the
@@ -1549,7 +1555,7 @@ impl<'a> Ctx<'a> {
         } else if let Some(id) = fill_id {
             st.fill = match fill3.as_ref().or_else(|| self.fills.get(&id)) {
                 Some(RawFill::Solid(c)) => Fill::Solid(*c),
-                Some(RawFill::Gradient { kind, angle, cx, cy, pad, stops }) => fit_gradient(*kind, *angle, *cx, *cy, *pad, stops, bounds, world),
+                Some(RawFill::Gradient { kind, angle, cx, cy, pad, stops, matrix }) => fit_gradient(*kind, *angle, *cx, *cy, *pad, *matrix, stops, bounds, world),
                 Some(RawFill::Image { bitmap, tile, angle }) => match self.images.get(bitmap) {
                     Some((image, _, _)) => Fill::Pattern({
                         let source = if fill3.is_none() { self.sources.get(&id).cloned() } else { None };
@@ -1581,6 +1587,14 @@ impl<'a> Ctx<'a> {
         if let Some(a) = l.arg(ARG_LENS) {
             if let Some(t) = self.transparency(a) {
                 st.transparency = t;
+                if self.ver >= 1300 && a.len() >= 0x5d {
+                    // stored: 0 the fill, 1 the outline, 2 both; ours: 0 both, 1 the fill, 2 the outline
+                    st.transparency_target = match Rd::at(a, 0x59).u32() {
+                        0 => 1,
+                        1 => 2,
+                        _ => 0,
+                    };
+                }
             }
         }
         st
@@ -1686,7 +1700,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// Uniform transparency stored as a lens.
-    fn transparency(&self, a: &[u8]) -> Option<Transparency> {
+    pub(super) fn transparency(&self, a: &[u8]) -> Option<Transparency> {
         if self.ver >= 1300 {
             let mut r = Rd::new(a);
             r.skip(8);
@@ -1757,9 +1771,9 @@ impl<'a> Ctx<'a> {
                 let (w, h) = (x0.abs() * sx, y0.abs() * sy);
                 let half = w.min(h) / 2.0;
                 let size = |(relative, v): (bool, f64)| if relative { v * half } else { v };
-                // stored: lower-right, upper-right, upper-left, lower-left;
-                // ours: top-left, top-right, bottom-right, bottom-left
-                let rr = [size(radii[2]), size(radii[1]), size(radii[0]), size(radii[3])];
+                // stored: from the corner next to the rectangle's own origin (its upper left one)
+                // clockwise, the origin's last; ours: top-left, top-right, bottom-right, bottom-left
+                let rr = [size(radii[3]), size(radii[0]), size(radii[1]), size(radii[2])];
                 let shape = RectShape { w, h, radii: rr, corner };
                 let local = Affine::scale_non_uniform(x0.signum() / sx, y0.signum() / sy);
                 let xf = world * local;
@@ -1936,8 +1950,6 @@ fn polygon(side: &BezPath, n: usize, step: usize) -> BezPath {
     bp
 }
 
-/// Place a stored fountain fill on an object. Our gradients are positioned in the object's
-/// local bounding box, so the page-space line is taken back through the object's transform.
 /// A picture `w` x `h` pixels shifted by `dx`, `dy` pixels, what leaves one side coming back in
 /// on the other, like a tile.
 fn roll(rgba: &[u8], w: u32, h: u32, dx: i64, dy: i64) -> Vec<u8> {
@@ -1957,47 +1969,103 @@ fn roll(rgba: &[u8], w: u32, h: u32, dx: i64, dy: i64) -> Vec<u8> {
     out
 }
 
-pub(super) fn fit_gradient(kind: GradientKind, angle: f64, cx: f64, cy: f64, pad: f64, stops: &[GradientStop], bounds: kurbo::Rect, world: Affine) -> Fill {
+/// How X7 and later versions place a fountain fill: `m` turns, scales and skews a unit square around the
+/// middle of the object and moves it (y up), then the object's box stretches it. Without `free` scaling the
+/// fill's second axis is square to the first on the page and as long, whatever `m` says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct InBox {
+    pub m: Affine,
+    pub free: bool,
+}
+
+/// What X7 and later versions keep after the last color of a fountain fill (`r` stands at its
+/// position): the fill's place in the object's box, and each color's opacity and midpoint.
+fn free_scale(r: &mut Rd, stops: &mut [GradientStop]) -> Option<InBox> {
+    r.skip(2);
+    if r.u32() != 1700 || r.u32() as usize != 80 + 5 * stops.len() || r.left() < 80 + 5 * stops.len() {
+        return None;
+    }
+    // its middle, from that of the box
+    let (x, y) = (r.f64(), r.f64());
+    // by rows, y up
+    let m: [f64; 6] = std::array::from_fn(|_| r.f64());
+    let free = r.u16() & 1 != 0;
+    r.skip(14);
+    for s in stops.iter_mut() {
+        s.color = s.color.with_alpha(r.u8());
+        r.skip(2);
+        let mid = r.u16();
+        if (1..100).contains(&mid) {
+            s.mid = mid as f64 / 100.0;
+        }
+    }
+    let axes = if free { (m[0] * m[4] - m[1] * m[3]).abs() } else { m[0].hypot(m[3]) };
+    let usable = m.iter().chain([&x, &y]).all(|v| v.is_finite() && v.abs() < 1000.0) && axes > 1e-9;
+    usable.then(|| InBox { m: Affine::new([m[0], m[3], m[1], m[4], m[2] + x, m[5] + y]), free })
+}
+
+/// Place a stored fountain fill on an object. Our gradients are positioned in the object's
+/// local bounding box, so the page-space axes are taken back through the object's transform.
+///
+/// Files up to X6 only have an angle and an edge pad: the bands are square to the line on the
+/// page, radial fills round and square ones square, and they reach the corner farthest from their
+/// center. From X7 on `matrix` places the fill, and tells what the other numbers do.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn fit_gradient(kind: GradientKind, angle: f64, cx: f64, cy: f64, pad: f64, matrix: Option<InBox>, stops: &[GradientStop], bounds: kurbo::Rect, world: Affine) -> Fill {
+    use kurbo::Vec2;
     let (w, h) = (bounds.width().max(1e-6), bounds.height().max(1e-6));
     let c = bounds.center();
-    let a = angle.to_radians();
-    // direction on the page (y down)
-    let dir = kurbo::Vec2::new(a.cos(), -a.sin());
-    let (start, end) = match kind {
-        GradientKind::Linear => {
-            let half = (w * dir.x.abs() + h * dir.y.abs()) / 2.0;
-            let span = half * (1.0 - 2.0 * pad);
-            (c - dir * span, c + dir * span)
+    let axes = if let Some(InBox { m, free }) = matrix {
+        let [a, b, k, d, e, f] = m.as_coeffs();
+        let (x, up, center) = (Vec2::new(a * w, -b * h), Vec2::new(k * w, -d * h), c + Vec2::new(e * w, -f * h));
+        let up = if free { up } else { Vec2::new(x.y, -x.x) };
+        match kind {
+            GradientKind::Linear => (center - x / 2.0, x, -up),
+            GradientKind::Conical => (center, -x / 2.0, up / 2.0),
+            _ => (center, x / 2.0, -up / 2.0),
         }
-        _ => {
-            let center = Point::new(c.x + cx * w, c.y - cy * h);
-            let reach = (w.max(h) / 2.0) * (1.0 - 2.0 * pad).max(0.05);
-            let dir = if kind == GradientKind::Conical { -dir } else { dir };
-            (center, center + dir * reach)
-        }
+    } else {
+        let center = Point::new(c.x + cx * w, c.y - cy * h);
+        let a = angle.to_radians();
+        // direction on the page (y down)
+        let dir = Vec2::new(a.cos(), -a.sin());
+        let (start, x) = match kind {
+            GradientKind::Linear => {
+                let half = (w * dir.x.abs() + h * dir.y.abs()) / 2.0;
+                let span = half * (1.0 - 2.0 * pad);
+                (c - dir * span, dir * span * 2.0)
+            }
+            _ => {
+                let far = Vec2::new((center.x - c.x).abs() + w / 2.0, (center.y - c.y).abs() + h / 2.0);
+                let side = far.dot(Vec2::new(dir.x.abs(), dir.y.abs())).max(far.dot(Vec2::new(dir.y.abs(), dir.x.abs())));
+                let reach = if kind == GradientKind::Elliptical { far.hypot() } else { side } * (1.0 - 2.0 * pad).max(0.02);
+                (center, if kind == GradientKind::Conical { -dir * reach } else { dir * reach })
+            }
+        };
+        (start, x, Vec2::new(-x.y, x.x))
     };
     // into the object's own box (0..1)
     let local_box = (world.inverse() * bounds.to_path(0.1)).bounding_box();
-    let inv = world.inverse();
-    let unit = |p: Point| {
-        let q = inv * p;
-        Point::new((q.x - local_box.x0) / local_box.width().max(1e-9), (q.y - local_box.y0) / local_box.height().max(1e-9))
-    };
-    let mut st: Vec<GradientStop> = stops.to_vec();
+    let space = world * Affine::translate((local_box.x0, local_box.y0)) * Affine::scale_non_uniform(local_box.width().max(1e-9), local_box.height().max(1e-9));
+    let mut g = Gradient::on_page(kind, stops.to_vec(), axes, space);
     if !matches!(kind, GradientKind::Linear | GradientKind::Conical) {
         // elliptical and rectangular fountain fills run from the edge to the center
-        for s in st.iter_mut() {
-            s.pos = 1.0 - s.pos;
-        }
-        st.reverse();
+        g.reverse();
     }
-    Fill::Gradient(Gradient { kind, stops: st, start: unit(start), end: unit(end), spread: SpreadMode::Pad, steps: 0, accel: 0.0, blend: 0, smooth: false, free_scale: true })
+    Fill::Gradient(g)
 }
 
 /// How far half a page side is from the next whole pixel at 300 dpi, in points.
 fn origin_shift(side: f64) -> f64 {
     let px = side / 2.0 / 72.0 * 300.0;
     ((px - 1e-6).ceil() - px) / 300.0 * 72.0
+}
+
+/// CorelDRAW measures the dashes of a hairline with its own width.
+pub(super) fn measure_dashes(o: &mut Outline) {
+    if !o.dash.is_empty() && o.width < o.dash_min_width {
+        o.dash_min_width = crate::cmx_export::HAIRLINE;
+    }
 }
 
 pub(super) fn version(root: &Chunk) -> u32 {
@@ -2132,7 +2200,7 @@ pub(super) fn document(root: &Chunk) -> Result<Document> {
 pub(super) fn document_with_report(root: &Chunk) -> Result<(Document, Report)> {
     let ver = version(root);
     let k = if ver >= 600 { 72.0 / 254_000.0 } else { 72.0 / 1000.0 };
-    let mut cx = Ctx { ver, k, fills: HashMap::new(), sources: HashMap::new(), outlines: HashMap::new(), fonts: HashMap::new(), charsets: HashMap::new(), named_charsets: Default::default(), styles: Default::default(), images: HashMap::new(), clips: HashMap::new(), vects: HashMap::new(), vpats: HashMap::new(), clip_owners: HashMap::new(), graphic_styles: HashMap::new(), arrows: HashMap::new(), patterns: HashMap::new(), text_paths: vec![], path_places: HashMap::new(), by_spnd: HashMap::new(), skipped: Default::default(), notes: Default::default(), warps: vec![], texts4: HashMap::new(), text4: None, chains4: vec![], ps_boxes: HashMap::new(), doc: Document::new(612.0, 792.0) };
+    let mut cx = Ctx { ver, k, fills: HashMap::new(), sources: HashMap::new(), outlines: HashMap::new(), fonts: HashMap::new(), charsets: HashMap::new(), named_charsets: Default::default(), styles: Default::default(), images: HashMap::new(), clips: HashMap::new(), vects: HashMap::new(), vpats: HashMap::new(), clip_owners: HashMap::new(), graphic_styles: HashMap::new(), arrows: HashMap::new(), patterns: HashMap::new(), text_paths: vec![], path_places: HashMap::new(), by_spnd: HashMap::new(), skipped: Default::default(), notes: Default::default(), texts4: HashMap::new(), text4: None, chains4: vec![], ps_boxes: HashMap::new(), doc: Document::new(612.0, 792.0) };
     cx.collect(root);
     cx.pattern_images();
     let default_size = cx.default_page_size(root);
@@ -2213,6 +2281,8 @@ pub(super) fn document_with_report(root: &Chunk) -> Result<(Document, Report)> {
         }
     }
     link_chains4(&mut doc, &cx.chains4, &cx.by_spnd);
+    // (the texts fitted to paths above have other boxes)
+    doc.update_perspectives();
     doc.ensure_next_id();
     let notes = skipped.iter().map(|&(kind, n)| (ImportNote::SkippedObjects { kind }, n)).chain(cx.notes).collect();
     Ok((doc, Report { skipped, notes }))
@@ -2224,7 +2294,7 @@ pub(crate) mod tests {
 
     pub(crate) fn ctx(ver: u32) -> Ctx<'static> {
         let k = if ver >= 600 { 72.0 / 254_000.0 } else { 72.0 / 1000.0 };
-        Ctx { ver, k, fills: HashMap::new(), sources: HashMap::new(), outlines: HashMap::new(), fonts: HashMap::new(), charsets: HashMap::new(), named_charsets: Default::default(), styles: Default::default(), images: HashMap::new(), clips: HashMap::new(), vects: HashMap::new(), vpats: HashMap::new(), clip_owners: HashMap::new(), graphic_styles: HashMap::new(), arrows: HashMap::new(), patterns: HashMap::new(), text_paths: vec![], path_places: HashMap::new(), by_spnd: HashMap::new(), skipped: Default::default(), notes: Default::default(), warps: vec![], texts4: HashMap::new(), text4: None, chains4: vec![], ps_boxes: HashMap::new(), doc: Document::new(612.0, 792.0) }
+        Ctx { ver, k, fills: HashMap::new(), sources: HashMap::new(), outlines: HashMap::new(), fonts: HashMap::new(), charsets: HashMap::new(), named_charsets: Default::default(), styles: Default::default(), images: HashMap::new(), clips: HashMap::new(), vects: HashMap::new(), vpats: HashMap::new(), clip_owners: HashMap::new(), graphic_styles: HashMap::new(), arrows: HashMap::new(), patterns: HashMap::new(), text_paths: vec![], path_places: HashMap::new(), by_spnd: HashMap::new(), skipped: Default::default(), notes: Default::default(), texts4: HashMap::new(), text4: None, chains4: vec![], ps_boxes: HashMap::new(), doc: Document::new(612.0, 792.0) }
     }
 
     #[test]
@@ -2253,6 +2323,109 @@ pub(crate) mod tests {
         assert_eq!((c.link_prev, c.link_next), (Some(ids[1]), None));
         // the text that does not fit the first frame goes on in the empty middle one
         assert!(b.flow.start > 0, "{:?}", b.flow);
+    }
+
+    #[test]
+    fn a_lens_shares_the_color_of_its_object() {
+        use vector_core::object::{LensKind, RectShape};
+        // a Transparency lens at 30 % (stored as 70 % of the color) in RGB cyan
+        let color = |r: u8, g: u8, b: u8| {
+            let mut c = vec![0u8; 5];
+            c.extend(5u16.to_le_bytes());
+            c.extend([0u8; 6]);
+            c.extend([b, g, r, 0]);
+            c
+        };
+        let mut a = vec![0u8; 8];
+        a.extend([1u8, 0, 0, 0, 0, 0]);
+        a.extend(700i16.to_le_bytes());
+        a.extend(color(0, 176, 240));
+        a.extend([0u8; 26]);
+        a.extend(color(255, 255, 255));
+        let lens = ctx(1700).lens(&a).unwrap();
+        let cyan = Color::rgb(0, 176, 240);
+        assert_eq!((lens.kind, lens.rate, lens.color, lens.color2), (LensKind::Transparency, 30.0, cyan, Color::WHITE));
+        for (fill, follows) in [(cyan, true), (Color::rgb(10, 20, 30), false)] {
+            let r = RectShape { w: 10.0, h: 10.0, radii: [0.0; 4], corner: Default::default() };
+            let mut o = Object::new(1, ObjKind::Rect(r), Affine::IDENTITY, Style { fill: Fill::Solid(fill), ..Style::default() });
+            o.import_lens(lens.clone());
+            // it looks as in the file, and another fill changes it where CorelDRAW had them as one
+            assert_eq!(o.shown_lens().unwrap().color, cyan);
+            o.style.fill = Fill::Solid(Color::BLACK);
+            assert_eq!(o.shown_lens().unwrap().color, if follows { Color::BLACK } else { cyan });
+        }
+    }
+
+    #[test]
+    fn fountain_fills_come_with_their_free_scale_and_midpoints() {
+        // the end of an X7 fill's record, from the last color's position on: a line a quarter turn
+        // up and half as long, its bands leaning, the first color half there and its midpoint at 20%
+        let mut b = vec![100u8, 0];
+        b.extend(1700u32.to_le_bytes());
+        b.extend(90u32.to_le_bytes());
+        b.extend([0u8; 16]);
+        for v in [0.0f64, -1.0, 0.0, 0.5, 0.25, 0.1] {
+            b.extend(v.to_le_bytes());
+        }
+        b.extend([1u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        b.extend([128u8, 0, 0, 20, 0, 255, 0, 0, 50, 0]);
+        let mut stops = vec![GradientStop::new(0.0, Color::BLACK), GradientStop::new(1.0, Color::WHITE)];
+        let m = free_scale(&mut Rd::new(&b), &mut stops);
+        assert_eq!(m, Some(InBox { m: Affine::new([0.0, 0.5, -1.0, 0.25, 0.0, 0.1]), free: true }));
+        assert_eq!((stops[0].mid, stops[0].color.a, stops[1].mid, stops[1].color.a), (0.2, 128, 0.5, 255));
+        let bounds = kurbo::Rect::new(100.0, 100.0, 300.0, 200.0);
+        let Fill::Gradient(g) = fit_gradient(GradientKind::Linear, 90.0, 0.0, 0.0, 0.0, m, &stops, bounds, Affine::IDENTITY) else { panic!() };
+        // in the box: half its height, moved up a tenth
+        assert!((g.start - Point::new(0.5, 0.65)).hypot() < 1e-9 && (g.end - Point::new(0.5, 0.15)).hypot() < 1e-9, "{g:?}");
+        let side = g.side.unwrap();
+        assert!(side.cross(kurbo::Vec2::new(-1.0, -0.25)).abs() < 1e-9, "{side:?}");
+        // a round one runs from its edge: the colors and the midpoint turn around
+        let beside = Some(InBox { m: Affine::translate((0.1, 0.0)), free: true });
+        let Fill::Gradient(g) = fit_gradient(GradientKind::Elliptical, 0.0, 0.0, 0.0, 0.0, beside, &stops, bounds, Affine::IDENTITY) else { panic!() };
+        assert_eq!((g.stops[0].color, g.stops[0].mid), (Color::WHITE, 0.8));
+        assert!((g.start - Point::new(0.6, 0.5)).hypot() < 1e-9 && (g.end - Point::new(1.1, 0.5)).hypot() < 1e-9 && g.side.is_none(), "{g:?}");
+        // the middle has a place of its own at the head of the record; without free scaling the bands are
+        // square to the line on the page and a round fill is round
+        b[10..18].copy_from_slice(&0.2f64.to_le_bytes());
+        b[74] = 0;
+        let m = free_scale(&mut Rd::new(&b), &mut stops).unwrap();
+        assert_eq!(m, InBox { m: Affine::new([0.0, 0.5, -1.0, 0.25, 0.2, 0.1]), free: false });
+        let space = Affine::translate((100.0, 100.0)) * Affine::scale_non_uniform(200.0, 100.0);
+        for (kind, center) in [(GradientKind::Linear, Point::new(240.0, 140.0)), (GradientKind::Elliptical, Point::new(240.0, 140.0))] {
+            let turned = InBox { m: Affine::new([0.5, 0.5, 9.0, 9.0, 0.2, 0.1]), free: false };
+            let Fill::Gradient(g) = fit_gradient(kind, 0.0, 0.0, 0.0, 0.0, Some(turned), &stops, bounds, Affine::IDENTITY) else { panic!() };
+            let (o, x, side) = g.axes(space);
+            let middle = if kind == GradientKind::Linear { o + x / 2.0 } else { o };
+            assert!((middle - center).hypot() < 1e-6, "{kind:?}: {middle:?}");
+            assert!(x.dot(side).abs() < 1e-6 && (x.hypot() - side.hypot()).abs() < 1e-6, "{kind:?}: {x:?}, {side:?}");
+        }
+        // another record there is left alone
+        assert_eq!(free_scale(&mut Rd::new(&[0; 200]), &mut stops), None);
+        assert_eq!(free_scale(&mut Rd::new(&b[..60]), &mut stops), None);
+    }
+
+    #[test]
+    fn fountain_fills_before_x7_are_true_to_the_page() {
+        // no transform in the file: the angle and the bands are the page's, round fills are round
+        let stops = vec![GradientStop::new(0.0, Color::BLACK), GradientStop::new(1.0, Color::WHITE)];
+        let bounds = kurbo::Rect::new(100.0, 100.0, 300.0, 200.0);
+        let space = Affine::translate((100.0, 100.0)) * Affine::scale_non_uniform(200.0, 100.0);
+        let fit = |kind, angle, pad| match fit_gradient(kind, angle, 0.0, 0.0, pad, None, &stops, bounds, Affine::IDENTITY) {
+            Fill::Gradient(g) => g,
+            f => panic!("{f:?}"),
+        };
+        let g = fit(GradientKind::Linear, 45.0, 0.0);
+        assert!((g.angle(space) - 45.0).abs() < 1e-6 && g.skew(space).abs() < 1e-6, "{g:?}");
+        // from corner to corner
+        let (o, x, _) = g.axes(space);
+        assert!((x.hypot() - 300.0 / 2f64.sqrt()).abs() < 1e-6 && (o + x / 2.0 - Point::new(200.0, 150.0)).hypot() < 1e-6);
+        assert_eq!(fit(GradientKind::Linear, 0.0, 0.0).side, None);
+        // a round one reaches the corners, a square one the sides
+        let half = 100f64.hypot(50.0);
+        let (_, x, side) = fit(GradientKind::Elliptical, 0.0, 0.1).axes(space);
+        assert!((x.hypot() - 0.8 * half).abs() < 1e-6 && (side.hypot() - 0.8 * half).abs() < 1e-6 && x.dot(side).abs() < 1e-6);
+        let (_, x, side) = fit(GradientKind::Rectangular, 0.0, 0.0).axes(space);
+        assert!((x.hypot() - 100.0).abs() < 1e-6 && (side.hypot() - 100.0).abs() < 1e-6 && x.dot(side).abs() < 1e-6);
     }
 
     #[test]
@@ -2325,6 +2498,35 @@ pub(crate) mod tests {
             want.insert(0, ("Bedrock", 1));
         }
         assert_eq!(missing, want);
+    }
+
+    /// #191: "思源宋体 CN" was shown in a condensed face such as Impact, "CN" read as "Condensed".
+    /// The notice names the font its text really shows in, one with Chinese letters when there is
+    /// one, and never a condensed one.
+    #[test]
+    fn a_missing_chinese_font_is_shown_in_a_chinese_font() {
+        use vector_core::text::{CharFormat, TextObj};
+        let mut cx = ctx(500);
+        let mut page = Page::new(cx.doc.new_id(), 0, 100.0, 100.0);
+        let mut layer = Layer::new(cx.doc.new_id(), "Layer 1");
+        let t = TextObj::artistic("汉字", CharFormat { font: "没有这个宋体 CN".into(), ..Default::default() });
+        layer.objects.push(Object::new(cx.doc.new_id(), ObjKind::Text(t), Affine::IDENTITY, Style::default()));
+        page.layers.push(layer);
+        cx.doc.pages = vec![page];
+        cx.note_font_substitutions();
+        let used = match cx.notes.keys().next() {
+            Some(ImportNote::FontSubstituted { missing, used }) if missing == "没有这个宋体 CN" => used.clone(),
+            n => panic!("{n:?}"),
+        };
+        let mut db = vector_core::text::fonts().lock();
+        assert_eq!(db.resolve("没有这个宋体 CN").family, used);
+        assert_eq!(vector_core::fontsub::width_hint(&used), vector_core::fontsub::Width::Normal, "{used}");
+        let chinese = vector_core::cjkfonts::EastAsian { letters: vector_core::cjkfonts::Letters::Simplified, serif: true };
+        if vector_core::cjkfonts::stand_ins(chinese).any(|n| db.substitute(n).is_none()) {
+            let id = db.query(&used, false, false).unwrap();
+            let face = db.face(id).unwrap();
+            assert!(ttf_parser::Face::parse(&face.data, face.index).unwrap().glyph_index('汉').is_some(), "{used}");
+        }
     }
 
     #[test]

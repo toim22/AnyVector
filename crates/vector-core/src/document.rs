@@ -3,7 +3,7 @@
 use crate::color::{Color, NamedColor, Palette};
 use crate::object::{ObjId, ObjKind, Object};
 use crate::style::Style;
-use crate::units::Unit;
+use crate::units::{Measure, Unit};
 use kurbo::{Affine, Point, Rect, Shape, Vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -55,6 +55,9 @@ pub struct Guide {
     pub pos: Point,
     pub locked: bool,
     pub color: Color,
+    /// The preset that made it (`guide::GuidePreset`), 0 for none.
+    #[serde(default)]
+    pub preset: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -125,7 +128,12 @@ pub struct DocSettings {
     pub snap_off: bool,
     /// Ruler origin in page coordinates.
     pub ruler_origin: Point,
+    /// The drawing scale (#180): the world length of one length on the page, 2 for 1:2. What it
+    /// scales is only what is shown and typed ([`DocSettings::measure`]); the page stays as it is.
     pub drawing_scale: f64,
+    /// The scale as it was picked or typed when that says more than the number (`1/4" = 1'`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub drawing_scale_name: String,
     /// No longer read: the application setting (Options ▸ Tools ▸ Pick, the property bar) is the only
     /// one the pick tool uses (#96). Kept so drawings that have it still load.
     pub treat_as_filled: bool,
@@ -274,6 +282,42 @@ impl ColorSettings {
     }
 }
 
+impl DocSettings {
+    /// The drawing scale in effect: pixels have none, and a number that can't be a scale is 1:1.
+    pub fn scale(&self) -> f64 {
+        let n = self.drawing_scale;
+        if self.unit != Unit::Pixels && n.is_finite() && n > 0.0 {
+            n
+        } else {
+            1.0
+        }
+    }
+
+    /// How the lengths in this drawing read: positions, sizes, distances and outline widths are
+    /// at world size. Page and text sizes stay as they are on paper (`dpi` alone).
+    pub fn measure(&self) -> Measure {
+        Measure { dpi: self.dpi, scale: self.scale() }
+    }
+
+    /// The drawing scale as it is shown: "1:50", or as it was picked or typed.
+    pub fn scale_text(&self) -> String {
+        match crate::scale::parse(&self.drawing_scale_name) {
+            Some(n) if crate::scale::same(n, self.drawing_scale) => self.drawing_scale_name.clone(),
+            _ if self.drawing_scale.is_finite() && self.drawing_scale > 0.0 => crate::scale::text(self.drawing_scale),
+            _ => crate::scale::text(1.0),
+        }
+    }
+
+    /// Takes a scale as it was picked or typed; false when it can't be read.
+    pub fn set_scale(&mut self, text: &str) -> bool {
+        let Some(n) = crate::scale::parse(text) else { return false };
+        self.drawing_scale = n;
+        // 1:50 says no more than the number
+        self.drawing_scale_name = if text.contains('=') { crate::scale::typical_name(text).unwrap_or(text.trim()).to_string() } else { String::new() };
+        true
+    }
+}
+
 impl Default for DocSettings {
     fn default() -> Self {
         DocSettings {
@@ -300,6 +344,7 @@ impl Default for DocSettings {
             snap_off: false,
             ruler_origin: Point::ZERO,
             drawing_scale: 1.0,
+            drawing_scale_name: String::new(),
             treat_as_filled: false,
             apply_to_all_pages: true,
             pixel_grid: false,
@@ -654,6 +699,9 @@ pub struct Document {
     #[serde(default)]
     pub bitmap_no_inflate: bool,
     next_id: u64,
+    /// What dimensions have to catch up with (#179).
+    #[serde(skip)]
+    pub(crate) trail: crate::dimensions::Trail,
 }
 
 impl Default for Document {
@@ -707,6 +755,7 @@ impl Document {
             image_modes: BTreeMap::new(),
             bitmap_no_inflate: false,
             next_id: 1,
+            trail: Default::default(),
         };
         let pid = d.new_id();
         let lid = d.new_id();
@@ -722,6 +771,14 @@ impl Document {
     /// New ids start at `n` or later (ids taken over from another document stay unique).
     pub fn reserve_ids_below(&mut self, n: u64) {
         self.next_id = self.next_id.max(n);
+    }
+
+    /// Another state of this document takes its place (Undo, Redo, Revert). The ids given since then
+    /// aren't given again: what still belongs to an object that is gone must not reach another one.
+    pub fn go_back_to(&mut self, state: Document) {
+        let next = self.next_id;
+        *self = state;
+        self.reserve_ids_below(next);
     }
 
     pub fn new_id(&mut self) -> u64 {
@@ -764,17 +821,16 @@ impl Document {
 
     /// Give fresh ids to an object tree (used for paste/duplicate).
     pub fn reassign_ids(&mut self, o: &mut Object) {
-        let mut ids = vec![];
-        o.walk(&mut |_| ids.push(()));
-        o.walk_mut(&mut |x| {
-            x.id = 0;
-        });
         let mut next = self.next_id;
+        let copies = &mut self.trail.copies;
+        let first = copies.len();
         o.walk_mut(&mut |x| {
+            copies.push((x.id, next));
             x.id = next;
             next += 1;
         });
         self.next_id = next;
+        crate::dimensions::relink_copy(o, &self.trail.copies[first..]);
     }
 
     pub fn add_page(&mut self, at: usize, w: f64, h: f64) -> usize {
@@ -1001,8 +1057,111 @@ impl Document {
     }
 
     pub fn symbol_bounds(&self, id: u64) -> Option<Rect> {
-        let s = self.symbols.iter().find(|s| s.id == id)?;
-        Some(crate::object::union_bounds(s.objects.iter().map(|o| o.bounds())))
+        self.symbol_bounds_in(id, &[])
+    }
+
+    /// The bounds of a symbol inside the symbols `outer` (one that would hold itself counts as empty).
+    fn symbol_bounds_in(&self, id: u64, outer: &[u64]) -> Option<Rect> {
+        let s = self.symbols.iter().find(|s| s.id == id && !outer.contains(&id))?;
+        let outer = [outer, &[id]].concat();
+        Some(crate::object::union_bounds(s.objects.iter().map(|o| crate::contour::frame(o, &|inner| self.symbol_bounds_in(inner, &outer)))))
+    }
+
+    /// Whether `o` is an instance of the symbol `id` or has one in it, also through other symbols.
+    pub fn holds_symbol(&self, o: &Object, id: u64) -> bool {
+        fn look(doc: &Document, o: &Object, id: u64, seen: &mut Vec<u64>) -> bool {
+            let mut inside = vec![];
+            o.walk(&mut |x| {
+                if let ObjKind::Symbol(s) = x.kind {
+                    inside.push(s);
+                }
+            });
+            inside.contains(&id)
+                || inside.into_iter().any(|s| {
+                    !seen.contains(&s) && {
+                        seen.push(s);
+                        doc.symbols.iter().filter(|d| d.id == s).flat_map(|d| &d.objects).any(|c| look(doc, c, id, seen))
+                    }
+                })
+        }
+        look(self, o, id, &mut vec![])
+    }
+
+    /// Takes the instances out of the symbols that would have a symbol in itself: it could never be drawn to its end.
+    /// Files, libraries and merged drawings can bring such a one along. True when there was one.
+    pub fn drop_symbol_cycles(&mut self) -> bool {
+        fn cut(v: &mut Vec<Object>, bad: &[u64]) {
+            v.retain(|o| !matches!(o.kind, ObjKind::Symbol(s) if bad.contains(&s)));
+            for o in v {
+                match &mut o.kind {
+                    ObjKind::Group(c) => cut(c, bad),
+                    ObjKind::PowerClip { contents, .. } => cut(contents, bad),
+                    _ => {}
+                }
+                // (the frame of a PowerClip and the ends of a blend can't just be left out)
+                o.walk_mut(&mut |x| {
+                    if matches!(x.kind, ObjKind::Symbol(s) if bad.contains(&s)) {
+                        x.kind = ObjKind::Group(vec![]);
+                    }
+                });
+            }
+        }
+        let mut found = false;
+        for i in 0..self.symbols.len() {
+            let id = self.symbols[i].id;
+            let mut used = vec![];
+            for o in &self.symbols[i].objects {
+                o.walk(&mut |x| {
+                    if let ObjKind::Symbol(s) = x.kind {
+                        if !used.contains(&s) {
+                            used.push(s);
+                        }
+                    }
+                });
+            }
+            used.retain(|s| *s == id || self.symbols.iter().filter(|d| d.id == *s).flat_map(|d| &d.objects).any(|o| self.holds_symbol(o, id)));
+            if !used.is_empty() {
+                cut(&mut self.symbols[i].objects, &used);
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// `o` with the symbols in it as groups of their objects, in their places: then its box and its effects are those
+    /// of what it shows.
+    pub fn with_symbols_opened(&self, o: &Object) -> Object {
+        fn open(doc: &Document, o: &mut Object, inside: &mut Vec<u64>) {
+            let ObjKind::Symbol(sid) = o.kind else {
+                return o.children_mut().into_iter().for_each(|c| open(doc, c, inside));
+            };
+            let mut parts = vec![];
+            if !inside.contains(&sid) {
+                inside.push(sid);
+                parts = doc.symbols.iter().find(|s| s.id == sid).map(|s| s.objects.clone()).unwrap_or_default();
+                for p in &mut parts {
+                    p.apply_transform(o.transform);
+                    open(doc, p, inside);
+                }
+                inside.pop();
+            }
+            o.kind = ObjKind::Group(parts);
+            o.transform = Affine::IDENTITY;
+            // (a symbol has no fill and outline of its own to choose from)
+            o.style.transparency_target = 0;
+        }
+        let mut o = o.clone();
+        open(self, &mut o, &mut vec![]);
+        o
+    }
+
+    /// Whether `o` is a symbol or has one in it.
+    pub fn has_symbols(&self, o: &Object) -> bool {
+        let mut found = false;
+        if !self.symbols.is_empty() {
+            o.walk(&mut |x| found |= matches!(x.kind, ObjKind::Symbol(_)));
+        }
+        found
     }
 
     /// Refresh the page number text objects after pages were added, moved or deleted, or the
@@ -1289,7 +1448,14 @@ impl Document {
         }
     }
 
+    /// The box of an object as the page shows it, its contour included: the frame round a
+    /// selected object, its size, what it snaps and aligns by.
     pub fn bounds_of(&self, o: &Object) -> Rect {
+        crate::contour::frame(o, &|id| self.symbol_bounds(id))
+    }
+
+    /// The box of the object itself, without its contour (its shadows are placed by it).
+    pub fn own_bounds(&self, o: &Object) -> Rect {
         o.bounds_with(&|id| self.symbol_bounds(id))
     }
 
@@ -1515,9 +1681,10 @@ impl Document {
         out
     }
 
-    /// Is `p` on the object: on the object itself or on one of its shadows (#106)?
+    /// Is `p` on the object: on the object itself, on its contour or extrusion, or on one of its
+    /// shadows (#106)?
     pub fn hit_object(&self, o: &Object, p: Point, tol: f64, treat_as_filled: bool) -> bool {
-        self.hit_body(o, p, tol, treat_as_filled) || self.shadow_at(o, p, tol, treat_as_filled).is_some()
+        self.hit_body(o, p, tol, treat_as_filled) || crate::contour::hit(o, p, tol) || crate::extrude::hit(o, p, tol) || self.shadow_at(o, p, tol, treat_as_filled).is_some()
     }
 
     /// The shadow of `o` itself (not one of its parts') that `p` is on, the topmost first: a
@@ -1525,18 +1692,20 @@ impl Document {
     /// there is on the object.
     pub fn shadow_at(&self, o: &Object, p: Point, tol: f64, treat_as_filled: bool) -> Option<crate::object::ShadowPart> {
         use crate::object::ShadowPart;
-        if (o.effects.drop_shadow.is_none() && o.effects.block_shadow.is_none()) || o.effects.lens.is_some() {
+        // a PowerClip has the shadows of its frame
+        let of = o.shown();
+        if (of.effects.drop_shadow.is_none() && of.effects.block_shadow.is_none()) || of.effects.lens.is_some() {
             return None;
         }
-        let bb = self.bounds_of(o);
-        let line = if o.style.outline.is_visible() { o.style.outline.width } else { 0.0 };
-        if let Some(b) = &o.effects.block_shadow {
+        let bb = self.own_bounds(o);
+        let line = if of.style.outline.is_visible() { of.style.outline.width } else { 0.0 };
+        if let Some(b) = &of.effects.block_shadow {
             let reach = tol + line + b.expand.max(0.0);
-            if bb.union(bb + b.offset).inflate(reach, reach).contains(p) && b.hit(o, p, tol) {
+            if bb.union(bb + b.offset).inflate(reach, reach).contains(p) && b.hit(&of, p, tol) {
                 return Some(ShadowPart::Block);
             }
         }
-        if let Some(s) = &o.effects.drop_shadow {
+        if let Some(s) = &of.effects.drop_shadow {
             // the blurred edge shows about half the feathering past the silhouette
             let reach = tol + s.feather.max(0.0) * 0.5;
             let m = s.placement(bb);
@@ -1553,9 +1722,9 @@ impl Document {
         match &o.kind {
             ObjKind::Group(c) => c.iter().any(|x| self.hit_object(x, p, tol, treat_as_filled)),
             ObjKind::PowerClip { frame, contents } => {
-                self.hit_object(frame, p, tol, true) || {
+                self.hit_body(frame, p, tol, true) || {
                     let fp = frame.world_path();
-                    crate::geom::contains(&fp, p, false) && contents.iter().any(|x| self.hit_object(x, p, tol, treat_as_filled))
+                    crate::geom::contains(&fp, p, frame.clips_even_odd()) && contents.iter().any(|x| self.hit_object(x, p, tol, treat_as_filled))
                 }
             }
             // a blend on a path covers far less than its bounds (the whole path): its steps,
@@ -1567,7 +1736,7 @@ impl Document {
                     || crate::blend_path::hit_steps(b, p, tol)
             }
             ObjKind::Blend(b) => {
-                self.bounds_of(o).inflate(tol, tol).contains(p)
+                self.own_bounds(o).inflate(tol, tol).contains(p)
                     || self.hit_object(&b.start, p, tol, treat_as_filled)
                     || self.hit_object(&b.end, p, tol, treat_as_filled)
             }
@@ -1581,10 +1750,12 @@ impl Document {
                 }
             }
             ObjKind::Text(_) | ObjKind::Image(_) | ObjKind::Table(_) => {
-                let b = self.bounds_of(o);
+                // in a perspective: the point of the object that is drawn there
+                let Some(p) = o.perspective_map().map_or(Some(p), |m| m.unapply(p)) else { return false };
+                let b = self.own_bounds(o);
                 if let ObjKind::Text(t) = &o.kind {
                     // use the transformed layout box for rotated text
-                    let l = crate::text::layout(t);
+                    let l = crate::text::layout_shared(t);
                     let inv = o.transform.inverse();
                     let lp = inv * p;
                     return l.bounds.inflate(tol, tol).contains(lp);
@@ -1614,7 +1785,7 @@ impl Document {
     /// contents are clipped there) or no content is under it.
     pub fn powerclip_content_at(&self, o: &Object, p: Point, tol: f64, treat_as_filled: bool) -> Option<ObjId> {
         let ObjKind::PowerClip { frame, .. } = &o.kind else { return None };
-        if !crate::geom::contains(&frame.world_path(), p, false) {
+        if !crate::geom::contains(&frame.world_path(), p, frame.clips_even_odd()) {
             return None;
         }
         let c = self.powerclip_child_at(o, p, tol, treat_as_filled)?;
@@ -1695,6 +1866,7 @@ impl Document {
         for id in ids {
             if let Some(o) = self.find_mut(*id) {
                 o.apply_transform(a);
+                self.trail.moves.push((*id, a));
             }
         }
         for (blend, before) in on_path {
@@ -1734,13 +1906,13 @@ impl Document {
                         let mut ep = None;
                         if let Some((oid, anchor)) = c.start.attached {
                             if let Some(t) = self.find(oid) {
-                                let b = self.bounds_of(t);
+                                let b = self.own_bounds(t);
                                 sp = Some(Point::new(b.x0 + anchor.x * b.width(), b.y0 + anchor.y * b.height()));
                             }
                         }
                         if let Some((oid, anchor)) = c.end.attached {
                             if let Some(t) = self.find(oid) {
-                                let b = self.bounds_of(t);
+                                let b = self.own_bounds(t);
                                 ep = Some(Point::new(b.x0 + anchor.x * b.width(), b.y0 + anchor.y * b.height()));
                             }
                         }
@@ -1790,11 +1962,15 @@ impl Document {
         for p in &self.pages {
             for o in p.all_objects() {
                 o.walk(&mut |x| {
-                    if let ObjKind::Text(t) = &x.kind {
-                        add(&t.format);
-                        for s in &t.spans {
-                            add(&s.format);
+                    match &x.kind {
+                        ObjKind::Text(t) => {
+                            add(&t.format);
+                            for s in &t.spans {
+                                add(&s.format);
+                            }
                         }
+                        ObjKind::Dimension(d) => add(&crate::text::CharFormat { font: d.font.clone(), ..Default::default() }),
+                        _ => {}
                     }
                 });
             }

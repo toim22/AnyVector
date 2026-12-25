@@ -21,7 +21,7 @@ fn fontdb() -> Arc<usvg::fontdb::Database> {
         #[cfg(windows)]
         let db = {
             let mut db = usvg::fontdb::Database::new();
-            db.load_system_fonts();
+            vector_core::sysfonts::load(&mut db);
             db
         };
         // the installed fonts as the program reads them, with the Windows fonts an SVG names
@@ -133,8 +133,13 @@ pub fn objects_from_svg(doc: &mut Document, data: &[u8]) -> Result<Vec<Object>> 
     Ok(objs)
 }
 
+fn matrix(t: usvg::Transform) -> Affine {
+    Affine::new([t.sx as f64, t.ky as f64, t.kx as f64, t.sy as f64, t.tx as f64, t.ty as f64])
+}
+
+/// Onto the page, in points.
 fn affine(t: usvg::Transform) -> Affine {
-    Affine::scale(PX) * Affine::new([t.sx as f64, t.ky as f64, t.kx as f64, t.sy as f64, t.tx as f64, t.ty as f64])
+    Affine::scale(PX) * matrix(t)
 }
 
 fn bez(p: &tiny_skia::Path) -> BezPath {
@@ -205,30 +210,32 @@ impl<'a> Converter<'a> {
         }
         let opacity = g.opacity().get();
         let merge = blend(g.blend_mode());
-        // clip path → PowerClip
-        if let Some(cp) = g.clip_path() {
+        // clip path → PowerClip; a clip path can be clipped by another one, which goes into it
+        let mut clips: Vec<&usvg::ClipPath> = std::iter::successors(g.clip_path(), |c| c.clip_path()).collect();
+        while let Some(cp) = clips.pop() {
+            // its paths are placed as in the clip path only: that lies where the group does
             let mut frame_paths = vec![];
-            collect_paths(cp.root(), &mut frame_paths);
-            let xf = affine(g.abs_transform()) * {
-                let t = cp.transform();
-                Affine::new([t.sx as f64, t.ky as f64, t.kx as f64, t.sy as f64, t.tx as f64, t.ty as f64])
-            };
-            let _ = xf;
+            collect_paths(cp.root(), affine(g.abs_transform()) * matrix(cp.transform()), &mut frame_paths);
             if !frame_paths.is_empty() {
+                // (several paths clip as one, whatever the rule of each)
+                let even_odd = matches!(frame_paths.as_slice(), [(_, true)]);
                 let mut fp = BezPath::new();
-                for p in frame_paths {
+                for (p, _) in frame_paths {
                     fp.extend(p.elements().iter().copied());
                 }
                 let id = self.doc.new_id();
-                let mut st = Style::default();
+                let mut st = Style { even_odd, ..Style::default() };
                 st.outline = Outline::none();
                 let frame = Object::new(id, ObjKind::Path(NodePath::from_bez(&fp)), Affine::IDENTITY, st);
                 let id = self.doc.new_id();
                 let mut pc = Object::new(id, ObjKind::PowerClip { frame: Box::new(frame), contents: children }, Affine::IDENTITY, Style::default());
                 pc.style.outline = Outline::none();
-                apply_group_style(&mut pc, opacity, merge);
-                out.push(pc);
-                return;
+                if clips.is_empty() {
+                    apply_group_style(&mut pc, opacity, merge);
+                    out.push(pc);
+                    return;
+                }
+                children = vec![pc];
             }
         }
         if children.len() == 1 && opacity >= 0.999 && merge == MergeMode::Normal && g.id().is_empty() {
@@ -352,12 +359,16 @@ fn apply_group_style(o: &mut Object, opacity: f32, merge: MergeMode) {
     }
 }
 
-fn collect_paths(g: &usvg::Group, out: &mut Vec<BezPath>) {
+/// The paths of a clip path, and whether each is filled by the even-odd rule.
+fn collect_paths(g: &usvg::Group, place: Affine, out: &mut Vec<(BezPath, bool)>) {
     for n in g.children() {
         match n {
-            usvg::Node::Path(p) => out.push(affine(p.abs_transform()) * bez(p.data())),
-            usvg::Node::Group(g) => collect_paths(g, out),
-            usvg::Node::Text(t) => collect_paths(t.flattened(), out),
+            usvg::Node::Path(p) => {
+                let even_odd = p.fill().is_some_and(|f| f.rule() == usvg::FillRule::EvenOdd);
+                out.push((place * matrix(p.abs_transform()) * bez(p.data()), even_odd));
+            }
+            usvg::Node::Group(g) => collect_paths(g, place, out),
+            usvg::Node::Text(t) => collect_paths(t.flattened(), place, out),
             _ => {}
         }
     }
@@ -365,27 +376,29 @@ fn collect_paths(g: &usvg::Group, out: &mut Vec<BezPath>) {
 
 fn paint_to_fill(p: &usvg::Paint, opacity: f32, xf: Affine, to_unit: &dyn Fn(Point) -> Point) -> Fill {
     let stops = |base: &usvg::BaseGradient| -> Vec<GradientStop> {
-        base.stops().iter().map(|s| GradientStop { pos: s.offset().get() as f64, color: color(s.color(), s.opacity().get() * opacity) }).collect()
+        base.stops().iter().map(|s| GradientStop::new(s.offset().get() as f64, color(s.color(), s.opacity().get() * opacity))).collect()
     };
     let spread = |m: usvg::SpreadMethod| match m {
         usvg::SpreadMethod::Pad => SpreadMode::Pad,
         usvg::SpreadMethod::Reflect => SpreadMode::Reflect,
         usvg::SpreadMethod::Repeat => SpreadMode::Repeat,
     };
-    let gt = |t: usvg::Transform| Affine::new([t.sx as f64, t.ky as f64, t.kx as f64, t.sy as f64, t.tx as f64, t.ty as f64]);
     match p {
         usvg::Paint::Color(c) => Fill::Solid(color(*c, opacity)),
         usvg::Paint::LinearGradient(lg) => {
-            let m = xf * gt(lg.transform());
-            let a = to_unit(m * Point::new(lg.x1() as f64, lg.y1() as f64));
-            let b = to_unit(m * Point::new(lg.x2() as f64, lg.y2() as f64));
-            Fill::Gradient(Gradient { kind: GradientKind::Linear, stops: stops(lg), start: a, end: b, spread: spread(lg.spread_method()), steps: 0, accel: 0.0, blend: 0, smooth: false, free_scale: true })
+            let m = xf * matrix(lg.transform());
+            let (x, y, dx, dy) = (lg.x1() as f64, lg.y1() as f64, (lg.x2() - lg.x1()) as f64, (lg.y2() - lg.y1()) as f64);
+            let a = to_unit(m * Point::new(x, y));
+            // the bands are square to the line where it was drawn, before the transforms
+            let axes = (a, to_unit(m * Point::new(x + dx, y + dy)) - a, to_unit(m * Point::new(x - dy, y + dx)) - a);
+            Fill::Gradient(Gradient { spread: spread(lg.spread_method()), ..Gradient::on_page(GradientKind::Linear, stops(lg), axes, Affine::IDENTITY) })
         }
         usvg::Paint::RadialGradient(rg) => {
-            let m = xf * gt(rg.transform());
-            let c = to_unit(m * Point::new(rg.cx() as f64, rg.cy() as f64));
-            let e = to_unit(m * Point::new(rg.cx() as f64 + rg.r().get() as f64, rg.cy() as f64));
-            Fill::Gradient(Gradient { kind: GradientKind::Elliptical, stops: stops(rg), start: c, end: e, spread: spread(rg.spread_method()), steps: 0, accel: 0.0, blend: 0, smooth: false, free_scale: true })
+            let m = xf * matrix(rg.transform());
+            let (x, y, r) = (rg.cx() as f64, rg.cy() as f64, rg.r().get() as f64);
+            let c = to_unit(m * Point::new(x, y));
+            let axes = (c, to_unit(m * Point::new(x + r, y)) - c, to_unit(m * Point::new(x, y + r)) - c);
+            Fill::Gradient(Gradient { spread: spread(rg.spread_method()), ..Gradient::on_page(GradientKind::Elliptical, stops(rg), axes, Affine::IDENTITY) })
         }
         usvg::Paint::Pattern(_) => Fill::Solid(Color::rgba(128, 128, 128, (opacity * 255.0) as u8)),
     }
@@ -414,6 +427,32 @@ mod tests {
             }
             assert_eq!(text_width(windows), text_width(open), "{windows}");
         }
+    }
+
+    /// Clip paths lie where the clipped group does, whatever moved either of them.
+    #[test]
+    fn clip_paths_go_along_with_what_they_clip() {
+        let frames = |body: &str| -> Vec<[i64; 4]> {
+            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><defs><clipPath id="in"><rect x="0" y="0" width="20" height="40"/></clipPath><clipPath id="a"><rect x="10" y="10" width="40" height="20"/></clipPath><clipPath id="b" transform="translate(5 0)"><rect x="10" y="10" width="40" height="20"/></clipPath><clipPath id="box" clipPathUnits="objectBoundingBox"><rect x="0" y="0" width="0.5" height="1"/></clipPath><clipPath id="two" clip-path="url(#in)"><rect x="10" y="10" width="40" height="20"/></clipPath></defs>{body}</svg>"#);
+            let doc = document_from_svg(svg.as_bytes()).unwrap();
+            let mut v = vec![];
+            for o in &doc.pages[0].layers[0].objects {
+                o.walk(&mut |x| {
+                    if let ObjKind::PowerClip { frame, .. } = &x.kind {
+                        // in pixels again
+                        let b = frame.bounds();
+                        v.push([b.x0, b.y0, b.x1, b.y1].map(|n| (n / PX).round() as i64));
+                    }
+                });
+            }
+            v
+        };
+        let shape = r#"<rect x="0" y="0" width="100" height="100"/>"#;
+        assert_eq!(frames(&format!(r#"<g clip-path="url(#a)">{shape}</g>"#)), [[10, 10, 50, 30]]);
+        assert_eq!(frames(&format!(r#"<g transform="translate(100 50) scale(2)" clip-path="url(#a)">{shape}</g>"#)), [[120, 70, 200, 110]]);
+        assert_eq!(frames(&format!(r#"<g transform="translate(100 50)" clip-path="url(#b)">{shape}</g>"#)), [[115, 60, 155, 80]]);
+        assert_eq!(frames(&format!(r#"<g transform="translate(100 50)" clip-path="url(#box)">{shape}</g>"#)), [[100, 50, 150, 150]]);
+        assert_eq!(frames(&format!(r#"<g transform="translate(100 50)" clip-path="url(#two)">{shape}</g>"#)), [[110, 60, 150, 80], [100, 50, 120, 90]]);
     }
 
     #[test]

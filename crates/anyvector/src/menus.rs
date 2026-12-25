@@ -120,9 +120,13 @@ fn rows(app: &AnyVectorApp, bar: u16, ctx: u32, strict: bool) -> Vec<Row> {
 fn raw_rows(app: &AnyVectorApp, bar: u16, ctx: u32, strict: bool) -> Vec<Row> {
     let mut out = vec![];
     if let Some(b) = ui::bar(bar) {
+        let mut contour = break_contour_row(app, b.name, ctx);
         for it in b.items {
             match it.kind {
-                Kind::Separator => out.push(Row::Sep),
+                Kind::Separator => {
+                    out.extend(contour.take());
+                    out.push(Row::Sep);
+                }
                 Kind::Placeholder => placeholder(app, it, ctx, strict, &mut out),
                 Kind::GroupBegin | Kind::GroupEnd | Kind::Spacer | Kind::Anchors => {}
                 _ if !spot_shows(it) || !selection_shows(app, it) => {}
@@ -137,6 +141,21 @@ fn raw_rows(app: &AnyVectorApp, bar: u16, ctx: u32, strict: bool) -> Vec<Row> {
         }
     }
     out
+}
+
+/// Break Contour Apart and Break Extrude Group Apart for the right-click menus of text, bitmaps and
+/// groups, which have no Break Apart in the reference: there it is in the menu of the contour or
+/// the extrusion, and here that is part of the object (#183, #184). It goes after the object's own
+/// commands.
+fn break_contour_row(app: &AnyVectorApp, bar: &str, ctx: u32) -> Option<Row> {
+    if !matches!(bar, "Artistic Text Selected" | "Paragraph Text Selected" | "Bitmap Object Selection" | "Group Object Selection") {
+        return None;
+    }
+    let d = app.doc()?;
+    let [id] = d.selection.as_slice() else { return None };
+    d.doc.find(*id).filter(|o| vector_core::contour::separable(o) || vector_core::extrude::separable(o))?;
+    let it = ui::bar_named("Graphic Object Selection")?.1.items.iter().find(|i| key8(i.id) == "d5669070")?;
+    Some(Row::Item(entry(app, it, ctx, false)))
 }
 
 /// No separator at either end or twice in a row.
@@ -505,9 +524,49 @@ pub fn show_flyout(app: &mut AnyVectorApp, ui: &mut Ui, bar: u16, skip: impl Fn(
 /// A right-click menu: the reference bar with this name, in the current selection state.
 pub fn context_menu(app: &mut AnyVectorApp, ui: &mut Ui, name: &str) {
     ui.set_min_width(220.0);
-    if let Some((i, _)) = ui::bar_named(name) {
+    if name == GUIDELINE_MENU {
+        menu_style(ui);
+        let rows = guideline_rows(app);
+        draw_rows(app, ui, rows);
+    } else if let Some((i, _)) = ui::bar_named(name) {
         show_bar(app, ui, i);
     }
+}
+
+/// The right-click menu of a guideline (#190). The reference has no bar for it: it shows the menu
+/// of an object, with what a guideline can't do in gray.
+const GUIDELINE_MENU: &str = "Guideline";
+
+fn guideline_rows(app: &AnyVectorApp) -> Vec<Row> {
+    let sel = app.doc().map(crate::guides::selected).unwrap_or_default();
+    let ctx = ui::context_bit(app);
+    // the item with this id in any bar; `named`: under its full name, where the caption is short
+    // for the submenu it is in
+    let row = |key: &str, named: bool| {
+        let it = ui::bars().iter().flat_map(|b| b.items).find(|it| key8(it.id) == key)?;
+        let mut e = entry(app, it, ctx, false);
+        if named {
+            e.text = it.tip.to_string();
+        }
+        Some(Row::Item(e))
+    };
+    let mut out: Vec<Row> = [
+        row("19ae1afb", false), // Delete
+        Some(Row::Sep),
+        row("bfbb358f", false).filter(|_| sel.iter().any(|(_, g)| !g.locked)), // Lock
+        row("2cc02de0", false).filter(|_| sel.iter().any(|(_, g)| g.locked)),  // Unlock
+        Some(Row::Sep),
+        row("fc6531ef", true), // Show guidelines
+        row("77754a6b", true), // Snap to guidelines
+        Some(Row::Sep),
+        row("a9c6428a", false), // Guidelines (the docker)
+        row("88ad5cd5", false), // Guidelines Setup...
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    tidy(&mut out);
+    out
 }
 
 /// The right-click menu of the drawing window for the current tool and selection, as the
@@ -518,7 +577,8 @@ pub fn canvas_menu(app: &AnyVectorApp) -> Option<&'static str> {
     use vector_core::ObjKind;
     let d = app.doc()?;
     match app.tool {
-        Zoom | ColorEyedropper => return None,
+        Zoom if app.settings.zoom_right_click_out => return None,
+        ColorEyedropper => return None,
         Bezier | Pen | Polyline | BSpline if app.ts.is_busy() => return None,
         _ => {}
     }
@@ -534,6 +594,7 @@ pub fn canvas_menu(app: &AnyVectorApp) -> Option<&'static str> {
         return Some("Table Edit");
     }
     Some(match objs.as_slice() {
+        [] if !crate::guides::selected(d).is_empty() => GUIDELINE_MENU,
         [] => "Document Desktop",
         [o] if o.locked => "Locked Object Selection",
         [o] => match &o.kind {

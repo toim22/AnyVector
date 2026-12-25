@@ -103,6 +103,8 @@ pub struct Interp {
     pub name_ids: HashMap<Rc<str>, Name>,
     pub ops: Vec<(&'static str, OpFn)>,
     pub os: Vec<Obj>,
+    /// How many objects the last operator of the file left on the operand stack.
+    pub os_base: usize,
     pub ds: Vec<DictRef>,
     pub systemdict: DictRef,
     pub userdict: DictRef,
@@ -536,7 +538,12 @@ impl Interp {
                 }
             };
             let what = if let Obj::Name(n, true) = &tok { Some(Obj::Name(*n, true)) } else { None };
-            match self.exec_token(tok) {
+            let ran = what.is_some();
+            let res = self.exec_token(tok);
+            if ran {
+                self.os_base = self.os.len();
+            }
+            match res {
                 Ok(()) => {}
                 Err(Flow::Err(e)) => {
                     if let Err(fl) = self.error(e, what) {

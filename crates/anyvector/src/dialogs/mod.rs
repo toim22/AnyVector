@@ -2,14 +2,17 @@
 //! About, Palette Editor, page dialogs, confirmations and the Bitmaps menu (PowerTRACE).
 
 pub mod bitmaps;
+pub mod cdr_note;
 pub mod forms;
 pub mod layout;
 pub mod linestyle;
 pub mod clipboard;
 pub mod colormgmt;
 pub mod cutter;
+pub mod divide;
 pub mod docprops;
 pub mod export;
+pub mod frame;
 pub mod merge;
 pub mod new_doc;
 pub mod objdata;
@@ -24,6 +27,7 @@ pub mod save_options;
 pub mod sane;
 #[cfg(not(windows))]
 pub mod scan;
+pub mod send_cutter;
 pub mod symmetry;
 pub mod table;
 pub mod text;
@@ -31,13 +35,75 @@ pub mod workspace;
 
 use crate::app::AnyVectorApp;
 use crate::theme;
-use egui::{pos2, vec2, Color32, Frame, Id, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
+use egui::{pos2, vec2, Color32, Frame, Id, Rect, Sense, Stroke, Ui, Vec2};
 
 pub use export::ExportState;
+pub use frame::{footer, footer_ui};
 pub use forms::ScriptEditorState;
 pub use print::PrintState;
 pub use new_doc::NewDocState;
 pub use options::OptionsState;
+
+/// A question that something waits for: what Yes does.
+pub struct Waiting {
+    title: &'static str,
+    lines: Vec<String>,
+    go: Box<dyn FnOnce(&mut AnyVectorApp)>,
+}
+
+/// Asks `text` and does `go` after a Yes.
+pub fn ask_first(app: &mut AnyVectorApp, title: &'static str, text: String, go: impl FnOnce(&mut AnyVectorApp) + 'static) {
+    app.dialogs.waiting = Some(Waiting { title, lines: vec![text], go: Box::new(go) });
+}
+
+/// Does `go`, which writes `files`, at once when none of them is there yet, else after a Yes. The system's dialog has
+/// asked about the file `asked` already.
+pub fn before_replacing(app: &mut AnyVectorApp, title: &'static str, files: &[std::path::PathBuf], asked: Option<&std::path::Path>, go: impl FnOnce(&mut AnyVectorApp) + 'static) {
+    const SHOWN: usize = 6;
+    let there: Vec<_> = files.iter().filter(|p| Some(p.as_path()) != asked && p.exists()).collect();
+    if there.is_empty() {
+        return go(app);
+    }
+    let name = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut lines: Vec<String> = there.iter().take(SHOWN).map(|p| format!("{} already exists.", name(p))).collect();
+    if there.len() > SHOWN {
+        lines.push(format!("... (+{})", there.len() - SHOWN));
+    }
+    lines.push("Do you want to replace it?".into());
+    app.dialogs.waiting = Some(Waiting { title, lines, go: Box::new(go) });
+}
+
+fn waiting(app: &mut AnyVectorApp, ctx: &egui::Context) {
+    let Some(q) = &app.dialogs.waiting else { return };
+    if let Some(yes) = question(ctx, "waiting", q.title, &q.lines.join("\n"), 130.0 + 20.0 * (q.lines.len() - 1) as f32) {
+        let q = app.dialogs.waiting.take();
+        if let Some(q) = q.filter(|_| yes) {
+            (q.go)(app);
+        }
+    }
+}
+
+/// "Save changes to ...?" with Yes, No and Cancel. `None` while it is open.
+pub fn save_question(ctx: &egui::Context, id: &str, name: &str) -> Option<Choice> {
+    let mut choice = None;
+    let ((), dismissed) = window(ctx, id, vector_core::APP_NAME, vec2(420.0, 150.0), |ui| {
+        ui.add_space(14.0);
+        ui.label(format!("Save changes to {name}?"));
+        footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for (text, c) in [("Cancel", Choice::Cancel), ("No", Choice::No)] {
+                    if button(ui, text, true) {
+                        choice = Some(c);
+                    }
+                }
+                if ok_button(ui, "Yes", true) {
+                    choice = Some(Choice::Yes);
+                }
+            });
+        });
+    });
+    choice.or(dismissed.then_some(Choice::Cancel))
+}
 
 /// What the user chose in a confirmation box.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,6 +127,12 @@ pub struct Dialogs {
     pub export: Option<ExportState>,
     pub print: Option<PrintState>,
     pub doc_props: bool,
+    /// What is typed in Document Properties, and the drawing (its window's uid) it is about.
+    pub doc_props_info: Option<(u64, vector_core::document::DocInfo)>,
+    /// An export that would replace files, or a script to run, waits for an answer.
+    pub waiting: Option<Waiting>,
+    /// A window of the updates is open.
+    pub updates: bool,
     /// Tools ▸ Color Management.
     pub color_mgmt: Option<colormgmt::CmState>,
     pub script_editor: Option<ScriptEditorState>,
@@ -79,6 +151,10 @@ pub struct Dialogs {
     pub confirm_close: Option<usize>,
     /// File ▸ Save As on Linux: the drawing options after the system save dialog.
     pub save_options: Option<save_options::SaveOptionsState>,
+    /// After a save as `.cdr`: CorelDRAW does not open it, a CMX copy does.
+    pub cdr_note: Option<cdr_note::CdrNote>,
+    /// A save waits: it would replace a file that CorelDRAW wrote.
+    pub replace_original: Option<cdr_note::ReplaceOriginal>,
     /// The Bitmaps menu dialogs.
     pub bm: bitmaps::BitmapDialogs,
     /// Window ▸ Workspace: New, Delete, Import and Export.
@@ -108,6 +184,8 @@ pub struct Dialogs {
     pub svg: Option<export::SvgState>,
     /// File > Open / Import of a PDF: Import PDF.
     pub pdf_import: Option<pdf_import::PdfImportState>,
+    /// The files being opened.
+    pub opening: crate::opening::Opening,
     /// Export to <bitmap>, Export For Office / Web / WordPress.
     pub bitmap: Option<export::BitmapState>,
     pub paste_special: Option<clipboard::PasteSpecialState>,
@@ -118,6 +196,8 @@ pub struct Dialogs {
     pub border_grommet: Option<layout::BorderGrommetState>,
     /// The Table menu dialogs.
     pub table: Option<table::TableDialog>,
+    /// Object ▸ Divide Rectangle.
+    pub divide: Option<divide::DivideState>,
     /// Object ▸ Create ▸ Arrowhead.
     pub arrowhead: Option<object::ArrowheadState>,
     /// Object ▸ Create ▸ Pattern Fill.
@@ -126,6 +206,8 @@ pub struct Dialogs {
     pub barcode: Option<object::BarcodeState>,
     /// Object ▸ Insert ▸ Object.
     pub insert_object: Option<symmetry::InsertObject>,
+    /// A file that a drawing brought along, and the inserted object it belongs to: it can hold a program.
+    pub open_file: Option<(std::path::PathBuf, Option<(u64, vector_core::ObjId)>)>,
     /// The Text menu dialogs.
     pub tabs: Option<text::TabsState>,
     pub columns: Option<text::ColumnsState>,
@@ -139,7 +221,7 @@ pub struct Dialogs {
     pub change_case: Option<usize>,
     pub encode: Option<text::EncodeState>,
     pub edit_text: Option<text::EditTextState>,
-    /// HPGL Export, DXF Export and Create Cut Contour.
+    /// HPGL Export, DXF Export, Create Cut Contour and Send to Cutter.
     pub cutter: cutter::CutterDialogs,
     /// File ▸ Acquire Image through SANE (Windows uses WIA's own dialogs).
     #[cfg(not(windows))]
@@ -158,6 +240,10 @@ impl Dialogs {
             || self.export.is_some()
             || self.print.is_some()
             || self.doc_props
+            || self.waiting.is_some()
+            || self.updates
+            || self.object_data_manager
+            || self.ask_language
             || self.color_mgmt.is_some()
             || self.script_editor.is_some()
             || self.about
@@ -166,6 +252,12 @@ impl Dialogs {
             || self.goto_page.is_some()
             || self.confirm_close.is_some()
             || self.save_options.is_some()
+            || self.cdr_note.is_some()
+            || self.replace_original.is_some()
+            || self.open_file.is_some()
+            || self.insert_object.is_some()
+            || self.node_align.is_some()
+            || self.data_field_editor.is_some()
             || self.bm.any_open()
             || self.message_box.is_some()
             || self.insert_page.is_some()
@@ -179,12 +271,14 @@ impl Dialogs {
             || self.pdf.is_some()
             || self.svg.is_some()
             || self.pdf_import.is_some()
+            || self.opening.busy()
             || self.bitmap.is_some()
             || self.paste_special.is_some()
             || self.copy_props.is_some()
             || self.page_numbers.is_some()
             || self.border_grommet.is_some()
             || self.table.is_some()
+            || self.divide.is_some()
             || self.arrowhead.is_some()
             || self.line_style.is_some()
             || self.outline_pen.is_some()
@@ -253,6 +347,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     if app.dialogs.pdf_import.is_some() {
         pdf_import::show(app, ctx);
     }
+    crate::opening::show(app, ctx);
     #[cfg(not(windows))]
     if app.dialogs.scan.is_some() {
         scan::show(app, ctx);
@@ -272,6 +367,9 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     }
     if app.dialogs.table.is_some() {
         table::show(app, ctx);
+    }
+    if app.dialogs.divide.is_some() {
+        divide::show(app, ctx);
     }
     if app.dialogs.copy_props.is_some() {
         clipboard::copy_properties(app, ctx);
@@ -294,9 +392,9 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     if app.dialogs.insert_object.is_some() {
         symmetry::insert_object_dialog(app, ctx);
     }
+    crate::outside::question(app, ctx);
     symmetry::floating_bars(app, ctx);
     crate::powerclip::floating_toolbar(app, ctx);
-    symmetry::poll_ole(app, ctx);
     text::tabs(app, ctx);
     text::columns(app, ctx);
     text::bullets(app, ctx);
@@ -308,24 +406,29 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     text::change_case(app, ctx);
     text::encode(app, ctx);
     text::edit_text(app, ctx);
+    // over the export dialog it belongs to
+    waiting(app, ctx);
 }
 
 /// A dialog window in the application style: dark frame, title text at the top left and a
 /// close ✕ at the top right, modal. It opens centered over the main window and moves by
-/// dragging its title bar (issue 82); it keeps its place for the rest of the session.
+/// dragging its title bar (issue 82); it keeps its place for the rest of the session. The
+/// frame keeps its size whatever the body does, and never exceeds the main window (see `frame`).
 /// Returns the body's result and whether the dialog was dismissed (✕ or Escape).
 pub fn window<R>(ctx: &egui::Context, id: &str, title: &str, size: Vec2, body: impl FnOnce(&mut Ui) -> R) -> (R, bool) {
     let mut dismissed = false;
     let modal_id = Id::unique(("dlg", id));
     let off_id = Id::unique(("dlg_offset", id));
-    let offset = clamp_dialog_offset(ctx.data(|d| d.get_temp::<Vec2>(off_id)).unwrap_or(Vec2::ZERO), size, ctx.content_rect().size());
+    let shown = frame::shown_size(ctx, size);
+    let offset = dialog_offset(ctx, id, shown);
+    let list_open = egui::Popup::is_any_open(ctx);
     let resp = egui::Modal::new(modal_id)
         .area(egui::Modal::default_area(modal_id).anchor(egui::Align2::CENTER_CENTER, offset))
         .backdrop_color(Color32::from_black_alpha(70))
         .frame(Frame::new().fill(theme::BG()).stroke(Stroke::new(1.0, theme::gray(0x48))).corner_radius(4.0).inner_margin(0.0))
         .show(ctx, |ui| {
-            let (full, _) = ui.allocate_exact_size(size, Sense::hover());
-            let title_rect = Rect::from_min_size(full.min, vec2(size.x, 32.0));
+            let (full, _) = ui.allocate_exact_size(shown, Sense::hover());
+            let title_rect = Rect::from_min_size(full.min, vec2(shown.x, 32.0));
             // the title bar moves the dialog (the ✕ below takes its own clicks)
             let drag = ui.interact(title_rect, Id::unique(("dlg_title", id)), Sense::drag());
             if drag.dragged() {
@@ -349,16 +452,31 @@ pub fn window<R>(ctx: &egui::Context, id: &str, title: &str, size: Vec2, body: i
                 dismissed = true;
             }
             let body_rect = Rect::from_min_max(pos2(full.left() + 10.0, title_rect.bottom()), pos2(full.right() - 10.0, full.bottom() - 9.0));
-            ui.scope_builder(UiBuilder::new().max_rect(body_rect), |ui| {
-                ui.set_clip_rect(body_rect.expand(2.0));
-                body(ui)
-            })
-            .inner
+            frame::body(ui, modal_id, body_rect, size - vec2(20.0, 41.0), body)
         });
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !egui::Popup::is_any_open(ctx) {
+    // (an open list has closed on this Escape by now: it was for the list alone)
+    if has_keys(ctx, id) && ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !list_open && !egui::Popup::is_any_open(ctx) {
         dismissed = true;
     }
     (resp.inner, dismissed)
+}
+
+/// Are the keys for the dialog `id`? Only for the one on top, and not yet when it opens: the Enter that opened it
+/// doesn't answer it.
+fn has_keys(ctx: &egui::Context, id: &str) -> bool {
+    ctx.memory(|m| m.top_modal_layer()) == Some(egui::Modal::default_area(Id::unique(("dlg", id))).layer())
+}
+
+/// How far from the screen center a dialog shown at `shown` is.
+fn dialog_offset(ctx: &egui::Context, id: &str, shown: Vec2) -> Vec2 {
+    let moved = ctx.data(|d| d.get_temp::<Vec2>(Id::unique(("dlg_offset", id)))).unwrap_or(Vec2::ZERO);
+    clamp_dialog_offset(moved, shown, ctx.content_rect().size())
+}
+
+/// Where the dialog `id`, made for `size`, is on the screen.
+pub fn dialog_rect(ctx: &egui::Context, id: &str, size: Vec2) -> Rect {
+    let shown = frame::shown_size(ctx, size);
+    Rect::from_center_size(ctx.content_rect().center() + dialog_offset(ctx, id, shown), shown)
 }
 
 /// Keeps a moved dialog's title bar on the screen: `offset` is from the screen center.
@@ -383,6 +501,28 @@ pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> bool {
     ui.add_enabled(enabled, egui::Button::new(text).min_size(vec2(75.0, 24.0))).clicked()
 }
 
+/// A question with Yes and No, where No is the default (Enter, Escape and ✕), as in the Windows Save dialog. `None`
+/// while it is open.
+pub fn question(ctx: &egui::Context, id: &str, title: &str, text: &str, height: f32) -> Option<bool> {
+    let enter = has_keys(ctx, id) && ctx.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.is_none()) && ctx.memory(|m| m.focused().is_none());
+    let mut choice = None;
+    let ((), dismissed) = window(ctx, id, title, vec2(420.0, height), |ui| {
+        ui.add_space(14.0);
+        ui.label(text);
+        footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ok_button(ui, "No", true) {
+                    choice = Some(false);
+                }
+                if button(ui, "Yes", true) {
+                    choice = Some(true);
+                }
+            });
+        });
+    });
+    choice.or((dismissed || enter).then_some(false))
+}
+
 /// Bottom button row: `?` at the left; returns (ok, cancel) clicks for OK/Cancel at the right.
 pub fn ok_cancel_row(ui: &mut Ui, ok_text: &str, ok_enabled: bool) -> (bool, bool) {
     ok_cancel_at_bottom(ui, ok_text, ok_enabled, true)
@@ -396,11 +536,10 @@ pub fn ok_cancel_plain(ui: &mut Ui, ok_enabled: bool) -> (bool, bool) {
 fn ok_cancel_at_bottom(ui: &mut Ui, ok_text: &str, ok_enabled: bool, help: bool) -> (bool, bool) {
     let mut ok = false;
     let mut cancel = false;
-    let rect = Rect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+    footer(ui, 24.0, |ui| {
         ui.horizontal(|ui| {
             if help {
-                ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0))).on_hover_text("Help");
+                help_button(ui);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 cancel = button(ui, "Cancel", true);
@@ -410,6 +549,20 @@ fn ok_cancel_at_bottom(ui: &mut Ui, ok_text: &str, ok_enabled: bool, help: bool)
         });
     });
     (ok, cancel)
+}
+
+/// The "?" of the dialogs: opens the user guide.
+pub fn help_button(ui: &mut Ui) -> egui::Response {
+    let r = ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0))).on_hover_text("Help");
+    helps(&r);
+    r
+}
+
+/// The user guide when `r` is clicked.
+pub fn helps(r: &egui::Response) {
+    if r.clicked() {
+        let _ = crate::help::open(crate::help::Page::UserGuide);
+    }
 }
 
 /// Horizontal separator line spanning the available width.
@@ -519,11 +672,12 @@ fn ask_language(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
             }
         });
-        ui.add_space((ui.available_height() - 34.0).max(0.0));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ok_button(ui, "OK", true) {
-                done = true;
-            }
+        footer(ui, 29.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ok_button(ui, "OK", true) {
+                    done = true;
+                }
+            });
         });
     });
     if done || dismissed {
@@ -552,5 +706,46 @@ mod window_tests {
         // and the title bar stays above the bottom
         let o = clamp_dialog_offset(vec2(0.0, 5000.0), size, screen);
         assert_eq!(450.0 + o.y - 150.0, 900.0 - 32.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+
+    #[derive(Default)]
+    struct Asked {
+        open: bool,
+        answers: Vec<bool>,
+        dismissed: bool,
+    }
+
+    /// The keys are for the dialog on top, and the Enter that opens a question doesn't answer it.
+    #[test]
+    fn keys_go_to_the_dialog_on_top() {
+        let mut h = Harness::builder().with_size(vec2(800.0, 600.0)).build_ui_state(
+            |ui, s: &mut Asked| {
+                let ctx = ui.ctx().clone();
+                s.dismissed |= window(&ctx, "keys_below", "Below", vec2(400.0, 300.0), |_| ()).1;
+                s.open |= s.answers.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+                if s.open {
+                    if let Some(yes) = question(&ctx, "keys_on_top", "On top", "Sure?", 150.0) {
+                        s.open = false;
+                        s.answers.push(yes);
+                    }
+                }
+            },
+            Asked::default(),
+        );
+        let mut press = |key| {
+            h.key_press(key);
+            h.run_steps(3);
+            (h.state().open, h.state().answers.len(), h.state().dismissed)
+        };
+        assert_eq!(press(egui::Key::Enter), (true, 0, false));
+        assert_eq!(press(egui::Key::Escape), (false, 1, false));
+        assert_eq!(press(egui::Key::Escape), (false, 1, true));
+        assert_eq!(h.state().answers, [false]);
     }
 }

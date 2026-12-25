@@ -115,6 +115,9 @@ fn request(ui: &Ui, f: impl FnOnce(&mut Requests)) {
 /// An icon button drawn with the published icons.
 fn tex_button(ui: &mut Ui, env: &Env, icon: &str, tip: &str, enabled: bool, checked: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(26.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    // where the button is, for the tests to click it (found by its tip)
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(("coled_button", tip.to_string())), r));
     let resp = resp.on_hover_text(tip);
     if checked || (enabled && resp.is_pointer_button_down_on()) {
         ui.painter().rect_filled(r.shrink(1.0), 2.0, theme::PRESSED());
@@ -313,14 +316,16 @@ fn field(ui: &mut Ui, v: &mut f64, lo: f64, hi: f64, w: f32) -> bool {
 /// The hex field: true (and `c` set) when a valid code was entered.
 fn hex_field(ui: &mut Ui, c: &mut Color, w: f32) -> bool {
     let id = ui.make_persistent_id("coled_hex");
-    let mut s = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| c.to_hex().to_uppercase());
+    let shown = c.to_hex().to_uppercase();
+    let mut s = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
     let r = ui.add_sized(vec2(w, 22.0), egui::TextEdit::singleline(&mut s));
     if r.has_focus() {
         ui.data_mut(|m| m.insert_temp(id, s.clone()));
     } else {
         ui.data_mut(|m| m.remove::<String>(id));
     }
-    if r.lost_focus() {
+    // (left as it was, a CMYK or spot color stays one)
+    if r.lost_focus() && !s.trim().eq_ignore_ascii_case(&shown) {
         if let Some(n) = Color::from_hex(s.trim()) {
             *c = n.with_alpha(c.a);
             return true;
@@ -714,7 +719,12 @@ pub fn picker_ex(ui: &mut Ui, id: &str, c: &mut Option<Color>, none: bool, tabs:
     changed
 }
 
-/// Forget a picker's reference color (when its popup closes).
-pub fn picker_closed(ctx: &egui::Context, id: &str) {
+/// Forget a picker's reference color (when its popup closes). The click that takes a color with
+/// the picker's eyedropper closes the popup: that color, if any, goes to `c` now (true) and not to
+/// whatever opens the picker next (#186).
+pub fn picker_closed(ctx: &egui::Context, id: &str, c: &mut Option<Color>) -> bool {
     ctx.data_mut(|m| m.remove::<Color>(egui::Id::unique(("coled_picker_ref", id))));
+    let Some(p) = ctx.data_mut(|m| m.remove_temp::<Color>(picked_id(id))) else { return false };
+    *c = Some(p.with_alpha(c.map_or(255, |c| c.a)));
+    true
 }

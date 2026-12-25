@@ -94,41 +94,16 @@ impl Props {
     pub const ALL: Props = Props { pen: true, color: true, fill: true, text: true };
 }
 
-/// The object whose style stands for `o`: a group's first object, a PowerClip's frame, a blend's
-/// start.
-fn style_source(o: &Object) -> &Object {
-    match &o.kind {
-        ObjKind::Group(c) => c.first().map(style_source).unwrap_or(o),
-        ObjKind::PowerClip { frame, .. } => style_source(frame),
-        ObjKind::Blend(b) => style_source(&b.start),
-        _ => o,
-    }
-}
-
-/// Run `f` on the objects of `o` that carry a style: the objects of a group, a PowerClip's frame,
-/// the ends of a blend, or `o` itself.
-fn each_styled(o: &mut Object, f: &mut dyn FnMut(&mut Object)) {
-    match &mut o.kind {
-        ObjKind::Group(c) => c.iter_mut().for_each(|x| each_styled(x, f)),
-        ObjKind::PowerClip { frame, .. } => each_styled(frame, f),
-        ObjKind::Blend(b) => {
-            each_styled(&mut b.start, f);
-            each_styled(&mut b.end, f);
-        }
-        _ => f(o),
-    }
-}
-
 /// Give `targets` the properties `what` of `src` (Edit ▸ Copy Properties From, and the right-drag
 /// menu's Copy Fill / Outline / All Properties Here).
 pub fn copy_properties(doc: &mut Document, src: &Object, targets: &[ObjId], what: Props) {
-    let src = style_source(src);
+    let src = src.look();
     for id in targets {
         let Some(o) = doc.find_mut(*id) else { continue };
         if o.locked {
             continue;
         }
-        each_styled(o, &mut |o| {
+        o.each_styled(&mut |o| {
             if what.pen {
                 let c = o.style.outline.color;
                 o.style.outline = src.style.outline.clone();

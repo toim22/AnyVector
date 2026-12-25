@@ -21,6 +21,7 @@ pub fn body(name: &str) -> Option<String> {
         "open_cloud" => r##"<path d="M3 5.5h6l2 2h9.5v4"/><path d="M3 5.5V19h7"/><path d="M3 9.5h17.5"/><path d="M12.5 20.5h8a2.6 2.6 0 0 0 .3-5.2 3.6 3.6 0 0 0-6.9-.8 2.9 2.9 0 0 0-1.4 6z" fill="#c4c4c4"/>"##,
         "save_cloud" => r##"<path d="M4 3.5h12l3 3v6"/><path d="M4 3.5V19.5h6"/><path d="M7.5 3.5v4.5h6.5V3.5"/><path d="M12.5 21h8a2.6 2.6 0 0 0 .3-5.2 3.6 3.6 0 0 0-6.9-.8 2.9 2.9 0 0 0-1.4 6z" fill="#c4c4c4"/>"##,
         "print" => r##"<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.5"/><path d="M7 14.5h10v6H7z"/>"##,
+        "cutter" => r##"<path d="M3 6.5h18"/><rect x="9" y="4" width="6" height="7" rx="1"/><path d="M10.5 11h3v3l-3 3z"/><path d="M3.5 20h7M13 20h2M17 20h3.5"/>"##,
         "cut" => r##"<path d="M5 3.5h9.5l3 3V12"/><path d="M5 3.5v15"/><circle cx="9.5" cy="18" r="2.2"/><circle cx="16.5" cy="18" r="2.2"/><path d="M11 16.3l7-7.3M15 16.3l-7-7.3"/>"##,
         "copy" => r##"<rect x="8" y="7.5" width="11" height="13" rx="1"/><path d="M5 16.5V3.5h10"/>"##,
         "paste" => r##"<rect x="4.5" y="4.5" width="12" height="16" rx="1"/><path d="M8 4.5V3h5v1.5"/><rect x="11" y="10" width="9" height="11" rx="1" fill="#262626"/>"##,
@@ -47,6 +48,7 @@ pub fn body(name: &str) -> Option<String> {
         "nudge" => r##"<path d="M12 3l-2.5 3h5zM12 21l-2.5-3h5zM3 12l3-2.5v5zM21 12l-3-2.5v5z" fill="#c4c4c4"/><rect x="9" y="9" width="6" height="6"/>"##,
         "dup_x" => r##"<rect x="3.5" y="3.5" width="9" height="10"/><path d="M7.5 17.5v-0M8 17.5H6.5v-0" /><path d="M7.5 13.5v4h4"/><text x="16.5" y="21" font-family="Segoe UI" font-size="9" fill="#c4c4c4" stroke="none">x</text>"##,
         "dup_y" => r##"<rect x="3.5" y="3.5" width="9" height="10"/><path d="M7.5 13.5v4h4"/><text x="16" y="21" font-family="Segoe UI" font-size="9" fill="#c4c4c4" stroke="none">y</text>"##,
+        "drawing_scale" => r##"<path d="M4 9.5L6.5 7.5V17M15 17v-6.5M15 13c0-3.4 5-3.4 5 0V17"/><path d="M11 11h.01M11 16.5h.01" stroke-width="2.4"/>"##,
         "treat_filled" => r##"<rect x="4" y="4" width="15" height="15" stroke="#ffffff"/><rect x="2.8" y="2.8" width="2.4" height="2.4" fill="#ffffff" stroke="none"/><rect x="17.8" y="2.8" width="2.4" height="2.4" fill="#ffffff" stroke="none"/><rect x="2.8" y="17.8" width="2.4" height="2.4" fill="#ffffff" stroke="none"/><path d="M14 12.5v9l2.2-2 1.6 3.3 1.4-.7-1.6-3.2h3z" fill="#ffffff" stroke="#1f4e8c" stroke-width=".8"/>"##,
         "scale_outline" => r##"<path d="M3 7V3h4M3 17v4h4M17 3h-1M21 17v4h-4" stroke-dasharray="0"/><circle cx="10.5" cy="13.5" r="3.5"/><path d="M13 11l6-6 2 2-6 6z"/>"##,
         "transform_fill" => r##"<path d="M3 7V3h4M3 17v4h4M21 17v4h-4"/><circle cx="10.5" cy="13.5" r="3.5"/><path d="M15 6l2 2 4-4"/>"##,
@@ -899,6 +901,10 @@ fn menus(name: &str) -> Option<&'static str> {
         // View ▸ Pattern Preview: the tile, repeated around
         "pattern_preview" => r##"<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18" stroke="#8a8a8a"/><rect x="9" y="9" width="6" height="6" fill="GREEN" stroke="none"/>"##,
         "view_enhanced" => r##"<path d="M5 5.5h8l4 4v11H5z"/><rect x="15" y="1" width="8" height="8" fill="GREEN" stroke="none"/><path d="M19 2.6v4.8M16.6 5h4.8" stroke="#fff" stroke-width="1.4"/>"##,
+        // the page half as outlines, half filled
+        "toggle_view" => r##"<path d="M12 4h8v16h-8z" fill="#c4c4c4"/><path d="M4 4l8 8-8 8M12 4L4 12l8 8" stroke="#8a8a8a"/><rect x="4" y="4" width="16" height="16"/>"##,
+        "quick_dimensions" => r##"<rect x="9.5" y="9.5" width="11" height="11"/><path d="M9.5 2.5v4.5M20.5 2.5v4.5M9.5 4.7h11M2.5 9.5H7M2.5 20.5H7M4.7 9.5v11" stroke="BLUE"/>"##,
+        "divide_rectangle" => r##"<path d="M3.5 5H8v6H3.5zM9.8 5h4.4v6H9.8zM16 5h4.5v6H16zM3.5 13H8v6H3.5zM9.8 13h4.4v6H9.8zM16 13h4.5v6H16z"/>"##,
         "pixels_view" => r##"<path d="M6 7a6 3.5 0 0 1 12 0 6 3.5 0 0 1-12 0z"/><circle cx="12" cy="7" r="1.3" fill="#c4c4c4"/><path d="M4 13h.01M8 13h.01M12 13h.01M16 13h.01M20 13h.01M4 17h.01M8 17h.01M12 17h.01M16 17h.01M20 17h.01M4 21h.01M8 21h.01M12 21h.01M16 21h.01M20 21h.01" stroke-width="2"/>"##,
         "pixel_grid" => r##"<path d="M4 20L20 4v16z"/><path d="M8 20v-4M12 20v-8M16 20V8M8 16h12M12 12h8M16 8h4" stroke-width="1"/>"##,
         "multipage" => r##"<rect x="3.5" y="3.5" width="10" height="13" rx="1"/><rect x="10.5" y="7.5" width="10" height="13" rx="1" fill="#262626"/>"##,

@@ -1,16 +1,35 @@
 //! AnyVector — document model, geometry and text engine.
 
 pub mod blend_path;
+pub mod cjkfonts;
 pub mod cms;
 pub mod codes;
 pub mod color;
+pub mod contour;
+pub mod dimensions;
+pub mod divide;
 pub mod document;
+pub mod extrude;
+pub mod fontnames;
+pub mod fontsample;
 pub mod fontsub;
+pub mod fountain;
 pub mod geom;
+pub mod guide;
 pub mod history;
+pub mod lens;
+pub mod look;
+pub mod measure;
 pub mod object;
+pub mod offset;
 pub mod ops;
+pub mod order;
+pub mod pairing;
 pub mod path;
+pub mod perspective;
+pub mod recent;
+pub mod scale;
+pub mod shaping;
 pub mod style;
 pub mod sysfonts;
 pub mod text;

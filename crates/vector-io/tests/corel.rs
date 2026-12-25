@@ -90,6 +90,18 @@ fn shapes_land_where_coreldraw_put_them() {
     }
 }
 
+/// CorelDRAW keeps the corners from the upper right one clockwise. (The macro that made this rectangle asked
+/// for 2, 6, 10 and 14 percent from the upper left one on, but its corners go into the file upside down.)
+#[test]
+fn unequal_corners_are_where_coreldraw_draws_them() {
+    for name in ["mixed-x5.cdr", "mixed-2026.cdr"] {
+        let doc = open(name);
+        let ObjKind::Rect(r) = &find(&doc, 0, "corners").kind else { panic!("{name}") };
+        let tenths_of_mm = r.radii.map(|r| (r / 72.0 * 254.0).round());
+        assert_eq!(tenths_of_mm, [21.0, 15.0, 9.0, 3.0], "{name}");
+    }
+}
+
 #[test]
 fn shapes_keep_their_kind_and_look() {
     for name in SHAPES {
@@ -241,6 +253,16 @@ fn mixed_drawing_text_bitmaps_and_layers() {
             Fill::Gradient(g) => {
                 assert_eq!(g.kind, kind, "{name}");
                 assert_eq!(g.stops.len(), stops, "{name}");
+                // where CorelDRAW 2026 puts them: inside the object's box, which is 1 long
+                let (r, line) = (std::f64::consts::FRAC_1_SQRT_2 / 2.0, [g.start.x, g.start.y, g.end.x, g.end.y]);
+                let want = match name {
+                    "linear45" => [0.5 - r, 0.5 + r, 0.5 + r, 0.5 - r],
+                    "three-stop" => [0.5, 1.0, 0.5, 0.0],
+                    "conical" => [0.5, 0.5, 0.0, 0.5],
+                    _ => [0.5, 0.5, 1.0, 0.5],
+                };
+                assert!(line.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-3), "{name}: {line:?}");
+                assert!(g.side.is_none() && g.stops.iter().all(|s| s.mid == 0.5 && s.color.a == 255), "{name}: {g:?}");
             }
             f => panic!("{name}: {}", f.type_name()),
         }
@@ -262,6 +284,25 @@ fn a_coreldraw_file_is_not_saved_over() {
     let back = vector_io::open(&own).unwrap();
     assert_eq!(back.pages.len(), 2);
     at(&back, 0, "polygon", [100.98, 143.82, 38.04, 36.18]);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_file_is_told_apart_without_reading_all_of_it() {
+    use vector_io::cdr::{detect, detect_file, CdrKind};
+    for f in std::fs::read_dir(fixture("")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e != "md")) {
+        assert_eq!(detect_file(&f), Some(CdrKind::CorelDraw), "{}", f.display());
+    }
+    let dir = std::env::temp_dir().join(format!("anyvector-corel-kinds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let own = dir.join("own.cdr");
+    vector_io::cdr::save(&Document::new(100.0, 100.0), &own, &Default::default()).unwrap();
+    assert_eq!(detect_file(&own), Some(CdrKind::AnyVector));
+    for bytes in [&b""[..], b"WL", b"PK", b"RIFF"] {
+        std::fs::write(&own, bytes).unwrap();
+        assert_eq!(detect_file(&own), Some(detect(bytes)), "{bytes:?}");
+    }
+    assert_eq!(detect_file(&dir.join("none.cdr")), None);
     std::fs::remove_dir_all(&dir).ok();
 }
 

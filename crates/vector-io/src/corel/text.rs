@@ -1305,8 +1305,9 @@ fn v4_shifts(a: &[u8]) -> Vec<(u8, Option<(f64, f64, f64)>)> {
     out
 }
 
-/// CorelDRAW 4 artistic text whose characters were moved or turned one by one: a group of
-/// characters, each where CorelDRAW drew it (AnyVector text has no shift or angle per character).
+/// CorelDRAW 4 artistic text whose characters were moved or turned one by one: the text with
+/// those shifts and angles. When the font it shows in is wider or narrower than CorelDRAW's was,
+/// a group of characters, each where CorelDRAW drew it.
 fn v4_placed(cx: &mut Ctx, a: &[u8], t: &TextObj, xf: Affine, st: &Style) -> Option<Object> {
     let shifts: Vec<_> = v4_shifts(a).into_iter().filter(|(c, _)| !matches!(c, 0 | 13 | 10)).collect();
     let chars: Vec<char> = t.content.chars().collect();
@@ -1316,6 +1317,18 @@ fn v4_placed(cx: &mut Ctx, a: &[u8], t: &TextObj, xf: Affine, st: &Style) -> Opt
     let lay = vector_core::text::layout(t);
     let caret = |i: usize| lay.carets.get(i).map(|c| (c.0, c.1)).unwrap_or((0.0, 0.0));
     let widths = advance_scale(&chars, &shifts, |i| caret(i), |i| t.format_at(i).size);
+    if (widths - 1.0).abs() < 0.005 {
+        let mut t = t.clone();
+        for (i, (_, shift)) in shifts.iter().enumerate() {
+            let Some((dx, dy, angle)) = *shift else { continue };
+            t.apply_format(i, i + 1, |f| {
+                f.char_shift = dx * f.size;
+                f.baseline_shift = dy * f.size;
+                f.char_angle = angle;
+            });
+        }
+        return Some(Object::new(cx.doc.new_id(), ObjKind::Text(t), xf, st.clone()));
+    }
     let mut kids = vec![];
     for (i, (c, (_, shift))) in chars.iter().zip(&shifts).enumerate() {
         if c.is_whitespace() {

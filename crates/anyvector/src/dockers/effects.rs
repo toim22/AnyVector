@@ -7,9 +7,10 @@ use egui::Ui;
 use vector_core::object::{ContourDir, EnvelopeEffect, LensEffect, LensKind};
 use vector_core::{Color, ObjKind, Object};
 
+/// The first selected object, for its effects (those of a PowerClip are its frame's, #188).
 fn first(app: &AnyVectorApp) -> Option<Object> {
     let d = app.doc()?;
-    d.doc.find(*d.selection.first()?).cloned()
+    d.doc.find(*d.selection.first()?).map(|o| o.shown().into_owned())
 }
 
 fn guard(app: &AnyVectorApp, ui: &mut Ui) -> bool {
@@ -27,15 +28,13 @@ pub fn contour(app: &mut AnyVectorApp, ui: &mut Ui) {
     if !guard(app, ui) {
         return;
     }
-    // the settings of the selected object's contour
-    let sel = app.doc().and_then(|d| d.selection.first().copied());
-    if sel != app.dockers.ui.contour_for {
-        app.dockers.ui.contour_for = sel;
-        if let Some(c) = first(app).and_then(|o| o.effects.contour) {
-            app.dockers.ui.contour = c;
-        }
+    // the values of the selection's contour, or the ones used last, whoever changed them
+    let now = crate::contour::shown(app);
+    if app.dockers.ui.contour_from.as_ref() != Some(&now) {
+        app.dockers.ui.contour = now.clone();
+        app.dockers.ui.contour_from = Some(now);
     }
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     let mut c = app.dockers.ui.contour.clone();
     let lw = 120.0;
     bold_title(ui, "Contour alignment:");
@@ -112,7 +111,7 @@ pub fn contour(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.add_space(6.0);
     app.dockers.ui.contour = c.clone();
     if apply_bar(ui, "Apply", app.has_selection()) {
-        edit_sel(app, "Contour", |o| o.effects.contour = Some(c.clone()));
+        crate::contour::put(app, c);
     }
 }
 
@@ -200,7 +199,7 @@ pub fn blend(app: &mut AnyVectorApp, ui: &mut Ui) {
     }
     let n = app.doc().map(|d| d.selection.len()).unwrap_or(0);
     let full_w = ui.available_width();
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     let mut u = std::mem::take(&mut app.dockers.ui);
     // number of steps or fixed spacing (the spacing is for blends along a path); these and the
     // path options below show the blend as it is and change it at once (#145)
@@ -393,7 +392,7 @@ pub fn bevel(app: &mut AnyVectorApp, ui: &mut Ui) {
             app.dockers.ui.bevel = b;
         }
     }
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     let mut b = app.dockers.ui.bevel;
     ui.label("Style:");
     if radio(ui, !b.emboss, "Soft edge", true) {
@@ -451,40 +450,39 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
         return;
     }
     let sel = app.has_selection();
-    let obj = first(app);
-    let cur = obj.as_ref().and_then(|o| o.effects.lens.clone());
-    let center = obj.as_ref().map(|o| o.bounds().center()).unwrap_or_default();
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     let mut names = vec!["No Lens Effect"];
     names.extend(LensKind::ALL.iter().map(|k| k.name()));
-    let mut kind = cur.as_ref().map(|l| LensKind::ALL.iter().position(|k| *k == l.kind).unwrap_or(0) + 1).unwrap_or(0);
+    let mut kind = lens_shown(app).0;
     let full_w = ui.available_width();
-    let mut l = cur.clone().unwrap_or_else(|| LensEffect::new(LensKind::Brighten));
-    let mut ch = false;
-    let mut remove = false;
-    ui.add_enabled_ui(sel, |ui| {
-        if choice(ui, "lens_kind", &mut kind, &names, full_w - 10.0) {
-            if kind == 0 {
-                remove = true;
-            } else {
-                // a new type starts from its own settings, keeping the options below
-                let k = LensKind::ALL[kind - 1];
-                l = LensEffect { frozen: l.frozen, remove_face: l.remove_face, viewpoint: l.viewpoint, ..LensEffect::new(k) };
-                ch = true;
-            }
+    let picked = ui.add_enabled_ui(sel, |ui| choice(ui, "lens_kind", &mut kind, &names, full_w - 10.0)).inner;
+    if picked {
+        // a new type starts from its own settings and the color of each object, and keeps the
+        // options below
+        app.ts.last_coalesce = -10.0;
+        match kind.checked_sub(1).map(|i| LensKind::ALL[i]) {
+            Some(k) => edit_sel(app, "Lens", |o| o.new_lens(k)),
+            None => edit_sel(app, "Clear Lens", |o| o.effects.lens = None),
         }
-    });
+    }
+    let (kind, cur, center) = lens_shown(app);
+    // the selected objects have this one type of lens
+    let one = (1..names.len()).contains(&kind);
+    let was = cur.clone().unwrap_or_else(|| LensEffect::new(LensKind::Brighten));
+    let mut l = was.clone();
+    // changed by a continuous edit, or in one go
+    let (mut ch, mut step) = (false, false);
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let pw = 58.0;
         ui.add_space((full_w - pw) / 2.0);
         let (r, _) = ui.allocate_exact_size(egui::vec2(pw, 40.0), egui::Sense::hover());
-        lens_preview(ui.painter(), r, (kind > 0).then_some(&l));
+        lens_preview(ui.painter(), r, one.then_some(&l));
     });
     ui.add_space(8.0);
     separator(ui);
     ui.add_space(8.0);
-    let on = kind > 0 && sel;
+    let on = cur.is_some();
     let rate_row = |ui: &mut Ui, label: &str, v: &mut f64, range: std::ops::RangeInclusive<f64>, step: f64, dec: usize, unit: &str| -> bool {
         ui.horizontal(|ui| {
             ui.label(label);
@@ -504,7 +502,7 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
         })
         .inner
     };
-    if kind > 0 {
+    if one {
         ui.add_enabled_ui(on, |ui| {
             match l.kind {
                 LensKind::Brighten => ch |= rate_row(ui, "Rate:", &mut l.rate, -100.0..=100.0, 1.0, 0, "%"),
@@ -520,7 +518,7 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
                     for (k, n) in ["Direct palette", "Forward rainbow", "Reverse rainbow"].iter().enumerate() {
                         if radio(ui, l.palette == k as u8, n, on) {
                             l.palette = k as u8;
-                            ch = true;
+                            step = true;
                         }
                     }
                     ui.add_space(8.0);
@@ -538,7 +536,7 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
                         }
                         if ui.add_sized(egui::vec2(44.0, 22.0), egui::Button::new("< >")).on_hover_text("Swap colors").clicked() {
                             std::mem::swap(&mut l.color, &mut l.color2);
-                            ch = true;
+                            step = true;
                         }
                         let mut b = Some(l.color2);
                         if color_pick_w(ui, "lens_to", &mut b, false, on, cw) {
@@ -554,7 +552,7 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
                             let mut use_it = slot.is_some();
                             if ui.checkbox(&mut use_it, label).changed() {
                                 *slot = use_it.then_some(if outline { Color::rgb(0x46, 0x82, 0xdc) } else { Color::WHITE });
-                                ch = true;
+                                step = true;
                             }
                             let mut v = Some(slot.unwrap_or(Color::BLACK));
                             if color_pick(ui, if outline { "lens_wire_ol" } else { "lens_wire_fill" }, &mut v, false, use_it) {
@@ -574,21 +572,21 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
         }
     }
     // the options of every lens
-    let face = on && !matches!(l.kind, LensKind::FishEye | LensKind::Magnify | LensKind::BitmapEffect);
+    let face = on && !(one && matches!(l.kind, LensKind::FishEye | LensKind::Magnify | LensKind::BitmapEffect));
     let mut frozen = l.frozen;
     if ui.add_enabled(on, egui::Checkbox::new(&mut frozen, "Frozen")).changed() {
         l.frozen = frozen;
-        ch = true;
+        step = true;
     }
     let mut rf = l.remove_face;
     if ui.add_enabled(face, egui::Checkbox::new(&mut rf, "Remove Face")).changed() {
         l.remove_face = rf;
-        ch = true;
+        step = true;
     }
     let mut vp = l.viewpoint.is_some();
     if ui.add_enabled(on, egui::Checkbox::new(&mut vp, "Viewpoint")).changed() {
         l.viewpoint = vp.then_some(center);
-        ch = true;
+        step = true;
     }
     let mut p = l.viewpoint.unwrap_or(center);
     for (i, n) in ["X:", "Y:"].iter().enumerate() {
@@ -604,16 +602,31 @@ pub fn lens(app: &mut AnyVectorApp, ui: &mut Ui) {
     if vp {
         l.viewpoint = Some(p);
     }
-    if remove && cur.is_some() {
-        edit_sel(app, "Clear Lens", |o| o.effects.lens = None);
-    } else if ch && sel && kind > 0 {
-        edit_sel(app, "Lens", |o| o.effects.lens = Some(l.clone()));
+    // each object keeps its own lens and gets only what was changed here (#186)
+    if step {
+        app.ts.last_coalesce = -10.0;
+        edit_sel(app, "Lens", |o| o.change_lens(&was, &l));
+    } else if ch && on {
+        super::props::edit_live(app, "Lens", |o| o.change_lens(&was, &l));
     }
+}
+
+/// What the Lens docker shows for the selection: the place in its list (none of them for objects
+/// with different types of lens, or when only some have one: a type chosen then is for all), the
+/// first lens there is, and the center of its object.
+fn lens_shown(app: &AnyVectorApp) -> (usize, Option<LensEffect>, kurbo::Point) {
+    let objs: Vec<_> = app.doc().map(|d| d.selection.iter().filter_map(|id| d.doc.find(*id)).map(|o| o.shown()).collect()).unwrap_or_default();
+    let place = |o: &Object| o.effects.lens.as_ref().and_then(|l| LensKind::ALL.iter().position(|k| *k == l.kind)).map_or(0, |i| i + 1);
+    let kind = objs.first().map_or(0, |o| place(o));
+    let kind = if objs.iter().all(|o| place(o) == kind) { kind } else { LensKind::ALL.len() + 1 };
+    let first = objs.iter().find(|o| o.effects.lens.is_some()).or(objs.first());
+    (kind, first.and_then(|o| o.shown_lens()), first.map(|o| o.bounds().center()).unwrap_or_default())
 }
 
 /// The lens preview: a lens over a sample, seen through the lens's settings.
 fn lens_preview(p: &egui::Painter, r: egui::Rect, l: Option<&LensEffect>) {
     use egui::{pos2, vec2, Color32};
+    let _screen = vector_core::cms::on_screen();
     let Some(l) = l else {
         // no lens: a white card with a faint lens on it
         let card = egui::Rect::from_center_size(r.center(), vec2(r.height() * 0.9, r.height() * 0.9));
@@ -636,6 +649,7 @@ fn lens_preview(p: &egui::Painter, r: egui::Rect, l: Option<&LensEffect>) {
     let c = (w / 2.0, h / 2.0);
     let rad = h * 0.46;
     let cell = 2.0;
+    let through = vector_core::object::lens_colors(l);
     let mut y = 0.0;
     while y < h {
         let mut x = 0.0;
@@ -656,10 +670,10 @@ fn lens_preview(p: &egui::Painter, r: egui::Rect, l: Option<&LensEffect>) {
                     LensKind::Wireframe => {
                         let edge = (sample(x + 1.0, y - 0.5)[0] - sample(x + 1.0, y + 2.5)[0]).abs() > 120.0 && rgb[0] < 255.0;
                         let col = if edge { l.outline } else if rgb[0] < 255.0 { l.fill } else { None };
-                        col.map(|c| [c.r as f32, c.g as f32, c.b as f32]).unwrap_or(rgb)
+                        col.map(vector_core::cms::display).map(|c| [c.r as f32, c.g as f32, c.b as f32]).unwrap_or(rgb)
                     }
                     LensKind::BitmapEffect => rgb,
-                    _ => vector_core::object::lens_color(l, rgb),
+                    _ => through(rgb),
                 };
             }
             let col = Color32::from_rgb(rgb[0] as u8, rgb[1] as u8, rgb[2] as u8);

@@ -681,11 +681,11 @@ impl<'a> Ctx<'a> {
         let mut stops = g.sorted_stops();
         if stops[0].pos > 0.0 {
             let c = stops[0].color;
-            stops.insert(0, GradientStop { pos: 0.0, color: c });
+            stops.insert(0, GradientStop::new(0.0, c));
         }
         if stops.last().unwrap().pos < 1.0 {
             let c = stops.last().unwrap().color;
-            stops.push(GradientStop { pos: 1.0, color: c });
+            stops.push(GradientStop::new(1.0, c));
         }
         for i in 1..stops.len() {
             if stops[i].pos <= stops[i - 1].pos {
@@ -1063,7 +1063,7 @@ fn export_with_profiles(doc: &Document, opts: &PdfOptions) -> Result<Vec<u8>> {
         let pg = &doc.pages[pi];
         let mut fl = Flattener::new(
             doc,
-            FlatOptions { raster_dpi: opts.raster_dpi, conical_gradients: false, repeat_gradients: false, gradient_alpha: false, printing: opts.printing, text_as_text: false },
+            FlatOptions { raster_dpi: opts.raster_dpi, conical_gradients: false, repeat_gradients: false, any_fountain: false, gradient_alpha: false, printing: opts.printing, text_as_text: false },
         );
         fl.page(pi);
         let prims = std::mem::take(&mut fl.out);

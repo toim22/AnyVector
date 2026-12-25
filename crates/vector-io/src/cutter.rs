@@ -3,14 +3,16 @@
 //!
 //! Everything is taken from the visible, printable layers of one page, in document points with
 //! the y axis pointing down (page coordinates). Text is converted to curves (glyph outlines),
-//! groups, blends, symbols and PowerClips are opened up (PowerClip contents are not clipped),
+//! groups, blends, symbols and PowerClips are opened up (PowerClip contents end at the frame),
 //! contour effects add their steps, and bitmaps are skipped since they cannot be cut.
 
-use kurbo::{BezPath, Point};
+use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use vector_core::color::{Color, NamedColor};
+use vector_core::contour;
 use vector_core::document::Document;
 use vector_core::geom;
-use vector_core::object::{contour_rings, ObjKind, Object};
+use vector_core::object::{callout_outline, contour_rings, dimension_text, ObjKind, Object};
+use vector_core::text::{self, TextAlign, TextObj};
 use vector_core::ObjId;
 
 /// One object's geometry and colors.
@@ -51,6 +53,13 @@ pub struct CutPolyline {
     pub layer: String,
 }
 
+impl CutPolyline {
+    /// Whether it is a cut line for print-and-cut, in the CutContour color.
+    pub fn is_cut_contour(&self) -> bool {
+        (self.color.r, self.color.g, self.color.b) == (CUT_CONTOUR.r, CUT_CONTOUR.g, CUT_CONTOUR.b)
+    }
+}
+
 pub use vector_core::color::{CUT_CONTOUR, CUT_CONTOUR_NAME};
 
 /// The CutContour spot color (see [`NamedColor::cut_contour`]).
@@ -82,28 +91,63 @@ fn shapes(doc: &Document, o: &Object, layer: &str, out: &mut Vec<CutShape>, imag
     if !o.visible || !o.printable {
         return;
     }
-    if let Some(c) = &o.effects.contour {
+    if let Some(c) = contour::drawn(o) {
+        let (filled, line) = (contour::start_fill(o).is_some(), contour::start_outline(o));
         for (path, fill, outline) in contour_rings(o, c) {
-            let outline = if o.style.outline.is_visible() { outline } else { None };
-            out.push(CutShape { path, outline, outline_width: o.style.outline.width, fill: fill.main_color(), layer: layer.into() });
+            out.push(CutShape { path, outline: outline.filter(|_| line.is_some()), outline_width: line.map_or(0.0, |l| l.width), fill: fill.main_color().filter(|_| filled), layer: layer.into() });
         }
     }
     match &o.kind {
         ObjKind::Group(children) => children.iter().for_each(|c| shapes(doc, c, layer, out, images)),
         ObjKind::PowerClip { frame, contents } => {
             shapes(doc, frame, layer, out, images);
-            contents.iter().for_each(|c| shapes(doc, c, layer, out, images));
-        }
-        ObjKind::Blend(b) => {
-            if let Some(p) = &b.path {
-                shapes(doc, &p.obj, layer, out, images);
+            let mut inside = vec![];
+            contents.iter().for_each(|c| shapes(doc, c, layer, &mut inside, images));
+            if !inside.is_empty() {
+                let clip = Clip::new(&frame.world_path(), o.clips_even_odd());
+                out.extend(inside.into_iter().filter_map(|s| clip.cut(s)));
             }
-            shapes(doc, &b.start, layer, out, images);
-            for step in vector_core::object::blend_steps(b, || 0) {
-                shapes(doc, &step, layer, out, images);
-            }
-            shapes(doc, &b.end, layer, out, images);
         }
+        ObjKind::Dimension(d) => {
+            // the lines, the value where the program draws it, and the shape around a callout's text
+            let color = o.style.outline.color.filter(|c| c.a > 0).unwrap_or(Color::BLACK);
+            let value = o.transform * dimension_text(d).path();
+            let around = (!value.elements().is_empty()).then(|| callout_outline(d, value.bounding_box())).flatten();
+            for (i, path) in [Some(o.world_path()), around, Some(value)].into_iter().enumerate() {
+                if let Some(path) = path.filter(|p| !p.elements().is_empty()) {
+                    // (a value has no outline: its edge is cut along, as that of the lines)
+                    out.push(CutShape { path, outline: Some(color), outline_width: if i < 2 { o.style.outline.width } else { 0.0 }, fill: (i == 2).then_some(color), layer: layer.into() });
+                }
+            }
+        }
+        ObjKind::Table(t) => {
+            let line = |path: BezPath, outline: Option<Color>, outline_width: f64, fill: Option<Color>| CutShape { path: o.transform * path, outline, outline_width, fill, layer: layer.into() };
+            let area = Rect::new(0.0, 0.0, t.width(), t.height()).to_path(0.1);
+            if let Some(c) = o.style.fill.main_color().filter(|c| c.a > 0) {
+                out.push(line(area, None, 0.0, Some(c)));
+            }
+            let mut borders = BezPath::new();
+            for (r, c) in t.anchors() {
+                let (cell, frame) = (t.cell(r, c), t.cell_box(r, c).to_path(0.1));
+                if let Some(f) = cell.fill.filter(|f| f.a > 0) {
+                    out.push(line(frame.clone(), None, 0.0, Some(f)));
+                }
+                if !cell.text.is_empty() {
+                    let at = t.text_rect(r, c);
+                    let mut text = TextObj::paragraph(&cell.text, at.width().max(1.0), at.height().max(1.0), t.text_format.clone());
+                    text.align = TextAlign::Left;
+                    let path = Affine::translate((at.x0, at.y0)) * text::layout(&text).to_path();
+                    let color = t.text_format.color.unwrap_or(Color::BLACK);
+                    // (what doesn't fit into the cell doesn't show)
+                    out.extend(Clip::new(&(o.transform * frame.clone()), false).cut(line(path, Some(color), 0.0, Some(color))));
+                }
+                borders.extend(frame);
+            }
+            if t.border.a > 0 && t.border_width > 0.0 {
+                out.push(line(if t.spacing.is_some() { borders } else { t.grid_path() }, Some(t.border), t.border_width, None));
+            }
+        }
+        ObjKind::Blend(b) => b.stacked(&vector_core::object::blend_steps(b, || 0)).into_iter().for_each(|x| shapes(doc, x, layer, out, images)),
         ObjKind::Symbol(sid) => {
             if let Some(def) = doc.symbols.iter().find(|s| s.id == *sid) {
                 for c in &def.objects {
@@ -127,6 +171,102 @@ fn shapes(doc: &Document, o: &Object, layer: &str, out: &mut Vec<CutShape>, imag
             let fill = o.style.fill.main_color().filter(|c| c.a > 0);
             out.push(CutShape { path, outline, outline_width: o.style.outline.width, fill, layer: layer.into() });
         }
+    }
+}
+
+/// The area inside the frame of a PowerClip or a table cell.
+struct Clip {
+    path: BezPath,
+    area: geom::Contours,
+    even_odd: bool,
+    bounds: Rect,
+}
+
+impl Clip {
+    /// How far the pieces may lie beside the curves they are cut from, in points.
+    const TOLERANCE: f64 = 0.01;
+
+    fn new(path: &BezPath, even_odd: bool) -> Clip {
+        Clip { path: path.clone(), area: geom::filled_area(path, even_odd, Self::TOLERANCE), even_odd, bounds: path.bounding_box() }
+    }
+
+    /// The part of a shape inside. A filled shape gets the frame's edge where it is cut off, a line ends there.
+    fn cut(&self, mut s: CutShape) -> Option<CutShape> {
+        let b = s.path.bounding_box();
+        if !self.bounds.inflate(1e-6, 1e-6).overlaps(b.inflate(1e-6, 1e-6)) {
+            return None;
+        }
+        let edges = geom::flatten_polylines(&self.path, Self::TOLERANCE);
+        // wholly inside: its curves stay curves
+        let lines = geom::flatten_polylines(&s.path, Self::TOLERANCE);
+        let pieces: Vec<Vec<(Vec<Point>, bool)>> = lines.iter().map(|(pts, closed)| self.pieces(pts, *closed, &edges)).collect();
+        if pieces.iter().zip(&lines).all(|(p, l)| matches!(p.as_slice(), [(_, whole)] if *whole) && l.0.len() > 1) {
+            return Some(s);
+        }
+        s.path = if s.fill.is_some() {
+            geom::contours_to_bez(&geom::overlay_areas(&geom::filled_area(&s.path, false, Self::TOLERANCE), &self.area, geom::BoolOp::Intersect))
+        } else {
+            let mut path = BezPath::new();
+            for (pts, whole) in pieces.iter().flatten() {
+                path.move_to(pts[0]);
+                pts[1..].iter().for_each(|p| path.line_to(*p));
+                if *whole && pts.len() > 2 && pts[0] == pts[pts.len() - 1] {
+                    path.close_path();
+                }
+            }
+            path
+        };
+        (!s.path.elements().is_empty()).then_some(s)
+    }
+
+    /// The pieces of a line inside, each with whether it is the whole line.
+    fn pieces(&self, pts: &[Point], closed: bool, edges: &[(Vec<Point>, bool)]) -> Vec<(Vec<Point>, bool)> {
+        let mut pts = pts.to_vec();
+        if closed && pts.first() != pts.last() {
+            pts.push(pts[0]);
+        }
+        let mut out: Vec<(Vec<Point>, bool)> = vec![];
+        let (mut now, mut left) = (vec![], false);
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let mut cuts = vec![0.0, 1.0];
+            let seg = Rect::from_points(a, b).inflate(1e-6, 1e-6);
+            for (e, _) in edges {
+                for i in 0..e.len() {
+                    let (c, d) = (e[i], e[(i + 1) % e.len()]);
+                    if c != d && seg.overlaps(Rect::from_points(c, d).inflate(1e-6, 1e-6)) {
+                        cuts.extend(geom::seg_intersect(a, b, c, d).map(|(t, _, _)| t.clamp(0.0, 1.0)));
+                    }
+                }
+            }
+            cuts.sort_by(f64::total_cmp);
+            cuts.dedup_by(|x, y| (*x - *y).abs() < 1e-9);
+            for t in cuts.windows(2) {
+                let (p, q) = (a.lerp(b, t[0]), a.lerp(b, t[1]));
+                if geom::contains(&self.path, p.midpoint(q), self.even_odd) {
+                    if now.is_empty() {
+                        now.push(p);
+                    }
+                    now.push(q);
+                } else {
+                    left = true;
+                    if !now.is_empty() {
+                        out.push((std::mem::take(&mut now), false));
+                    }
+                }
+            }
+        }
+        if !now.is_empty() {
+            // a closed line that starts inside: its last piece runs on into its first
+            match out.first_mut().filter(|f| closed && left && f.0[0] == pts[0]) {
+                Some(first) => {
+                    now.extend(first.0.drain(..).skip(1));
+                    first.0 = now;
+                }
+                None => out.push((now, !left)),
+            }
+        }
+        out
     }
 }
 
@@ -225,13 +365,61 @@ pub fn contour_for_cutting(doc: &Document, objects: &[&Object], offset: f64, out
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kurbo::Affine;
-    use vector_core::object::{EllipseKind, EllipseShape};
+    use vector_core::object::{EllipseKind, EllipseShape, RectShape};
     use vector_core::{Fill, Style};
 
     fn circle(doc: &mut Document, r: f64) -> Object {
         let e = EllipseShape { w: 2.0 * r, h: 2.0 * r, kind: EllipseKind::Ellipse, start: 90.0, end: 90.0, clockwise: false };
         Object::new(doc.new_id(), ObjKind::Ellipse(e), Affine::translate((100.0, 100.0)), Style::default())
+    }
+
+    fn rect(doc: &mut Document, x: f64, y: f64, w: f64, h: f64) -> Object {
+        let r = RectShape { w, h, radii: [0.0; 4], corner: Default::default() };
+        Object::new(doc.new_id(), ObjKind::Rect(r), Affine::translate((x, y)), Style::default())
+    }
+
+    /// The contents of a PowerClip were sent whole.
+    #[test]
+    fn the_contents_of_a_powerclip_end_at_its_frame() {
+        let mut doc = Document::new(400.0, 400.0);
+        let frame = rect(&mut doc, 100.0, 100.0, 100.0, 100.0);
+        let (over, inside, outside) = (rect(&mut doc, 50.0, 120.0, 200.0, 40.0), rect(&mut doc, 110.0, 110.0, 20.0, 5.0), rect(&mut doc, 300.0, 300.0, 20.0, 20.0));
+        let mut filled = rect(&mut doc, 150.0, 170.0, 200.0, 10.0);
+        filled.style.fill = Fill::Solid(Color::BLACK);
+        let clip = Object::new(doc.new_id(), ObjKind::PowerClip { frame: Box::new(frame), contents: vec![over, inside, outside, filled] }, Affine::IDENTITY, Style::default());
+        doc.pages[0].layers[0].objects.push(clip);
+        let shapes = collect(&doc, 0, None);
+        let boxes: Vec<[i64; 4]> = shapes.iter().map(|s| s.path.bounding_box()).map(|b| [b.x0, b.y0, b.x1, b.y1].map(|v| v.round() as i64)).collect();
+        assert_eq!(boxes, [[100, 100, 200, 200], [100, 120, 200, 160], [110, 110, 130, 115], [150, 170, 200, 180]]);
+        // an outline is open where the frame cuts it, a filled shape runs along the frame
+        let closed = |i: usize| polylines(&shapes[i].path, 0.1).iter().map(|l| l.1).collect::<Vec<_>>();
+        assert_eq!((closed(1), closed(2), closed(3)), (vec![false, false], vec![true], vec![true]));
+    }
+
+    /// A closed line that starts inside the frame isn't torn at its start.
+    #[test]
+    fn a_clipped_line_is_whole_at_its_start() {
+        let mut doc = Document::new(400.0, 400.0);
+        let frame = rect(&mut doc, 100.0, 100.0, 100.0, 100.0).world_path();
+        let line = rect(&mut doc, 150.0, 150.0, 100.0, 20.0).world_path();
+        let s = Clip::new(&frame, false).cut(CutShape { path: line, outline: Some(Color::BLACK), outline_width: 1.0, fill: None, layer: String::new() }).unwrap();
+        assert_eq!(polylines(&s.path, 0.1).len(), 1);
+    }
+
+    /// Dimensions and tables gave their lines only.
+    #[test]
+    fn dimension_values_and_table_texts_are_cut_too() {
+        let mut doc = Document::new(400.0, 400.0);
+        let mut t = vector_core::object::TableObj::new(2, 2, 200.0, 100.0);
+        let empty = Object::new(doc.new_id(), ObjKind::Table(t.clone()), Affine::translate((50.0, 50.0)), Style::default());
+        t.cells[0].text = "Total".into();
+        let table = Object::new(doc.new_id(), ObjKind::Table(t), Affine::translate((50.0, 50.0)), Style::default());
+        let mut lines = |o: Object| {
+            doc.pages[0].layers[0].objects = vec![o];
+            page_polylines(&doc, 0, None, FillHandling::OutlinesOnly, 0.1).len()
+        };
+        let (without, with) = (lines(empty), lines(table));
+        assert!(without > 0 && with > without + 4, "{without} {with}");
     }
 
     #[test]

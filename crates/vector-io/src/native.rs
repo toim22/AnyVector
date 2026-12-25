@@ -45,7 +45,7 @@ fn write_zip<W: Write + Seek>(doc: &Document, w: &mut W) -> Result<()> {
     let used = doc.referenced_images();
     let mut doc2 = doc.clone();
     doc2.images.retain(|id, _| used.contains(id));
-    let json = serde_json::to_vec(&doc2).map_err(|e| IoError::Format(e.to_string()))?;
+    let json = crate::json::write(&doc2)?;
     z.start_file("document.json", deflated).map_err(zerr)?;
     z.write_all(&json)?;
     for (id, img) in doc2.images.iter() {
@@ -79,7 +79,7 @@ pub fn load_from_bytes(bytes: &[u8]) -> Result<Document> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(zerr)?;
     let mut json = vec![];
     z.by_name("document.json").map_err(zerr)?.read_to_end(&mut json)?;
-    let mut doc: Document = serde_json::from_slice(&json).map_err(|e| IoError::Format(e.to_string()))?;
+    let mut doc: Document = crate::json::read(&json)?;
     let ids: Vec<u64> = doc.images.keys().copied().collect();
     for id in ids {
         let mut data = None;

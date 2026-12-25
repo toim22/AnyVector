@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	Выберите папку
 The file {} no longer exists.	Файл {} больше не существует.
 the cloud folder	облачная папка
 Templates	Шаблоны
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - шаблон CorelDRAW (*.cdrt;*.cdt)
 Template saved	Шаблон сохранен
 Save As Template	Сохранить как шаблон
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	Источники TWAIN не поддерживаются. Выберите «Выбрать источник WIA»: сканеры и камеры с драйвером WIA подключаются через Windows Image Acquisition.
@@ -2879,7 +2878,6 @@ Get Started	Начало работы
 What's New	Что нового
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	Меню, контекстные меню, панели инструментов, набор инструментов и все панели свойств повторяют эталонный макет
 The Welcome Screen with Get Started, Workspace and What's New	Экран приветствия с разделами «Начало работы», «Рабочее пространство» и «Что нового»
-CDR drawing format (.cdr); the older .vct format still opens	Формат рисунков CDR (.cdr); старый формат .vct по-прежнему открывается
 PDF, SVG and bitmap export	Экспорт в PDF, SVG и растровые форматы
 PowerTRACE bitmap tracing	Трассировка растровых изображений с PowerTRACE
 Scripting with recording	Сценарии с записью
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	Перетащите от объекта, чт
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	Щелкните объект и выберите тип прозрачности на панели свойств; перетащите, чтобы задать фонтанную прозрачность
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	Щелкните, чтобы взять образец цвета, затем щелкните объект, чтобы применить его (Shift+щелчок применяет к абрису)
 Click an object to copy its properties, then click other objects to apply them	Щелкните объект, чтобы скопировать его свойства, затем щелкайте другие объекты, чтобы применить их
-Click an object to select it; drag to set a gradient fill	Щелкните объект, чтобы выделить его; перетащите, чтобы задать фонтанную заливку
 Click an object to create a mesh; click a patch and choose a color from the palette	Щелкните объект, чтобы создать сетку; щелкните участок и выберите цвет в палитре
 Click inside an enclosed area to create a filled object	Щелкните внутри замкнутой области, чтобы создать залитый объект
 Drag to paint with realistic brush strokes	Перетаскивайте, чтобы рисовать реалистичными мазками кисти
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	не является рисунком CorelDRAW
 the CorelDRAW drawing is empty or damaged	рисунок CorelDRAW пуст или поврежден
 the CorelDRAW drawing has no pages	в рисунке CorelDRAW нет страниц
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - шаблон CorelDRAW (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} открыт со следующими отличиями от оригинала:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	Пропущено: объектов вида, который AnyVector пока не читает: {} (тип {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	Текстуры «{}» нет в библиотеке текстур CorelDRAW, поэтому она показана как простая текстура (заливок: {})
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - Копия, совместимая
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format, копия (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics, копия (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile, копия (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	Файлы .cdr программы AnyVector открываются в AnyVector. Чтобы открыть их в CorelDRAW, сохраните их как CMX, PDF, SVG или EMF.
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	Для CorelDRAW выберите его версию (новинка: проверьте файл там) или сохраните как CMX, PDF, SVG или EMF.
 Saves a copy for other programs. The drawing keeps its own file.	Сохраняет копию для других программ. У рисунка остается собственный файл.
 Saving a .cdr drawing that CorelDRAW cannot open	Сохранение рисунка .cdr, который CorelDRAW не может открыть
 Remind me that CorelDRAW cannot open AnyVector .cdr files	Напоминать, что CorelDRAW не открывает файлы .cdr программы AnyVector
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW не может открыть этот файл: файлы .cdr программы AnyVector открываются в AnyVector.
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	Чтобы открыть рисунок в CorelDRAW, выберите Файл ▸ Сохранить как, а затем CMX (совместимый с CorelDRAW), PDF, SVG или EMF.
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	Это примечание показывается один раз. Снова включить его можно в разделе Инструменты ▸ Параметры ▸ AnyVector ▸ Сохранить.
 {} was saved with these differences from the drawing:	{} сохранен со следующими отличиями от рисунка:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	Файл {} создан не в AnyVector и не в CorelDRAW или поврежден.
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	Если он получен из другой программы, откройте вместо него его копию в формате PDF, SVG или EPS.
@@ -5752,3 +5745,167 @@ Click a node of the start object	Щелкните узел начального 
 Click the matching node of the end object	Щелкните соответствующий узел конечного объекта
 Child {}{} on {}	Дочерний объект: {}{} на {}
 Tracing the bitmap... {}%	Трассировка растрового изображения... {}%
+Not available yet	Пока недоступно
+Asked for the first time it is needed	Запрашивается, когда понадобится впервые
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	Папка «{}» отсутствует или не открывается. Пока она недоступна, AnyVector использует {}.
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	Папка «{}» отсутствует или не открывается. AnyVector запросит папку, когда она понадобится.
+The settings could not be saved: what you change lasts until AnyVector closes.	Не удалось сохранить параметры: изменения действуют до закрытия AnyVector.
+The name of this folder can't be kept in the settings. Choose another folder.	Имя этой папки нельзя сохранить в параметрах. Выберите другую папку.
+More items	Другие элементы
+Nothing would be left, so nothing was changed	Ничего бы не осталось, поэтому ничего не изменено
+The parts of a blend can't be shaped on their own: break the blend apart first	Части перетекания нельзя формировать по отдельности: сначала разъедините перетекание
+The object clicked isn't in the same group as the selected one	Щелкнутый объект не входит в ту же группу, что и выделенный
+&Break Contour Apart	&Разъединить контур
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector сохраняет рисунки в собственном формате .cdr, который CorelDRAW не может открыть.
+For CorelDRAW, save a CMX copy next to the drawing.	Для CorelDRAW сохраните копию CMX рядом с рисунком.
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	Если рисунок предназначен тому, кто работает в CorelDRAW, отправьте копию CMX.
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	Копия содержит все страницы с их фигурами, цветами и абрисами. Текст становится кривыми; растровые изображения и прозрачность не включаются.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	Файл {} сохранен программой CorelDRAW. Если AnyVector заменит его, CorelDRAW больше не сможет его открыть.
+Don't show this again	Больше не показывать
+Save CMX Copy	Сохранить копию CMX
+Send CMX Copy	Отправить копию CMX
+Send Drawing	Отправить рисунок
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - Рисунок AnyVector или CorelDRAW (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - шаблон AnyVector или CorelDRAW (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - шаблон AnyVector (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	Собственный формат рисунков AnyVector (.cdr) и копии CMX, которые открывает CorelDRAW
+Effects were converted to curves.	Эффекты преобразованы в кривые.
+Elliptical, conical and rectangular fountain fills may look different.	Эллиптические, конические и прямоугольные фонтанные заливки могут выглядеть иначе.
+Painterly brush strokes were replaced by plain outlines.	Мазки живописной кисти заменены обычным абрисом.
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	Перетащите указатель по объекту, чтобы задать фонтанную заливку; дважды щелкните линию, чтобы добавить узел цвета, дважды щелкните узел, чтобы удалить его; Ctrl ограничивает угол
+The first and the last color of a fountain fill can't be removed.	Первый и последний цвет фонтанной заливки нельзя удалить.
+Rotate Guideline	Повернуть направляющую
+{} guidelines selected	Выделено направляющих: {}
+2 Points	2 точки
+Angle and 1 Point	Угол и 1 точка
+Guideline color:	Цвет направляющих:
+Preset guideline color:	Цвет готовых направляющих:
+One inch margins	Поля в один дюйм
+Bleed area	Область выпуска за обрез
+Page borders	Границы страницы
+Printable area	Область печати
+Three column newsletter	Бюллетень в три колонки
+Basic grid	Простая сетка
+Upper left grid	Сетка слева сверху
+(Perspective)	(Перспектива)
+Perspectives:	Перспективы:
+Edit Perspective	Изменить перспективу
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	К простому тексту, таблицам, символам, перетеканиям, размерным и соединительным линиям нельзя применить перспективу.
+Drawing Scale	Масштаб рисунка
+Drawing Scale/Resolution	Масштаб рисунка/разрешение
+Drawing scale/resolution	Масштаб рисунка/разрешение
+Pixels have no drawing scale: choose another drawing unit to use one.	У пикселей нет масштаба рисунка: чтобы использовать масштаб, выберите другую единицу рисования.
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	Выберите масштаб или введите свой, сначала размер на странице: 1:75, 5 cm = 1 m или 1/4" = 1'.
+No matching fonts	Нет подходящих шрифтов
+Send to Cutter...	Отправить на режущий плоттер...
+Send to Cutter	Отправить на режущий плоттер
+Send the lines of the drawing to a vinyl cutter or plotter	Отправить линии рисунка на режущий или обычный плоттер
+Cutter	Режущий плоттер
+Cutter:	Режущий плоттер:
+Job	Задание
+Connection	Подключение
+Connection:	Подключение:
+Cut:	Вырезать:
+Cut contour lines	Линии контура резки
+Fill type:	Тип заливки:
+Outlines only	Только абрисы
+Filled objects as outlines	Залитые объекты как абрисы
+Gap:	Зазор:
+Text is cut as curves. Bitmaps are left out.	Текст вырезается как кривые. Растровые изображения пропускаются.
+Blade offset:	Смещение лезвия:
+Overcut:	Перерез:
+Cut inner shapes first	Сначала вырезать внутренние фигуры
+Speed:	Скорость:
+Force:	Усилие:
+Plotter default	Настройка плоттера
+Curve resolution:	Точность кривых:
+Plotter units:	Единицы плоттера:
+per inch	на дюйм
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	Нож проходит за угол на величину смещения лезвия и там поворачивается. Если режущий плоттер делает это сам, оставьте смещение равным 0.
+(no printer)	(нет принтера)
+The cutter gets the job as it is, not through its printer driver.	Режущий плоттер получает задание как есть, минуя драйвер принтера.
+Port:	Порт:
+Baud rate:	Скорость (бод):
+Parity:	Четность:
+Handshake:	Управление потоком:
+No parity	Без контроля четности
+Even parity	Четный паритет
+Odd parity	Нечетный паритет
+Hardware (RTS/CTS)	Аппаратное (RTS/CTS)
+Software (XON/XOFF)	Программное (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 бит данных, 1 стоповый бит. Режущий плоттер должен быть настроен на те же значения.
+Address:	Адрес:
+Device file:	Файл устройства:
+Device file	Файл устройства
+Printer	Принтер
+Serial port	Последовательный порт
+Network	Сеть
+Plotter file (*.plt)	Файл плоттера (*.plt)
+You choose the file each time you send.	Файл выбирается при каждой отправке.
+(none found)	(ничего не найдено)
+There is nothing to cut.	Нечего вырезать.
+Cut length:	Длина реза:
+Without cutting:	Без резки:
+Stop	Остановить
+Set up the connection of the cutter first.	Сначала настройте подключение режущего плоттера.
+Stopping...	Остановка...
+Waiting for "{}"...	Ожидание «{}»...
+Sending to "{}"...	Отправка на «{}»...
+Sent to "{}".	Отправлено на «{}».
+Stopped sending to "{}".	Отправка на «{}» остановлена.
+Delete the settings of "{}"?	Удалить параметры «{}»?
+The job could not be sent.	Не удалось отправить задание.
+The connection to the cutter was lost:	Соединение с режущим плоттером потеряно:
+The file could not be written:	Не удалось записать файл:
+There is no "{}" in the network:	В сети нет «{}»:
+No answer from "{}". Is the cutter switched on and in the same network?	Нет ответа от «{}». Режущий плоттер включен и находится в той же сети?
+There is no "{}" on this computer. Is the cutter connected and switched on?	На этом компьютере нет «{}». Режущий плоттер подключен и включен?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	У вас нет прав на использование «{}». Добавьте своего пользователя в группу «{}», затем выйдите из системы и войдите снова.
+"{}" could not be opened:	Не удалось открыть «{}»:
+Another program is using "{}".	«{}» используется другой программой.
+Toggle View	Переключить вид
+Quick Dimensions	Быстрые размеры
+Divide Rectangle	Разделить прямоугольник
+The spacing leaves no room for the rectangles.	Интервал не оставляет места для прямоугольников.
+Area:	Площадь:
+Outline length:	Длина абриса:
+Distribute Left	Распределить по левому краю
+Distribute Centers Horizontally	Распределить центры по горизонтали
+Distribute Right	Распределить по правому краю
+Distribute Spacing Horizontally	Распределить интервалы по горизонтали
+Distribute Top	Распределить по верхнему краю
+Distribute Centers Vertically	Распределить центры по вертикали
+Distribute Bottom	Распределить по нижнему краю
+Distribute Spacing Vertically	Распределить интервалы по вертикали
+Gift Voucher Card	Сертификат A5
+Folded Card	Открытка A5
+4 Gift Vouchers	4 сертификата
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Четыре страницы A5 с заголовком и строками для номинала, имён и даты. Напечатайте на обеих сторонах листа A4 с переворотом по короткому краю и сложите один раз.
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Четыре пустые страницы A5. Напечатайте на обеих сторонах листа A4 с переворотом по короткому краю и сложите один раз.
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	Четыре сертификата A6 на одном листе A4 с метками обреза для двух разрезов.
+Back and Front	Задняя и лицевая стороны
+Inside Pages	Внутренние страницы
+Gift Voucher	Подарочный сертификат
+Value:\nTo:\nFrom:\nValid until:	Номинал:\nКому:\nОт кого:\nДействителен до:
+Opening {}...	Открытие файла {}...
+the file is damaged	файл поврежден
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector не может открыть свое окно на этом компьютере. Может помочь более новый драйвер видеокарты.
+&Break Extrude Group Apart	&Разъединить группу вытягивания
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	Перетащите от объекта, чтобы применить вытягивание; перетащите x, чтобы переместить точку схода, и ползунок, чтобы изменить глубину; щелкните объект еще раз, чтобы повернуть вытягивание
+Open File	Открыть файл
+{} can contain a program. Open it only if you trust the person who made this drawing.	Файл {} может содержать программу. Открывайте его, только если доверяете автору этого рисунка.
+Do you want to open it?	Открыть этот файл?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 и новее (экспериментально)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW показывает {} со следующими отличиями от рисунка:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	Не удалось создать часть для CorelDRAW: CorelDRAW не откроет этот файл.
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	В растровые изображения преобразованы: тени и внутренние тени, линзы, фаски, растровые эффекты, мазки кисти, заливки узором и сеткой, некоторые фонтанные заливки и прозрачности.
+Merge modes were left out.	Режимы слияния не включены.
+Hidden objects were left out.	Скрытые объекты не включены.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	Файл {} сохранен программой CorelDRAW. Если AnyVector заменит его, в CorelDRAW текст станет кривыми, а эффекты растровыми изображениями, и то, чего AnyVector в нем не знает, будет потеряно.
+Master layers became layers of each page.	Главные слои стали слоями каждой страницы.
+Spot colors became plain colors.	Плашечные цвета стали обычными цветами.
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	Не включены ссылки, комментарии, данные объекта, имена страниц и сведения о том, какие отдельные объекты заблокированы или не печатаются.
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	Программа CorelDRAW сохранила этот рисунок после AnyVector. То, что было преобразовано для CorelDRAW (текст в кривые, эффекты в растровые изображения), таким и остается, а то, что не было включено (скрытые объекты, ссылки, комментарии, данные объекта, имена страниц), потеряно.
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	Программа CorelDRAW сохранила файл {} после того, как он был открыт здесь. Если AnyVector заменит его, сохраненное в CorelDRAW будет потеряно.
+CorelDRAW will not open the new file.	CorelDRAW не откроет новый файл.
+{} is outside the Scripts folder. Do you want to run it?	{} находится вне папки Scripts. Выполнить его?

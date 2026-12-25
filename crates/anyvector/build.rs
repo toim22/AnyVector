@@ -4,20 +4,32 @@ mod version;
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/anyvector.ico");
-    println!("cargo:rerun-if-changed=../../.git/HEAD");
-    println!("cargo:rerun-if-changed=../../.git/refs/heads");
+    // Git says where it keeps its files: a worktree has no `.git` folder and a source archive has no git at all, and
+    // cargo rebuilds the program every time when a file it is told to watch is missing.
+    for name in ["HEAD", "refs/heads"] {
+        if let Some(path) = git(&["rev-parse", "--git-path", name]).filter(|p| std::path::Path::new(p).exists()) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
 
     // Source ID (About box): the commit the program was built from.
-    let source_id = std::process::Command::new("git")
-        .args(["rev-parse", "--short=10", "HEAD"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_else(|| "unknown".into());
+    let source_id = git(&["rev-parse", "--short=10", "HEAD"]).unwrap_or_else(|| "unknown".into());
     println!("cargo:rustc-env=ANYVECTOR_SOURCE_ID={source_id}");
     // Release (About box): the month the program was built, e.g. "November 2026".
     println!("cargo:rustc-env=ANYVECTOR_RELEASE={}", release_month());
+
+    // Windows' release program brings the part of the C runtime along that isn't in Windows itself. Otherwise it needs
+    // VCRUNTIME140.dll, which a PC without the "Visual C++ Redistributable" doesn't have, and doesn't start.
+    let is = |name: &str, value: &str| std::env::var(name).as_deref() == Ok(value);
+    if is("CARGO_CFG_TARGET_ENV", "msvc") && is("PROFILE", "release") {
+        for arg in ["/NODEFAULTLIB:msvcrt.lib", "/NODEFAULTLIB:vcruntime.lib", "/NODEFAULTLIB:libucrt.lib", "/DEFAULTLIB:libcmt.lib", "/DEFAULTLIB:libvcruntime.lib", "/DEFAULTLIB:ucrt.lib"] {
+            println!("cargo:rustc-link-arg-bins={arg}");
+        }
+    }
+    // Groups in groups are drawn and saved one inside the other: as much stack for that as Linux gives (Windows: 1 MB).
+    if is("CARGO_CFG_TARGET_ENV", "msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=../../Cargo.toml");
@@ -36,9 +48,17 @@ fn main() {
         res.set("CompanyName", "AnyVector Team");
         res.set("LegalCopyright", "Copyright (c) 2026 AnyVector Team");
         if let Err(e) = res.compile() {
+            // a release without its icon would look like another program in Explorer
+            assert!(std::env::var("PROFILE").as_deref() != Ok("release"), "could not embed the program's icon and version: {e}");
             println!("cargo:warning=could not embed Windows resources: {e}");
         }
     }
+}
+
+/// What a git command prints, if it works.
+fn git(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").args(args).output().ok().filter(|o| o.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// "Month YYYY" of today's date (UTC).

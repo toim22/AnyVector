@@ -13,73 +13,7 @@ fn locs(doc: &Document, ids: &[ObjId]) -> Vec<(usize, usize, usize, ObjId)> {
     v
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Order {
-    ToFront,
-    ToBack,
-    ForwardOne,
-    BackOne,
-}
-
-pub fn reorder(doc: &mut Document, ids: &[ObjId], order: Order) {
-    let ls = locs(doc, ids);
-    match order {
-        Order::ToFront => {
-            for (p, l, _, id) in ls.iter() {
-                let layer = &mut doc.pages[*p].layers[*l];
-                if let Some(i) = layer.objects.iter().position(|o| o.id == *id) {
-                    let o = layer.objects.remove(i);
-                    layer.objects.push(o);
-                }
-            }
-        }
-        Order::ToBack => {
-            for (p, l, _, id) in ls.iter().rev() {
-                let layer = &mut doc.pages[*p].layers[*l];
-                if let Some(i) = layer.objects.iter().position(|o| o.id == *id) {
-                    let o = layer.objects.remove(i);
-                    layer.objects.insert(0, o);
-                }
-            }
-        }
-        Order::ForwardOne => {
-            for (p, l, _, id) in ls.iter().rev() {
-                let layer = &mut doc.pages[*p].layers[*l];
-                if let Some(i) = layer.objects.iter().position(|o| o.id == *id) {
-                    if i + 1 < layer.objects.len() && !ids.contains(&layer.objects[i + 1].id) {
-                        layer.objects.swap(i, i + 1);
-                    }
-                }
-            }
-        }
-        Order::BackOne => {
-            for (p, l, _, id) in ls.iter() {
-                let layer = &mut doc.pages[*p].layers[*l];
-                if let Some(i) = layer.objects.iter().position(|o| o.id == *id) {
-                    if i > 0 && !ids.contains(&layer.objects[i - 1].id) {
-                        layer.objects.swap(i, i - 1);
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Reverse stacking order of the selection.
-pub fn reverse_order(doc: &mut Document, ids: &[ObjId]) {
-    let ls = locs(doc, ids);
-    let mut by_layer: std::collections::BTreeMap<(usize, usize), Vec<usize>> = Default::default();
-    for (p, l, i, _) in ls {
-        by_layer.entry((p, l)).or_default().push(i);
-    }
-    for ((p, l), idx) in by_layer {
-        let layer = &mut doc.pages[p].layers[l];
-        let objs: Vec<Object> = idx.iter().map(|i| layer.objects[*i].clone()).collect();
-        for (k, i) in idx.iter().enumerate() {
-            layer.objects[*i] = objs[objs.len() - 1 - k].clone();
-        }
-    }
-}
+pub use crate::order::{can_place, can_place_by, can_reorder, can_reverse, place_relative, reorder, reverse_order, Order};
 
 pub fn group(doc: &mut Document, ids: &[ObjId]) -> Option<ObjId> {
     let ls = locs(doc, ids);
@@ -213,8 +147,8 @@ pub fn leaves(o: &Object) -> Vec<&Object> {
 pub fn break_apart(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
     let mut out = vec![];
     for id in ids {
-        let Some((p, l, i)) = doc.locate(*id) else { continue };
-        let o = doc.pages[p].layers[l].objects[i].clone();
+        // one inside a group too, where a word can lose its contour first (#183)
+        let Some(o) = doc.siblings_mut(*id).map(|(list, i)| list[i].clone()) else { continue };
         let np = match &o.kind {
             ObjKind::Path(np) => np.clone(),
             // text stays text (#98); only a warped text, whose glyphs aren't where its layout puts
@@ -222,10 +156,9 @@ pub fn break_apart(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
             ObjKind::Text(t) if !o.effects.warps_geometry() => {
                 match break_text(doc, &o, t) {
                     Some(parts) => {
-                        doc.pages[p].layers[l].objects.remove(i);
-                        for (k, no) in parts.into_iter().enumerate() {
-                            out.push(no.id);
-                            doc.pages[p].layers[l].objects.insert(i + k, no);
+                        out.extend(parts.iter().map(|o| o.id));
+                        if let Some((list, i)) = doc.siblings_mut(*id) {
+                            list.splice(i..=i, parts);
                         }
                     }
                     None => out.push(*id),
@@ -236,19 +169,36 @@ pub fn break_apart(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
                 Some(c) => c,
                 None => continue,
             },
+            // a dimension into its lines and its value, which is text from then on (#179)
+            ObjKind::Dimension(_) => {
+                let parts = crate::dimensions::dimension_pieces(&o, false, || doc.new_id());
+                out.extend(parts.iter().map(|x| x.id));
+                if let Some((list, i)) = doc.siblings_mut(*id) {
+                    list.splice(i..=i, parts);
+                }
+                continue;
+            }
             _ => continue,
         };
         if np.subpaths.len() < 2 {
             out.push(*id);
             continue;
         }
-        doc.pages[p].layers[l].objects.remove(i);
-        for (k, sp) in np.subpaths.into_iter().enumerate() {
+        let mut parts = vec![];
+        for sp in np.subpaths {
             let nid = doc.new_id();
-            let mut no = Object::new(nid, ObjKind::Path(NodePath { subpaths: vec![sp] }), Affine::IDENTITY, o.style.clone());
+            let np = NodePath { subpaths: vec![sp] };
+            let mut no = Object::new(nid, ObjKind::Path(np.clone()), Affine::IDENTITY, o.style.clone());
             no.effects = o.effects.clone();
-            doc.pages[p].layers[l].objects.insert(i + k, no);
+            if matches!(o.kind, ObjKind::Text(_)) {
+                // (these curves are already where the effects drew them)
+                no.become_curve(np);
+            }
+            parts.push(no);
             out.push(nid);
+        }
+        if let Some((list, i)) = doc.siblings_mut(*id) {
+            list.splice(i..=i, parts);
         }
     }
     out
@@ -257,6 +207,7 @@ pub fn break_apart(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
 /// The shadows of `o` that are drawn, so that Break Apart can separate them (#105): none on a
 /// lens; an inner shadow only on shapes and curves whose outline is in front of the fill.
 pub fn drawn_shadows(o: &Object) -> Vec<ShadowPart> {
+    let o = &*o.shown();
     let mut v = vec![];
     if o.effects.lens.is_some() {
         return v;
@@ -291,13 +242,20 @@ pub struct ShadowRaster {
 pub fn break_shadows(doc: &mut Document, ids: &[ObjId], raster: &mut dyn FnMut(&Document, &Object, ShadowPart) -> Option<ShadowRaster>) -> Vec<ObjId> {
     let mut out = vec![];
     for id in ids {
-        let Some(o) = doc.find(*id).cloned() else { continue };
+        let Some(mut o) = doc.find(*id).cloned() else { continue };
         let parts = drawn_shadows(&o);
+        // a PowerClip casts its drop shadow as a whole, whether the shadow is its own or its
+        // frame's; the others are the frame's
+        o.effects.drop_shadow = o.cast_shadow().cloned();
+        let of = o.shown().into_owned();
         let (mut behind, mut front) = (vec![], vec![]);
         for part in &parts {
             let made = match part {
-                ShadowPart::Block => o.effects.block_shadow.as_ref().and_then(|b| block_shadow_object(doc, &o, b)),
-                _ => raster(doc, &o, *part).and_then(|r| shadow_bitmap_object(doc, &o, *part, r)),
+                ShadowPart::Block => of.effects.block_shadow.as_ref().and_then(|b| block_shadow_object(doc, &of, b)),
+                _ => {
+                    let from = if *part == ShadowPart::Drop { &o } else { &of };
+                    raster(doc, from, *part).and_then(|r| shadow_bitmap_object(doc, from, *part, r))
+                }
             };
             if let Some(no) = made {
                 if *part == ShadowPart::Inner {
@@ -307,15 +265,16 @@ pub fn break_shadows(doc: &mut Document, ids: &[ObjId], raster: &mut dyn FnMut(&
                 }
             }
         }
-        let Some((objects, i)) = siblings_mut(doc, *id) else { continue };
-        let src = &mut objects[i];
-        for part in &parts {
-            match part {
-                ShadowPart::Drop => src.effects.drop_shadow = None,
-                ShadowPart::Block => src.effects.block_shadow = None,
-                ShadowPart::Inner => src.effects.inner_shadow = None,
+        let Some((objects, i)) = doc.siblings_mut(*id) else { continue };
+        objects[i].edit_shown(|src| {
+            for part in &parts {
+                match part {
+                    ShadowPart::Drop => src.effects.drop_shadow = None,
+                    ShadowPart::Block => src.effects.block_shadow = None,
+                    ShadowPart::Inner => src.effects.inner_shadow = None,
+                }
             }
-        }
+        });
         let n = behind.len();
         out.extend(behind.iter().map(|o| o.id));
         out.push(*id);
@@ -328,35 +287,6 @@ pub fn break_shadows(doc: &mut Document, ids: &[ObjId], raster: &mut dyn FnMut(&
         }
     }
     out
-}
-
-/// The list an object is in (a layer's objects, or a group's or PowerClip's contents) and its
-/// place in it.
-fn siblings_mut(doc: &mut Document, id: ObjId) -> Option<(&mut Vec<Object>, usize)> {
-    fn rec(list: &mut Vec<Object>, id: ObjId) -> Option<(&mut Vec<Object>, usize)> {
-        if let Some(i) = list.iter().position(|o| o.id == id) {
-            return Some((list, i));
-        }
-        for o in list.iter_mut() {
-            let found = match &mut o.kind {
-                ObjKind::Group(c) => rec(c, id),
-                ObjKind::PowerClip { contents, .. } => rec(contents, id),
-                _ => None,
-            };
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
-    }
-    for p in doc.pages.iter_mut() {
-        for l in p.layers.iter_mut() {
-            if let Some(found) = rec(&mut l.objects, id) {
-                return Some(found);
-            }
-        }
-    }
-    None
 }
 
 /// The style of a shadow broken off `o`: no outline, and `o`'s uniform transparency (it was
@@ -548,10 +478,12 @@ pub fn convert_to_curves(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
         match &o.kind {
             ObjKind::Group(_) | ObjKind::PowerClip { .. } => {
                 let child_ids: Vec<ObjId> = o.children().iter().map(|c| c.id).collect();
+                doc.find_mut(*id).unwrap().hand_down_perspective();
                 convert_to_curves(doc, &child_ids);
                 out.push(*id);
                 continue;
             }
+            ObjKind::Path(_) if o.effects.perspective.is_some() => {}
             ObjKind::Path(_) | ObjKind::Image(_) | ObjKind::Symbol(_) => {
                 out.push(*id);
                 continue;
@@ -562,14 +494,8 @@ pub fn convert_to_curves(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
                 let groups = layout.colored_paths();
                 let target = doc.find_mut(*id).unwrap();
                 if groups.len() <= 1 {
-                    let mut warped = target.apply_warps(target.transform * layout.to_path());
-                    if warped.elements().is_empty() {
-                        warped = BezPath::new();
-                    }
-                    target.kind = ObjKind::Path(NodePath::from_bez(&warped));
-                    target.transform = Affine::IDENTITY;
-                    target.effects.envelope = None;
-                    target.effects.distort = None;
+                    let warped = target.apply_warps(target.transform * layout.to_path());
+                    target.become_curve(NodePath::from_bez(&warped));
                 } else {
                     let mut children = vec![];
                     let base_style = target.style.clone();
@@ -584,245 +510,47 @@ pub fn convert_to_curves(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
                         if let Some(c) = c {
                             st.fill = crate::style::Fill::Solid(c);
                         }
-                        children.push((st, tr * path));
+                        children.push((st, target.apply_warps(tr * path)));
                     }
                     let mut objs = vec![];
                     for (st, p) in children {
                         let nid = doc.new_id();
-                        objs.push(Object::new(nid, ObjKind::Path(NodePath::from_bez(&p)), Affine::IDENTITY, st));
+                        let mut c = Object::new(nid, ObjKind::Path(NodePath::new()), Affine::IDENTITY, st);
+                        c.effects.plane = o.effects.plane.clone();
+                        c.become_curve(NodePath::from_bez(&p));
+                        objs.push(c);
                     }
                     let target = doc.find_mut(*id).unwrap();
+                    target.become_curve(NodePath::new());
                     target.kind = ObjKind::Group(objs);
-                    target.transform = Affine::IDENTITY;
                     target.style = Default::default();
                 }
+                out.push(*id);
+                continue;
+            }
+            // a dimension: its lines and its value are curves of their own, as they are drawn
+            // differently (#179)
+            ObjKind::Dimension(_) => {
+                let parts = crate::dimensions::dimension_pieces(&o, true, || doc.new_id());
+                let target = doc.find_mut(*id).unwrap();
+                target.kind = ObjKind::Group(parts);
+                target.transform = Affine::IDENTITY;
+                target.style = Default::default();
+                target.effects = Default::default();
                 out.push(*id);
                 continue;
             }
             _ => {}
         }
         if let Some(c) = o.to_curve() {
-            let target = doc.find_mut(*id).unwrap();
-            target.kind = ObjKind::Path(c);
-            target.transform = Affine::IDENTITY;
-            target.effects.envelope = None;
-            target.effects.distort = None;
+            doc.find_mut(*id).unwrap().become_curve(c);
             out.push(*id);
         }
     }
     out
 }
 
-/// Shaping (Weld / Trim / Intersect / Simplify / Front minus back / Back minus front / Boundary).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Shaping {
-    Weld,
-    Trim,
-    Intersect,
-    Simplify,
-    FrontMinusBack,
-    BackMinusFront,
-    Boundary,
-}
-
-fn world_curve(o: &Object) -> BezPath {
-    let mut bp = BezPath::new();
-    for leaf in leaves(o) {
-        let p = leaf.world_path();
-        bp.extend(p.elements().iter().copied());
-    }
-    bp
-}
-
-/// Whether the shapes of two objects share some area.
-fn shapes_overlap(a: &BezPath, b: &BezPath) -> bool {
-    let i = geom::boolean(a, b, BoolOp::Intersect, false);
-    !i.elements().is_empty() && geom::path_area(&i) > 1e-6
-}
-
-/// The object a shaping operation keeps (reshaped) and the ones it takes away from it, for the
-/// operations that cut one shape with the others: Trim and Intersect (the target, last in `ids`),
-/// Front Minus Back (the front one) and Back Minus Front (the back one). `None` for the others.
-fn shaping_roles(doc: &Document, ids: &[ObjId], op: Shaping) -> Option<(ObjId, Vec<ObjId>)> {
-    let ordered: Vec<ObjId> = locs(doc, ids).into_iter().map(|x| x.3).collect();
-    let kept = match op {
-        Shaping::Trim | Shaping::Intersect => *ids.last()?,
-        Shaping::FrontMinusBack => *ordered.last()?,
-        Shaping::BackMinusFront => *ordered.first()?,
-        _ => return None,
-    };
-    Some((kept, ids.iter().copied().filter(|i| *i != kept).collect()))
-}
-
-/// Whether a shaping operation would change anything: false for Trim, Intersect, Front Minus Back
-/// and Back Minus Front when none of the other objects overlaps the one they cut (#118), so the
-/// caller can say so instead of deleting objects for nothing.
-pub fn shaping_has_effect(doc: &Document, ids: &[ObjId], op: Shaping) -> bool {
-    if ids.len() < 2 {
-        return op == Shaping::Boundary && !ids.is_empty();
-    }
-    let Some((kept, others)) = shaping_roles(doc, ids, op) else { return true };
-    let Some(k) = doc.find(kept) else { return false };
-    let kp = world_curve(k);
-    others.iter().filter_map(|o| doc.find(*o)).any(|o| shapes_overlap(&kp, &world_curve(o)))
-}
-
-/// `ids` in selection order: the last one is the "target" for Weld/Trim/Intersect.
-///
-/// `leave_source` keeps the objects that shape the target (Weld, Trim, Intersect) or that are
-/// taken away (the back ones of Front Minus Back, the front ones of Back Minus Front);
-/// `leave_target` keeps the original of the object that is reshaped, next to the result. An object
-/// that doesn't overlap the one being cut takes no part and is never deleted; when none overlaps,
-/// nothing changes (#118).
-pub fn shaping(doc: &mut Document, ids: &[ObjId], op: Shaping, leave_source: bool, leave_target: bool) -> Vec<ObjId> {
-    if ids.len() < 2 && op != Shaping::Boundary {
-        return vec![];
-    }
-    if !shaping_has_effect(doc, ids, op) {
-        return vec![];
-    }
-    // stacking order (back to front)
-    let ordered: Vec<ObjId> = locs(doc, ids).into_iter().map(|x| x.3).collect();
-    let target_id = *ids.last().unwrap();
-    let get = |doc: &Document, id: ObjId| doc.find(id).map(world_curve).unwrap_or_default();
-    // the objects that cut the kept one: only those overlapping it take part
-    let cutters = |doc: &Document, kept: ObjId, others: &[ObjId]| -> Vec<ObjId> {
-        let kp = get(doc, kept);
-        others.iter().copied().filter(|o| shapes_overlap(&kp, &get(doc, *o))).collect()
-    };
-    let sources: Vec<ObjId> = match op {
-        Shaping::Trim | Shaping::Intersect => cutters(doc, target_id, &ids[..ids.len() - 1]),
-        _ => ids[..ids.len() - 1].to_vec(),
-    };
-    let mut created = vec![];
-    match op {
-        Shaping::Weld | Shaping::Boundary => {
-            let paths: Vec<BezPath> = ordered.iter().map(|i| get(doc, *i)).collect();
-            let u = geom::union_all(&paths);
-            let style = doc.find(target_id).map(|o| o.style.clone()).unwrap_or_default();
-            let (p, l, at) = doc.locate(ordered[ordered.len() - 1]).unwrap_or((0, 0, 0));
-            if op == Shaping::Weld {
-                for id in &ordered {
-                    let keep = (*id == target_id && leave_target) || (*id != target_id && leave_source);
-                    if !keep {
-                        doc.remove(*id);
-                    }
-                }
-            }
-            let nid = doc.new_id();
-            let mut st = style;
-            if op == Shaping::Boundary {
-                st = crate::style::Style::default();
-            }
-            let o = Object::new(nid, ObjKind::Path(NodePath::from_bez(&u)), Affine::IDENTITY, st);
-            let layer = &mut doc.pages[p].layers[l];
-            let at = if op == Shaping::Boundary { (at + 1).min(layer.objects.len()) } else { at.min(layer.objects.len()) };
-            layer.objects.insert(at, o);
-            created.push(nid);
-        }
-        Shaping::Trim => {
-            let mut tp = get(doc, target_id);
-            for s in &sources {
-                let sp = get(doc, *s);
-                tp = geom::boolean(&tp, &sp, BoolOp::Difference, false);
-            }
-            if tp.elements().is_empty() || geom::path_area(&tp) <= 1e-6 {
-                // the sources cover the whole target: nothing is left of it
-                if !leave_target {
-                    doc.remove(target_id);
-                }
-            } else {
-                replace_with_curve(doc, target_id, tp, leave_target, &mut created);
-            }
-            if !leave_source {
-                for s in &sources {
-                    doc.remove(*s);
-                }
-            }
-        }
-        Shaping::Intersect => {
-            let tp = get(doc, target_id);
-            let style = doc.find(target_id).map(|o| o.style.clone()).unwrap_or_default();
-            let mut results = vec![];
-            for s in &sources {
-                let sp = get(doc, *s);
-                results.push(geom::boolean(&tp, &sp, BoolOp::Intersect, false));
-            }
-            let (p, l, at) = doc.locate(target_id).unwrap_or((0, 0, 0));
-            for r in results {
-                if r.elements().is_empty() {
-                    continue;
-                }
-                let nid = doc.new_id();
-                let o = Object::new(nid, ObjKind::Path(NodePath::from_bez(&r)), Affine::IDENTITY, style.clone());
-                let layer = &mut doc.pages[p].layers[l];
-                layer.objects.insert((at + 1).min(layer.objects.len()), o);
-                created.push(nid);
-            }
-            if !leave_target {
-                doc.remove(target_id);
-            }
-            if !leave_source {
-                for s in &sources {
-                    doc.remove(*s);
-                }
-            }
-        }
-        Shaping::Simplify => {
-            // each object minus all objects in front of it
-            for (k, id) in ordered.iter().enumerate() {
-                let mut p = get(doc, *id);
-                for front in &ordered[k + 1..] {
-                    p = geom::boolean(&p, &get(doc, *front), BoolOp::Difference, false);
-                }
-                replace_with_curve(doc, *id, p, false, &mut created);
-            }
-        }
-        Shaping::FrontMinusBack | Shaping::BackMinusFront => {
-            let (kept, rest) = if op == Shaping::FrontMinusBack {
-                (*ordered.last().unwrap(), &ordered[..ordered.len() - 1])
-            } else {
-                (ordered[0], &ordered[1..])
-            };
-            let rest = cutters(doc, kept, rest);
-            let mut p = get(doc, kept);
-            for r in &rest {
-                p = geom::boolean(&p, &get(doc, *r), BoolOp::Difference, false);
-            }
-            if p.elements().is_empty() || geom::path_area(&p) <= 1e-6 {
-                if !leave_target {
-                    doc.remove(kept);
-                }
-            } else {
-                replace_with_curve(doc, kept, p, leave_target, &mut created);
-            }
-            if !leave_source {
-                for r in &rest {
-                    doc.remove(*r);
-                }
-            }
-        }
-    }
-    created
-}
-
-fn replace_with_curve(doc: &mut Document, id: ObjId, path: BezPath, keep_original: bool, created: &mut Vec<ObjId>) {
-    if keep_original {
-        let style = doc.find(id).map(|o| o.style.clone()).unwrap_or_default();
-        if let Some((p, l, at)) = doc.locate(id) {
-            let nid = doc.new_id();
-            let o = Object::new(nid, ObjKind::Path(NodePath::from_bez(&path)), Affine::IDENTITY, style);
-            doc.pages[p].layers[l].objects.insert(at + 1, o);
-            created.push(nid);
-        }
-    } else if let Some(o) = doc.find_mut(id) {
-        o.kind = ObjKind::Path(NodePath::from_bez(&path));
-        o.transform = Affine::IDENTITY;
-        o.effects.envelope = None;
-        o.effects.distort = None;
-        created.push(id);
-    }
-}
+pub use crate::shaping::{shaping, shaping_check, shaping_has_effect, Refusal, Shaping};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Align {
@@ -875,7 +603,7 @@ pub fn align_ex(doc: &mut Document, ids: &[ObjId], how: Align, to: AlignTo, page
             let mut lines = l.lines.iter().filter(|l| !l.hidden);
             let line = if text == TextSource::FirstBaseline { lines.next() } else { lines.next_back() };
             if let Some(line) = line {
-                let (a, c) = (o.transform * Point::new(line.x0, line.baseline), o.transform * Point::new(line.x1, line.baseline));
+                let (a, c) = (o.drawn_point(Point::new(line.x0, line.baseline)), o.drawn_point(Point::new(line.x1, line.baseline)));
                 return Rect::new(r.x0, a.y.min(c.y), r.x1, a.y.max(c.y));
             }
         }
@@ -1274,50 +1002,49 @@ pub fn step_and_repeat(doc: &mut Document, ids: &[ObjId], copies: u32, offset: V
     all
 }
 
+/// Blend the object `a` into `b`. The one in front stays in front, and the blend takes its place:
+/// on its layer, in its group or in its PowerClip (#185).
 pub fn create_blend(doc: &mut Document, a: ObjId, b: ObjId, steps: u32) -> Option<ObjId> {
-    let (p, l, i) = doc.locate(b).or_else(|| doc.locate(a))?;
-    let oa = doc.remove(a)?;
-    let ob = doc.remove(b)?;
+    if doc.find(a)?.find(b).is_some() || doc.find(b)?.find(a).is_some() {
+        return None;
+    }
+    // where an object is drawn: the master layers lie over those of the page
+    let height = |id| doc.list_path(id).map(|(p, l, path)| (doc.pages[p].layers[l].master != 0, l, path));
+    let start_on_top = height(a)? > height(b)?;
+    let (front, back) = if start_on_top { (a, b) } else { (b, a) };
+    let back = doc.remove_pruning(back)?;
     let nid = doc.new_id();
-    let bl = Object::new(
-        nid,
-        ObjKind::Blend(BlendObj { start: Box::new(oa), end: Box::new(ob), steps, rotation: 0.0, acceleration: 0.0, ..Default::default() }),
-        Affine::IDENTITY,
-        Default::default(),
-    );
-    let layer = &mut doc.pages[p].layers[l];
-    layer.objects.insert(i.min(layer.objects.len()), bl);
+    let (list, i) = doc.siblings_mut(front)?;
+    let front = list.remove(i);
+    let (start, end) = if start_on_top { (front, back) } else { (back, front) };
+    let bl = BlendObj { start: Box::new(start), end: Box::new(end), steps, start_on_top, ..Default::default() };
+    list.insert(i, Object::new(nid, ObjKind::Blend(bl), Affine::IDENTITY, Default::default()));
     Some(nid)
 }
 
 /// Break a blend/effect group apart into separate objects.
 pub fn break_blend(doc: &mut Document, id: ObjId) -> Vec<ObjId> {
-    let Some((p, l, i)) = doc.locate(id) else { return vec![] };
-    let o = doc.pages[p].layers[l].objects[i].clone();
-    let ObjKind::Blend(b) = &o.kind else { return vec![] };
-    let mut objs = vec![(*b.start).clone()];
-    objs.extend(crate::object::blend_steps(b, || doc.new_id()));
-    objs.push((*b.end).clone());
-    doc.pages[p].layers[l].objects.remove(i);
+    let Some(ObjKind::Blend(b)) = doc.find(id).map(|o| o.kind.clone()) else { return vec![] };
+    let steps = crate::object::blend_steps(&b, || doc.new_id());
+    let mut objs: Vec<Object> = b.stacked(&steps).into_iter().cloned().collect();
     // the path a blend followed stays an object of its own, under the group (#145)
-    let i = match &b.path {
-        Some(path) => {
-            doc.pages[p].layers[l].objects.insert(i, (*path.obj).clone());
-            i + 1
-        }
-        None => i,
-    };
-    let mut out = vec![];
+    let path = b.path.is_some().then(|| objs.remove(0));
     let gid = doc.new_id();
-    let mut group = Object::new(gid, ObjKind::Group(vec![]), Affine::IDENTITY, Default::default());
-    if let ObjKind::Group(c) = &mut group.kind {
-        for o in objs {
-            out.push(o.id);
-            c.push(o);
-        }
-    }
-    doc.pages[p].layers[l].objects.insert(i, group);
+    let group = Object::new(gid, ObjKind::Group(objs), Affine::IDENTITY, Default::default());
+    let Some((list, i)) = doc.siblings_mut(id) else { return vec![] };
+    list.splice(i..=i, path.into_iter().chain([group]));
     vec![gid]
+}
+
+/// Clear Blend: the blend gives way to its objects, stacked as they were in it. Gives their ids,
+/// the lowest first.
+pub fn clear_blend(doc: &mut Document, id: ObjId) -> Vec<ObjId> {
+    let Some(ObjKind::Blend(b)) = doc.find(id).map(|o| o.kind.clone()) else { return vec![] };
+    let objs: Vec<Object> = b.parts().into_iter().filter_map(|p| b.part(p).cloned()).collect();
+    let ids = objs.iter().map(|o| o.id).collect();
+    let Some((list, i)) = doc.siblings_mut(id) else { return vec![] };
+    list.splice(i..=i, objs);
+    ids
 }
 
 /// PowerClip: place `contents` inside `frame`.
@@ -1333,19 +1060,34 @@ pub fn powerclip(doc: &mut Document, contents: &[ObjId], frame: ObjId) -> Option
         }
     }
     let (p, l, i) = doc.locate(frame).unwrap_or((p, l, i));
+    // a PowerClip takes them in with what it holds, and keeps all it has (its shadow, its name)
+    if let ObjKind::PowerClip { contents, .. } = &mut doc.pages[p].layers[l].objects[i].kind {
+        contents.extend(items);
+        return Some(frame);
+    }
     let fo = doc.pages[p].layers[l].objects[i].clone();
-    let new = match fo.kind {
-        ObjKind::PowerClip { frame: f, contents: mut cs } => {
-            cs.extend(items);
-            ObjKind::PowerClip { frame: f, contents: cs }
-        }
-        _ => ObjKind::PowerClip { frame: Box::new(fo.clone()), contents: items },
-    };
     let nid = doc.new_id();
-    let mut o = Object::new(nid, new, Affine::IDENTITY, Default::default());
+    let mut o = Object::new(nid, ObjKind::PowerClip { frame: Box::new(fo), contents: items }, Affine::IDENTITY, Default::default());
     o.name = "PowerClip".into();
     doc.pages[p].layers[l].objects[i] = o;
     Some(nid)
+}
+
+/// [`powerclip`] with Options ▸ PowerClip ▸ Auto-center new content: 0 centers what is completely outside the frame,
+/// 1 always, 2 never.
+pub fn powerclip_centered(doc: &mut Document, contents: &[ObjId], frame: ObjId, center: u8) -> Option<ObjId> {
+    let around = match doc.find(frame).map(|o| &o.kind) {
+        Some(ObjKind::PowerClip { frame, .. }) => Some(doc.bounds_of(frame)),
+        _ => doc.find(frame).map(|o| doc.bounds_of(o)),
+    };
+    let new: Vec<ObjId> = contents.iter().copied().filter(|c| *c != frame).collect();
+    if let (Some(f), Some(b)) = (around, doc.selection_bounds(&new)) {
+        let outside = b.x1 < f.x0 || b.x0 > f.x1 || b.y1 < f.y0 || b.y0 > f.y1;
+        if center == 1 || center == 0 && outside {
+            doc.transform_objects(&new, Affine::translate(f.center() - b.center()));
+        }
+    }
+    powerclip(doc, contents, frame)
 }
 
 /// PowerClip ▸ Extract Contents: the frame becomes an ordinary object again and the contents go
@@ -1378,11 +1120,8 @@ pub fn extract_powerclip(doc: &mut Document, id: ObjId) -> Vec<ObjId> {
         }
     }
     let Some((list, i)) = at else { return vec![] };
-    if !matches!(list[i].kind, ObjKind::PowerClip { .. }) {
-        return vec![];
-    }
-    let ObjKind::PowerClip { frame, contents } = std::mem::replace(&mut list[i].kind, ObjKind::Group(vec![])) else { return vec![] };
-    list[i] = *frame;
+    let Some((frame, contents)) = list[i].take_apart() else { return vec![] };
+    list[i] = frame;
     let out: Vec<ObjId> = contents.iter().map(|c| c.id).collect();
     for (k, c) in contents.into_iter().enumerate() {
         list.insert(i + 1 + k, c);
@@ -1394,9 +1133,14 @@ pub fn extract_powerclip(doc: &mut Document, id: ObjId) -> Vec<ObjId> {
 pub fn outline_to_object(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
     let mut out = vec![];
     for id in ids {
-        let Some(o) = doc.find(*id).cloned() else { continue };
+        // a PowerClip's outline is its frame's
+        let Some((o, plane)) = doc.find(*id).map(|o| (o.shown().into_owned(), o.effects.plane.clone())) else { continue };
         let Some(color) = o.style.outline.color else { continue };
         let path = o.world_path();
+        // a group has no outline of its own (a contour broken off is one, #183)
+        if path.elements().is_empty() {
+            continue;
+        }
         let join = match o.style.outline.join {
             crate::style::LineJoin::Miter => kurbo::Join::Miter,
             crate::style::LineJoin::Round => kurbo::Join::Round,
@@ -1407,17 +1151,30 @@ pub fn outline_to_object(doc: &mut Document, ids: &[ObjId]) -> Vec<ObjId> {
             crate::style::LineCap::Round => kurbo::Cap::Round,
             crate::style::LineCap::Square => kurbo::Cap::Square,
         };
-        let stroke = geom::stroke_to_path(&path, o.style.outline.width.max(0.25), join, cap, &o.style.outline.dash);
-        let stroke = geom::simplify_self(&stroke);
-        let Some((p, l, i)) = doc.locate(*id) else { continue };
+        // as it is drawn: corners as far as the outline's limit lets them go, and an outline
+        // inside or outside of the object on that side only
+        let line = &o.style.outline;
+        let half = line.position != crate::style::OutlinePosition::Center && o.is_closed_shape();
+        let width = line.width.max(0.25) * if half { 2.0 } else { 1.0 };
+        let mut style = kurbo::Stroke::new(width).with_join(join).with_caps(cap).with_miter_limit(line.miter_limit.max(1.0));
+        if !line.dash.is_empty() {
+            style = style.with_dashes(0.0, line.dash_lengths());
+        }
+        let stroke = kurbo::stroke(path.elements().iter().copied(), &style, &Default::default(), 0.05);
+        let stroke = if half {
+            let body = if o.style.even_odd && !matches!(o.kind, ObjKind::Text(_)) { geom::boolean(&path, &BezPath::new(), BoolOp::Union, true) } else { path };
+            let side = if line.position == crate::style::OutlinePosition::Inside { BoolOp::Intersect } else { BoolOp::Difference };
+            geom::boolean(&stroke, &body, side, false)
+        } else {
+            geom::simplify_self(&stroke)
+        };
         let nid = doc.new_id();
         let mut st = crate::style::Style::filled(color);
         st.even_odd = false;
-        let so = Object::new(nid, ObjKind::Path(NodePath::from_bez(&stroke)), Affine::IDENTITY, st);
-        doc.pages[p].layers[l].objects.insert(i + 1, so);
-        if let Some(orig) = doc.find_mut(*id) {
-            orig.style.outline.color = None;
-        }
+        let so = Object::drawn_curve(nid, &stroke, st, plane);
+        let Some((list, i)) = doc.siblings_mut(*id) else { continue };
+        list[i].edit_shown(|x| x.style.outline.color = None);
+        list.insert(if line.behind_fill { i } else { i + 1 }, so);
         out.push(nid);
     }
     out
@@ -1554,8 +1311,8 @@ pub fn knife(doc: &mut Document, page: usize, a: Point, b: Point) -> Vec<ObjId> 
                 out.push(nid);
             }
         } else if let ObjKind::Path(np) = &o.kind {
-            // open path: split at the first intersection
-            let mut np = np.clone();
+            // open path: split at the first intersection (warped: of the curve as it is drawn)
+            let mut np = if o.effects.warps_geometry() { NodePath::from_bez(&wp) } else { np.clone() };
             if let Some((si, seg, t)) = first_intersection(&np, a, b) {
                 if let Some(r) = np.insert_node(si, seg, t) {
                     np.break_at(r);
@@ -1634,10 +1391,7 @@ pub fn erase_nib(doc: &mut Document, page: usize, stroke: &[Point], width: f64, 
         if o.is_closed_shape() {
             let res = geom::boolean(&wp, &brush, BoolOp::Difference, o.style.even_odd);
             if let Some(t) = doc.find_mut(id) {
-                t.kind = ObjKind::Path(NodePath::from_bez(&res));
-                t.transform = Affine::IDENTITY;
-                t.effects.envelope = None;
-                t.effects.distort = None;
+                t.become_curve(NodePath::from_bez(&res));
             }
             out.push(id);
         } else {
@@ -1661,8 +1415,7 @@ pub fn erase_nib(doc: &mut Document, page: usize, stroke: &[Point], width: f64, 
                 }
             }
             if let Some(t) = doc.find_mut(id) {
-                t.kind = ObjKind::Path(np);
-                t.transform = Affine::IDENTITY;
+                t.become_curve(np);
             }
             out.push(id);
         }
@@ -1680,7 +1433,8 @@ pub fn crop(doc: &mut Document, page: usize, ids: &[ObjId], r: Rect) {
     };
     for id in targets {
         let Some(o) = doc.find(id).cloned() else { continue };
-        let b = doc.bounds_of(&o);
+        // the object is cropped; its contour goes round what is left of it
+        let b = doc.own_bounds(&o);
         if r.contains(Point::new(b.x0, b.y0)) && r.contains(Point::new(b.x1, b.y1)) {
             continue;
         }
@@ -1689,7 +1443,7 @@ pub fn crop(doc: &mut Document, page: usize, ids: &[ObjId], r: Rect) {
             continue;
         }
         match &o.kind {
-            ObjKind::Image(img) => {
+            ObjKind::Image(img) if o.perspective_map().is_none() => {
                 // crop image (axis-aligned transforms)
                 let inv = o.transform.inverse();
                 let lr = inv.transform_rect_bbox(r);
@@ -1710,7 +1464,8 @@ pub fn crop(doc: &mut Document, page: usize, ids: &[ObjId], r: Rect) {
                     }
                 }
             }
-            ObjKind::Group(_) | ObjKind::PowerClip { .. } | ObjKind::Blend(_) | ObjKind::Symbol(_) => {
+            // (a bitmap in perspective can't be cut along its pixels)
+            ObjKind::Group(_) | ObjKind::PowerClip { .. } | ObjKind::Blend(_) | ObjKind::Symbol(_) | ObjKind::Image(_) => {
                 // wrap in a powerclip with a rectangle frame
                 let fid = doc.new_id();
                 let frame = Object::new(
@@ -1752,8 +1507,7 @@ pub fn crop(doc: &mut Document, page: usize, ids: &[ObjId], r: Rect) {
                     np.to_bez()
                 };
                 if let Some(t) = doc.find_mut(id) {
-                    t.kind = ObjKind::Path(NodePath::from_bez(&res));
-                    t.transform = Affine::IDENTITY;
+                    t.become_curve(NodePath::from_bez(&res));
                 }
             }
         }
@@ -1766,6 +1520,8 @@ pub fn fit_text_to_path(doc: &mut Document, text_id: ObjId, path_id: ObjId) -> b
     let wp = po.world_path();
     let Some(t) = doc.find_mut(text_id) else { return false };
     let inv = t.transform.inverse();
+    // (a text in perspective needs the path as it is without that)
+    let wp = t.perspective_map().and_then(|m| m.inverse()).map_or(wp.clone(), |back| back.path(&wp));
     let local = NodePath::from_bez(&(inv * wp));
     if let ObjKind::Text(tx) = &mut t.kind {
         tx.on_path = Some(crate::text::TextOnPath { path: local, offset: 0.0, distance: 0.0, flip: false });
@@ -2010,31 +1766,6 @@ pub fn mirror(doc: &mut Document, ids: &[ObjId], horizontal: bool) {
     }
 }
 
-/// Order ▸ In Front Of / Behind: move the objects just above or below `target`, in its layer,
-/// keeping their own stacking order.
-pub fn place_relative(doc: &mut Document, ids: &[ObjId], target: ObjId, in_front: bool) {
-    let mut found: Vec<((usize, usize, usize), ObjId)> = ids.iter().filter(|id| **id != target).filter_map(|id| doc.locate(*id).map(|l| (l, *id))).collect();
-    found.sort_by_key(|(l, _)| *l);
-    let mut moved = vec![];
-    for (_, id) in &found {
-        if let Some(o) = doc.remove(*id) {
-            moved.push(o);
-        }
-    }
-    let Some((p, l, i)) = doc.locate(target) else {
-        // the target is gone (should not happen): put the objects back on top
-        if let Some(layer) = doc.pages.first_mut().and_then(|pg| pg.layers.first_mut()) {
-            layer.objects.extend(moved);
-        }
-        return;
-    };
-    let at = if in_front { i + 1 } else { i };
-    let objs = &mut doc.pages[p].layers[l].objects;
-    for (k, o) in moved.into_iter().enumerate() {
-        objs.insert(at + k, o);
-    }
-}
-
 /// PowerClip ▸ Center, Fit Proportionally, Fill Proportionally, Stretch to Fill (mode 0..3):
 /// place the contents in the frame.
 pub fn powerclip_place(doc: &mut Document, id: ObjId, mode: u8) {
@@ -2146,9 +1877,10 @@ pub fn knife_path(doc: &mut Document, page: usize, cut: &[Point], o: KnifeOpts) 
         let Some((p, l, i)) = doc.locate(id) else { continue };
         if !obj.is_closed_shape() {
             // open curves: cut at every crossing
-            let ObjKind::Path(np) = &obj.kind else { continue };
-            let np = NodePath::from_bez(&(obj.transform * np.to_bez()));
-            let mut parts = vec![np];
+            if !matches!(obj.kind, ObjKind::Path(_)) {
+                continue;
+            }
+            let mut parts = vec![NodePath::from_bez(&wp)];
             for c in cut.windows(2) {
                 let mut next = vec![];
                 for mut part in parts {
@@ -2266,11 +1998,12 @@ pub struct VirtualCut {
 }
 
 /// An object's curves and the transform that places them, for Virtual Segment Delete: a curve as
-/// it is, a shape as the curves Convert to Curves would make of it (already in page space).
+/// it is, a shape (or a curve in perspective) as the curves Convert to Curves would make of it
+/// (already in page space).
 fn virtual_curve(o: &Object) -> Option<(NodePath, Affine, bool)> {
     match &o.kind {
-        ObjKind::Path(np) => Some((np.clone(), o.transform, false)),
-        ObjKind::Rect(_) | ObjKind::Ellipse(_) | ObjKind::Polygon(_) | ObjKind::Spiral(_) => o.to_curve().map(|c| (c, Affine::IDENTITY, true)),
+        ObjKind::Path(np) if o.effects.perspective.is_none() => Some((np.clone(), o.transform, false)),
+        ObjKind::Path(_) | ObjKind::Rect(_) | ObjKind::Ellipse(_) | ObjKind::Polygon(_) | ObjKind::Spiral(_) => o.to_curve().map(|c| (c, Affine::IDENTITY, true)),
         _ => None,
     }
 }
@@ -2358,6 +2091,7 @@ pub fn apply_virtual_cut(doc: &mut Document, cut: &VirtualCut) -> Option<ObjId> 
     if cut.convert {
         convert_to_curves(doc, &[cut.id]);
     }
+    doc.nodes_reordered(cut.id);
     let o = doc.find_mut(cut.id)?;
     let ObjKind::Path(np) = &mut o.kind else { return Some(cut.id) };
     let mut target = cut.seg;

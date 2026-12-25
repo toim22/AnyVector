@@ -437,7 +437,7 @@ pub fn dialog(app: &mut AnyVectorApp, ctx: &egui::Context, idea: bool) {
                     ui.colored_label(Color32::from_rgb(0xe0, 0x70, 0x60), e.as_str());
                 }
             }
-            ui.add_space(ui.available_height() - 34.0);
+            let mut ui = crate::dialogs::footer_ui(ui, 34.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if crate::dialogs::ok_button(ui, "Close", true) {
@@ -480,7 +480,7 @@ pub fn dialog(app: &mut AnyVectorApp, ctx: &egui::Context, idea: bool) {
             });
         }
         ui.label(RichText::new(ALWAYS_SENT).color(theme::TEXT_DIM()).size(11.5));
-        ui.add_space((ui.available_height() - 34.0).max(0.0));
+        let mut ui = crate::dialogs::footer_ui(ui, 34.0);
         ui.horizontal(|ui| {
             if ui.link(if st.idea { "View submitted ideas" } else { "View reported bugs" }).clicked() {
                 open_in_browser(&if st.idea { format!("{}?q=is%3Aissue+label%3Aenhancement", issues_url()) } else { issues_url() });

@@ -98,9 +98,12 @@ pub struct Choice {
 // the palettes
 // ------------------------------------------------------------------------------------------
 
-/// The file the default palette is kept in once it is edited.
+/// The file the default palette is kept in once it is edited: always in the program's own folder,
+/// so moving My Palettes (Options ▸ File Locations) doesn't lose the edits.
 pub fn default_palette_file() -> PathBuf {
-    crate::dockers::palettes::my_palettes_dir().join("Default Palette.xml")
+    let dir = crate::locations::Place::Palettes.default_dir().unwrap_or_default();
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("Default Palette.xml")
 }
 
 /// The user's palette files in My Palettes (folders included), with their depth.
@@ -433,13 +436,18 @@ fn editor_window(app: &mut AnyVectorApp, ctx: &egui::Context, st: &mut EditorSta
             }
         }
         // ?, OK and Cancel
-        let _ = put_button(ui, Rect::from_min_max(at(16.0, 507.0), at(38.0, 531.0)), "?", false, true);
-        if put_button(ui, Rect::from_min_max(at(301.0, 507.0), at(381.0, 531.0)), "OK", true, true) {
-            result = Some(true);
-        }
-        if put_button(ui, Rect::from_min_max(at(387.0, 507.0), at(467.0, 531.0)), "Cancel", false, true) {
-            result = Some(false);
-        }
+        super::footer(ui, 28.0, |ui| {
+            let o = ui.max_rect().min - vec2(10.0, 0.0);
+            if put_button(ui, Rect::from_min_size(o + vec2(16.0, 0.0), vec2(22.0, 24.0)), "?", false, true) {
+                let _ = crate::help::open(crate::help::Page::UserGuide);
+            }
+            if put_button(ui, Rect::from_min_size(o + vec2(301.0, 0.0), vec2(80.0, 24.0)), "OK", true, true) {
+                result = Some(true);
+            }
+            if put_button(ui, Rect::from_min_size(o + vec2(387.0, 0.0), vec2(80.0, 24.0)), "Cancel", false, true) {
+                result = Some(false);
+            }
+        });
         if st.select.is_none() && ui.input(|i| i.key_pressed(egui::Key::Delete)) && !ui.ctx().egui_wants_keyboard_input() && has_sel {
             action = Some("delete");
         }
@@ -856,12 +864,15 @@ fn select_color(app: &mut AnyVectorApp, ctx: &egui::Context, st: &mut EditorStat
             sc.color = c;
             sc.sel = None;
         }
-        if put_button(ui, Rect::from_min_max(at(418.0, 426.0), at(497.0, 450.0)), "OK", true, true) {
-            result = Some(true);
-        }
-        if put_button(ui, Rect::from_min_max(at(503.0, 426.0), at(582.0, 450.0)), "Cancel", false, true) {
-            result = Some(false);
-        }
+        super::footer(ui, 28.0, |ui| {
+            let r = ui.max_rect();
+            if put_button(ui, Rect::from_min_size(pos2(r.right() - 168.0, r.top()), vec2(79.0, 24.0)), "OK", true, true) {
+                result = Some(true);
+            }
+            if put_button(ui, Rect::from_min_size(pos2(r.right() - 83.0, r.top()), vec2(79.0, 24.0)), "Cancel", false, true) {
+                result = Some(false);
+            }
+        });
     });
     if eyedropper {
         app.ts.cancel();

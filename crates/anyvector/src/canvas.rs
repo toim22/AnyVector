@@ -4,6 +4,7 @@
 use crate::app::AnyVectorApp;
 use crate::commands::Cmd;
 use crate::docview::ViewMode;
+use crate::picture;
 use crate::theme;
 use crate::tools::{self, Drag, ToolId};
 use egui::{pos2, vec2, Color32, CursorIcon, Id, Pos2, Rect, Sense, Stroke, Ui};
@@ -67,6 +68,7 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
     // a resized window keeps the view anchored at the top-left, unless the view is still the
     // automatic page fit (a new or just opened document): then the page is fitted again
     app.docs[ai].set_canvas(canvas, 40.0);
+    crate::guides::tidy(&mut app.docs[ai]);
 
     // ------------------------------------------------------------------ input
     let ctx = ui.ctx().clone();
@@ -100,7 +102,10 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
             let p = pos.unwrap_or(canvas.center());
             let d = &mut app.docs[ai];
             if zoom_delta != 1.0 {
-                d.zoom_at(p, zoom_delta as f64);
+                // Ctrl+Shift with the wheel: at the alternate rate
+                let rate = if mods.shift { app.settings.alt_zoom_rate / 100.0 } else { 1.0 };
+                d.zoom_at(p, (zoom_delta as f64).powf(rate));
+                picture::moved(d);
             }
             if scroll != egui::Vec2::ZERO {
                 let zoom_wheel = matches!(app.settings.wheel_action, crate::settings::WheelAction::Zoom) != mods.alt;
@@ -112,11 +117,22 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
                 } else {
                     d.origin += scroll;
                 }
+                picture::moved(d);
+            }
+        }
+        // Options ▸ Display ▸ Auto-panning: the view follows something dragged past its edge
+        if app.settings.auto_panning && down && !pressed && !app.ts.drag.is_none() && resp.dragged_by(egui::PointerButton::Primary) && app.tool != ToolId::Pan {
+            if let Some(p) = pos.filter(|p| !canvas.contains(*p)) {
+                let past = canvas.clamp(p) - p;
+                app.docs[ai].origin += past.normalized() * past.length().min(60.0) * 10.0 * (dt as f32).min(0.05);
+                picture::moved(&mut app.docs[ai]);
+                ctx.request_repaint();
             }
         }
         // middle button pans with every tool
         if resp.dragged_by(egui::PointerButton::Middle) {
             app.docs[ai].origin += resp.drag_delta();
+            picture::moved(&mut app.docs[ai]);
         }
         let inp = tools::Input {
             pos: pos.unwrap_or(canvas.center()),
@@ -169,8 +185,16 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
         // input methods (#147): a composition the click above left behind ends first, and the
         // window's IME is on (its candidates at the caret) while something here takes typing
         tools::ime::sync(app);
-        tools::handle_text_keys(app, &ctx);
-        tools::handle_table_keys(app, &ctx);
+        // the Enter or Escape that ended a field in a bar or a docker is not for the text: it took
+        // the place of the letters selected (#187)
+        let field = ctx.memory(|m| m.focused());
+        let ended = std::mem::replace(&mut app.ts.field, field).filter(|_| field.is_none());
+        if ended.is_some_and(|f| ctx.memory(|m| m.had_focus_last_frame(f))) {
+            ctx.request_repaint();
+        } else {
+            tools::handle_text_keys(app, &ctx);
+            tools::handle_table_keys(app, &ctx);
+        }
         tools::ime::publish(app, &ctx);
         if app.rollover_live {
             let at = if hovered { pos.map(|p| app.docs[ai].to_doc(p)) } else { None };
@@ -191,13 +215,15 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
     // ------------------------------------------------------------------ render
     render_cache(app, ui.ctx(), ai, canvas);
     let painter = ui.painter_at(canvas);
-    if let Some(tex) = &app.docs[ai].cache.tex {
-        painter.image(tex.id(), canvas, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-    } else {
-        painter.rect_filled(canvas, 0.0, theme::DESKTOP());
-    }
+    picture::paint(&painter, &app.docs[ai], &app.settings, canvas);
     tools::update_hover_cut(app, hovered && !modal);
-    tools::draw_overlay(app, &painter);
+    // a file just opened may have no picture yet to draw over
+    if app.docs[ai].cache.tex.is_some() {
+        tools::draw_overlay(app, &painter);
+    }
+    if !modal {
+        crate::fountain::color_drop(app, &painter, &resp);
+    }
     crate::dockers::draw_hotspots(app, &painter, &app.docs[ai]);
     printable_area(app, &painter, ai);
     if let Some((text, r)) = finish {
@@ -228,9 +254,6 @@ pub fn drawing_window(app: &mut AnyVectorApp, ui: &mut Ui) {
         ctx.set_cursor_icon(cursor_for(app, pos.unwrap_or_default()));
         cursor_badge(app, &painter, pos);
     }
-    if app.ts.is_busy() || app.docs[ai].text_edit.is_some() {
-        ctx.request_repaint_after(std::time::Duration::from_millis(100));
-    }
 }
 
 /// The Virtual Segment Delete pointer carries the tool's icon, as the reference's does its knife
@@ -254,8 +277,11 @@ fn finish_label(d: &crate::docview::DocView) -> Option<&'static str> {
     (d.symbol_edit.is_some() || d.editing_powerclip().is_some()).then_some("✓  Finish")
 }
 
-/// Re-render the page into the cached texture when anything that affects it changed.
+/// Re-render the page into the cached texture when anything that affects it changed. While a
+/// gesture moves the view of a heavy drawing, its picture comes later (see `picture`).
 fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: Rect) {
+    // the font pointed at in a font list (#187)
+    tools::font_preview::update(app, ctx, ai);
     let ppp = ctx.pixels_per_point();
     let pw = (canvas.width() * ppp).round().max(1.0) as u32;
     let ph = (canvas.height() * ppp).round().max(1.0) as u32;
@@ -266,9 +292,6 @@ fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: 
     let mut h = std::collections::hash_map::DefaultHasher::new();
     d.uid.hash(&mut h);
     d.history.revision.hash(&mut h);
-    d.zoom.to_bits().hash(&mut h);
-    d.origin.x.to_bits().hash(&mut h);
-    d.origin.y.to_bits().hash(&mut h);
     (pw, ph).hash(&mut h);
     ppp.to_bits().hash(&mut h);
     (d.view_mode as u8).hash(&mut h);
@@ -282,13 +305,25 @@ fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: 
     (settings.proof_colors, settings.proof_env_kind, settings.proof_preserve, gamut).hash(&mut h);
     crate::dialogs::colormgmt::hash_view(settings, &d.doc.settings.color, &mut h);
     ts.ime.preview_key(d.uid).hash(&mut h);
+    // the fonts of a drawing opened meanwhile may show in this one too
+    vector_core::text::fonts_version().hash(&mut h);
+    ts.font_preview.key(d.uid).hash(&mut h);
+    let content = h.finish();
+    d.zoom.to_bits().hash(&mut h);
+    d.origin.x.to_bits().hash(&mut h);
+    d.origin.y.to_bits().hash(&mut h);
     let key = h.finish() | 1;
+    picture::take_finished(ctx, d, content);
     if d.cache.key == key && d.cache.tex.is_some() {
         return;
     }
-    // an input method composing (#147): the drawing shows the text as it will be once committed
-    let doc = ts.ime.preview_for(d.uid).map(|p| &p.doc).unwrap_or(&d.doc);
-    let Some(mut pm) = tiny_skia::Pixmap::new(pw, ph) else { return };
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (d.uid, pw, ph, ppp.to_bits(), d.view_mode as u8, d.page).hash(&mut h);
+    let scene = h.finish();
+    // Options ▸ Display ▸ Manual refresh: the last picture stays until Window ▸ Refresh Window
+    if settings.manual_refresh && !d.cache.refresh && d.cache.made.is_some_and(|m| m.scene == scene) {
+        return;
+    }
     let view = Affine::scale(ppp as f64) * d.view();
     let dc = settings.desktop_color;
     let opts = vector_render::RenderOptions {
@@ -313,102 +348,52 @@ fn render_cache(app: &mut AnyVectorApp, ctx: &egui::Context, ai: usize, canvas: 
         editing_powerclip: d.editing_powerclip(),
         antialias: d.view_mode != ViewMode::Pixels,
         overprint: d.simulate_overprint,
+        known: None,
+        on_screen: true,
     };
-    if d.view_mode == ViewMode::Pixels {
-        // render at the document resolution, then show the pixels enlarged
-        let dpi = d.doc.settings.dpi.max(1.0);
-        let k = (d.zoom * ppp as f64) / (dpi / 72.0);
-        if k > 1.0 {
-            let sw = ((pw as f64) / k).ceil().max(1.0) as u32;
-            let sh = ((ph as f64) / k).ceil().max(1.0) as u32;
-            if let Some(mut small) = tiny_skia::Pixmap::new(sw, sh) {
-                let sv = Affine::scale(1.0 / k) * view;
-                ts.renderer.render_page(doc, d.page, sv, &mut small, &opts);
-                let paint = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Nearest, ..Default::default() };
-                pm.draw_pixmap(0, 0, small.as_ref(), &paint, tiny_skia::Transform::from_scale(k as f32, k as f32), None);
-            }
-        } else {
-            ts.renderer.render_page(doc, d.page, view, &mut pm, &opts);
-        }
+    let proof = (settings.proof_colors || gamut.is_some()).then(|| picture::Proof { lut: crate::dockers::proof_lut(settings, &d.doc.settings.color), colors: settings.proof_colors, gamut });
+    let mut p = picture::Params { page: d.page, mode: d.view_mode, size: (pw, ph), view, scale: d.zoom * ppp as f64, opts, proof };
+    // the picture shows the document itself, not a copy with something not yet done to it
+    let itself = ts.ime.preview_for(d.uid).is_none() && ts.font_preview.doc(d.uid).is_none();
+    let made = picture::Made { scene, content, view: (d.zoom, d.origin), cost: std::time::Duration::ZERO };
+    // Options ▸ Display ▸ Interruptible refresh turned off: the window waits for its picture
+    if settings.interruptible_refresh && itself && picture::may_wait(d, content) && picture::draw_later(&ts.renderer, ctx, d, key, made, p.clone()) {
+        return;
+    }
+    let started = std::time::Instant::now();
+    // the drawing is as it was, only seen from elsewhere: keep what is found out about it
+    if d.cache.key != 0 && itself && d.cache.made.is_some_and(|m| m.content == content) {
+        p.opts.known = Some(d.cache.known.get_or_insert_with(|| picture::known(&d.doc, d.page)).clone());
     } else {
-        ts.renderer.render_page(doc, d.page, view, &mut pm, &opts);
+        d.cache.known = None;
     }
-    if d.view_mode == ViewMode::PatternPreview {
-        // View ▸ Pattern Preview: the page is one tile, repeated over the whole window
-        let pr = view.transform_rect_bbox(d.doc.pages[d.page].rect());
-        let (tw, th) = (pr.width().ceil() as u32, pr.height().ceil() as u32);
-        if (2..8192).contains(&tw) && (2..8192).contains(&th) {
-            if let Some(mut tile) = tiny_skia::Pixmap::new(tw, th) {
-                tile.fill(tiny_skia::Color::WHITE);
-                let tv = Affine::translate((-pr.x0, -pr.y0)) * view;
-                let inner = vector_render::RenderOptions { draw_page: false, ..opts.clone() };
-                ts.renderer.render_page(doc, d.page, tv, &mut tile, &inner);
-                let (w, h) = (pr.width(), pr.height());
-                let kx0 = (-pr.x0 / w).floor() as i64 - 1;
-                let kx1 = ((pw as f64 - pr.x0) / w).ceil() as i64;
-                let ky0 = (-pr.y0 / h).floor() as i64 - 1;
-                let ky1 = ((ph as f64 - pr.y0) / h).ceil() as i64;
-                for ky in ky0.max(-60)..=ky1.min(60) {
-                    for kx in kx0.max(-60)..=kx1.min(60) {
-                        let (x, y) = (pr.x0 + kx as f64 * w, pr.y0 + ky as f64 * h);
-                        pm.draw_pixmap(0, 0, tile.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::from_translate(x as f32, y as f32), None);
-                    }
-                }
-                // the tile being edited keeps its border
-                if let Some(r) = tiny_skia::Rect::from_ltrb(pr.x0 as f32, pr.y0 as f32, pr.x1 as f32, pr.y1 as f32) {
-                    let mut paint = tiny_skia::Paint::default();
-                    paint.set_color(tiny_skia::Color::from_rgba8(0x40, 0x40, 0x40, 255));
-                    let stroke = tiny_skia::Stroke { width: 1.0, ..Default::default() };
-                    pm.stroke_path(&tiny_skia::PathBuilder::from_rect(r), &paint, &stroke, tiny_skia::Transform::identity(), None);
-                }
-            }
-        }
-    }
-    if d.doc.settings.multipage_view && d.doc.pages.len() > 1 && d.view_mode != ViewMode::Pixels {
-        // the other pages, side by side with the current one
-        let others = vector_render::RenderOptions { draw_page: false, dim_others: None, ..opts.clone() };
-        for (i, dv) in page_offsets(&d.doc, d.page) {
-            if i == d.page {
-                continue;
-            }
-            let v = view * Affine::translate(dv);
-            let pr = v.transform_rect_bbox(d.doc.pages[i].rect());
-            if pr.x1 < 0.0 || pr.x0 > pw as f64 || pr.y1 < 0.0 || pr.y0 > ph as f64 {
-                continue;
-            }
-            vector_render::page_backdrop(&d.doc.pages[i], v, &mut pm, &opts);
-            ts.renderer.render_page(doc, i, v, &mut pm, &others);
-        }
-    }
-    if settings.proof_colors || gamut.is_some() {
-        // without Proof colors the view keeps its colors and shows the gamut warning only
-        let lut = crate::dockers::proof_lut(settings, &d.doc.settings.color);
-        proof_pixmap(&mut pm, lut.as_deref(), settings.proof_colors, gamut, [dc[0], dc[1], dc[2], 255]);
-    }
-    let img = egui::ColorImage::from_rgba_premultiplied([pw as usize, ph as usize], pm.data());
-    match &mut d.cache.tex {
-        Some(t) => t.set(img, egui::TextureOptions::NEAREST),
-        None => d.cache.tex = Some(ctx.load_texture(format!("canvas{}", d.uid), img, egui::TextureOptions::NEAREST)),
-    }
-    d.cache.key = key;
+    // an input method composing (#147): the drawing shows the text as it will be once committed;
+    // a font pointed at in a list (#187): as it will be with that font
+    let doc = ts.ime.preview_for(d.uid).map(|p| &p.doc).or_else(|| ts.font_preview.doc(d.uid)).unwrap_or(&d.doc);
+    let Some(pm) = picture::draw(&mut ts.renderer, doc, &p) else { return };
+    let img = picture::image_of(&pm);
+    picture::show(ctx, d, img, key, picture::Made { cost: started.elapsed(), ..made });
+    ts.font_preview.drawn(d.uid, started.elapsed());
+    (d.cache.moved, d.cache.job, d.cache.copy, d.cache.refresh) = (None, None, None, false);
 }
 
 /// View ▸ Proof Colors: the colors as the proofing environment shows them (`lut`, see
 /// `vector_core::cms::ProofLut`) when `proof` is on, and the colors the environment cannot
-/// print covered with the `gamut` overlay. Pixels of the desktop color are left alone.
-pub fn proof_pixmap(pm: &mut tiny_skia::Pixmap, lut: Option<&vector_core::cms::ProofLut>, proof: bool, gamut: Option<[u8; 4]>, skip: [u8; 4]) {
+/// print covered with the `gamut` overlay. Pixels of the desktop color are left alone. `printed` is
+/// the same picture in its colors as they are printed, when `pm` has those of the screen.
+pub fn proof_pixmap(pm: &mut tiny_skia::Pixmap, printed: Option<&tiny_skia::Pixmap>, lut: Option<&vector_core::cms::ProofLut>, proof: bool, gamut: Option<[u8; 4]>, skip: [u8; 4]) {
     let Some(lut) = lut else { return };
     if !proof && gamut.is_none() {
         return;
     }
-    for px in pm.data_mut().chunks_exact_mut(4) {
+    for (i, px) in pm.data_mut().chunks_exact_mut(4).enumerate() {
         if *px == skip || px[3] == 0 {
             continue;
         }
         let a = px[3] as f32;
-        let un = |c: u8| (c as f32 * 255.0 / a).min(255.0);
-        let rgb = [un(px[0]), un(px[1]), un(px[2])];
-        let (proofed, delta) = lut.apply(rgb);
+        let un = |c: &[u8]| [c[0], c[1], c[2]].map(|v| (v as f32 * 255.0 / a).min(255.0));
+        let rgb = un(px);
+        let (proofed, delta) = lut.apply(printed.map_or(rgb, |p| un(&p.data()[i * 4..])));
         let [mut r, mut g, mut b] = if proof { proofed } else { rgb };
         if let Some([gr, gg, gb, ga]) = gamut {
             // out of gamut: the environment cannot print it within a color difference of 5
@@ -432,19 +417,26 @@ fn printable_area(app: &mut AnyVectorApp, painter: &egui::Painter, ai: usize) {
     if !app.docs[ai].doc.settings.show_printable_area {
         return;
     }
-    let landscape = app.docs[ai].page_ref().is_landscape();
-    if app.printable_paper.map(|(l, _)| l) != Some(landscape) {
-        let printer = crate::printing::default_printer().unwrap_or_default();
-        let paper = if printer.is_empty() { crate::printing::Paper::fallback(landscape) } else { crate::printing::paper_for(&printer, None, landscape) };
-        app.printable_paper = Some((landscape, paper));
-    }
-    let Some((_, paper)) = app.printable_paper else { return };
-    let d = &app.docs[ai];
-    let pg = d.page_ref();
-    let off = kurbo::Vec2::new((pg.width - paper.width) / 2.0, (pg.height - paper.height) / 2.0);
-    let r = d.to_screen_rect(paper.printable + off);
+    let (w, h) = (app.docs[ai].page_ref().width, app.docs[ai].page_ref().height);
+    let r = printable_rect(app, w, h);
+    let r = app.docs[ai].to_screen_rect(r);
     let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     painter.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.0, Color32::from_rgb(0x9a, 0x9a, 0x9a)), 6.0, 4.0));
+}
+
+/// The part of a page of this size that the default printer can print on, with the page centered
+/// on the paper.
+pub fn printable_rect(app: &mut AnyVectorApp, width: f64, height: f64) -> kurbo::Rect {
+    let landscape = width > height;
+    let paper = match app.printable_paper {
+        Some((l, paper)) if l == landscape => paper,
+        _ => {
+            let printer = crate::printing::default_printer().unwrap_or_default();
+            if printer.is_empty() { crate::printing::Paper::fallback(landscape) } else { crate::printing::paper_for(&printer, None, landscape) }
+        }
+    };
+    app.printable_paper = Some((landscape, paper));
+    paper.printable + kurbo::Vec2::new((width - paper.width) / 2.0, (height - paper.height) / 2.0)
 }
 
 /// The part of the drawing the scrollbars range over: the pages with a page-sized margin around
@@ -490,6 +482,7 @@ fn scrollbars(app: &mut AnyVectorApp, ui: &mut Ui, ai: usize, canvas: Rect, hbar
             } else {
                 d.origin.x -= (doc_delta * d.zoom) as f32;
             }
+            picture::moved(d);
         } else if resp.clicked() {
             // a click on the track pages toward the pointer
             if let Some(pp) = resp.interact_pointer_pos() {
@@ -501,6 +494,7 @@ fn scrollbars(app: &mut AnyVectorApp, ui: &mut Ui, ai: usize, canvas: Rect, hbar
                 } else {
                     d.origin.x += dir * step;
                 }
+                picture::moved(d);
             }
         }
         let hot = resp.hovered() || resp.dragged();
@@ -540,6 +534,7 @@ fn scrollbars(app: &mut AnyVectorApp, ui: &mut Ui, ai: usize, canvas: Rect, hbar
             let d = &mut app.docs[ai];
             let cs = d.canvas_rect.size();
             d.origin = vec2(cs.x / 2.0 - (q.x * d.zoom) as f32, cs.y / 2.0 - (q.y * d.zoom) as f32);
+            picture::moved(d);
         }
     }
     let d = &app.docs[ai];
@@ -596,8 +591,8 @@ pub(crate) fn cursor_for(app: &AnyVectorApp, pos: Pos2) -> CursorIcon {
                     _ => CursorIcon::Crosshair,
                 };
             }
-            if tools::guide_at(d, pos).is_some() {
-                return CursorIcon::Grab;
+            if let Some(c) = crate::guides::cursor(d, &app.ts, pos) {
+                return c;
             }
             if let Some(bb) = d.selection_bounds() {
                 let e = d.doc_len(6.0);
@@ -640,8 +635,10 @@ pub(crate) fn cursor_for(app: &AnyVectorApp, pos: Pos2) -> CursorIcon {
             let spacing = |vertical: bool| if vertical { CursorIcon::ResizeVertical } else { CursorIcon::ResizeHorizontal };
             if let Drag::TextSpacing { kind, .. } = &app.ts.drag {
                 spacing(kind.vertical())
-            } else if matches!(app.ts.drag, Drag::Nodes { .. } | Drag::Control { .. } | Drag::Corner { .. } | Drag::PolygonNode { .. } | Drag::EllipseNode { .. } | Drag::Segment { .. }) {
+            } else if matches!(app.ts.drag, Drag::Nodes { .. } | Drag::Control { .. } | Drag::Corner { .. } | Drag::PolygonNode { .. } | Drag::EllipseNode { .. } | Drag::Segment { .. } | Drag::Letters { .. } | Drag::Perspective(_)) {
                 CursorIcon::Grabbing
+            } else if tools::perspective::grab(d, d.to_doc(pos), d.doc_len(5.0)).is_some() {
+                CursorIcon::PointingHand
             } else {
                 match tools::shape_hit(d, d.to_doc(pos), d.doc_len(5.0)) {
                     Some(tools::ShapeHit::TextSpacing { vertical, .. }) => spacing(vertical),
@@ -650,6 +647,13 @@ pub(crate) fn cursor_for(app: &AnyVectorApp, pos: Pos2) -> CursorIcon {
                 }
             }
         }
+        ToolId::Extrude => match (&app.ts.drag, tools::extrude::grab(d, d.to_doc(pos)).map(|g| g.grip)) {
+            (Drag::Extrude(_), _) => CursorIcon::Grabbing,
+            (_, None) => CursorIcon::Crosshair,
+            (_, Some(tools::extrude::Grip::Turn)) => CursorIcon::Alias,
+            (_, Some(tools::extrude::Grip::Tilt)) => CursorIcon::AllScroll,
+            _ => CursorIcon::PointingHand,
+        },
         ToolId::ColorEyedropper | ToolId::AttributesEyedropper | ToolId::SmartFill | ToolId::MeshFill => CursorIcon::Cell,
         ToolId::Blend | ToolId::Envelope | ToolId::EditAnchor => CursorIcon::PointingHand,
         // Virtual Segment Delete: a hand over a piece it deletes (shown in red, #119)
@@ -667,11 +671,12 @@ fn rulers(app: &mut AnyVectorApp, ui: &mut Ui, ai: usize, area: Rect, canvas: Re
     let painter = ui.painter();
     let d = &app.docs[ai];
     let unit = d.doc.settings.unit;
-    let dpi = d.doc.settings.dpi;
+    // the rulers show world distances when the drawing has a scale (#180)
+    let m = d.doc.settings.measure();
     let origin = d.doc.settings.ruler_origin;
-    let ppu = unit.points_per_unit(dpi);
+    let ppu = unit.points_per_unit(m);
     // inches are divided in binary fractions (#113), the other units in tenths
-    let rs = unit.ruler(d.zoom, dpi);
+    let rs = unit.ruler(d.zoom, m);
     let (step, subdiv) = (rs.step, rs.subdiv);
     let tick_len = |k: i64| match (rs.tick_level(k), rs.binary) {
         (0, _) => RULER - 2.0,
@@ -755,7 +760,7 @@ fn rulers(app: &mut AnyVectorApp, ui: &mut Ui, ai: usize, area: Rect, canvas: Re
         r.context_menu(|ui| crate::menus::context_menu(app, ui, "Ruler Menu"));
         if r.drag_started_by(egui::PointerButton::Primary) {
             app.ts.cancel();
-            app.ts.drag = Drag::Guide { index: None, vertical };
+            app.ts.drag = Drag::Guide(crate::guides::Grab::New { vertical });
             app.ts.press = r.interact_pointer_pos();
             app.ts.moved = true;
         }
@@ -947,6 +952,7 @@ fn page_sorter(app: &mut AnyVectorApp, ui: &mut Ui, area: Rect) {
                 let d = &app.docs[ai];
                 let pg = &d.doc.pages[i];
                 let dpi = (thumb as f64 * 72.0 / pg.width.max(pg.height).max(1.0)).max(1.0);
+                let _screen = vector_core::cms::on_screen();
                 if let Some(pm) = vector_render::render_page_image(&d.doc, i, dpi, Some(Color::WHITE), None, true) {
                     let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
                     let tex = ctx.load_texture(key.clone(), img, egui::TextureOptions::LINEAR);
@@ -1006,20 +1012,14 @@ pub fn fullscreen_preview(app: &mut AnyVectorApp, ui: &mut Ui) {
         let k = ((rect.width() as f64 - 40.0) / pg.width).min((rect.height() as f64 - 40.0) / pg.height).max(0.01);
         let dpi = k * 72.0 * ppp as f64;
         let enhanced = app.settings.fullscreen_enhanced;
-        let pm = if app.preview_selected {
-            // View ▸ Preview Selected Only: everything but the selection is left out
-            let hidden: Vec<vector_core::ObjId> = pg.layers.iter().flat_map(|l| l.objects.iter()).map(|o| o.id).filter(|id| !d.selection.contains(id)).collect();
-            let (w, h) = ((pg.width * dpi / 72.0).ceil().max(1.0) as u32, (pg.height * dpi / 72.0).ceil().max(1.0) as u32);
-            tiny_skia::Pixmap::new(w, h).map(|mut pm| {
-                pm.fill(tiny_skia::Color::WHITE);
-                let opts = vector_render::RenderOptions { draw_page: false, hidden, antialias: enhanced, ..Default::default() };
-                app.ts.renderer.render_page(&d.doc, d.page, Affine::scale(dpi / 72.0), &mut pm, &opts);
-                pm
-            })
-        } else {
-            vector_render::render_page_image(&d.doc, d.page, dpi, Some(Color::WHITE), None, enhanced)
-        };
-        if let Some(pm) = pm {
+        let _screen = vector_core::cms::on_screen();
+        // View ▸ Preview Selected Only: everything but the selection is left out
+        let hidden: Vec<vector_core::ObjId> = if app.preview_selected { pg.layers.iter().flat_map(|l| l.objects.iter()).map(|o| o.id).filter(|id| !d.selection.contains(id)).collect() } else { vec![] };
+        let (w, h) = ((pg.width * dpi / 72.0).ceil().max(1.0) as u32, (pg.height * dpi / 72.0).ceil().max(1.0) as u32);
+        if let Some(mut pm) = tiny_skia::Pixmap::new(w, h) {
+            pm.fill(tiny_skia::Color::WHITE);
+            let opts = vector_render::RenderOptions { draw_page: false, hidden, antialias: enhanced, on_screen: true, ..Default::default() };
+            app.ts.renderer.render_page(&d.doc, d.page, Affine::scale(dpi / 72.0), &mut pm, &opts);
             let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
             let tex = ctx.load_texture(key.clone(), img, egui::TextureOptions::LINEAR);
             app.ts.texture_cache.insert(key.clone(), tex);
@@ -1049,10 +1049,15 @@ pub fn fullscreen_preview(app: &mut AnyVectorApp, ui: &mut Ui) {
         }
     }
     if exit {
-        app.fullscreen_preview = false;
-        app.preview_selected = false;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        leave_fullscreen_preview(app, &ctx);
     }
+}
+
+/// Back to the drawing window.
+pub fn leave_fullscreen_preview(app: &mut AnyVectorApp, ctx: &egui::Context) {
+    app.fullscreen_preview = false;
+    app.preview_selected = false;
+    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
 }
 
 /// Window ▸ Cascade, Tile Horizontally and Tile Vertically: every document in its own window
@@ -1141,14 +1146,10 @@ pub fn arranged_windows(app: &mut AnyVectorApp, ui: &mut Ui) {
             activate = Some(i);
         }
     }
-    if let Some(i) = activate {
-        if app.active != Some(i) {
-            app.finish_tool();
-            app.active = Some(i);
-        }
+    if let Some(i) = maximize.or(activate) {
+        app.bring_to_front(i);
     }
-    if let Some(i) = maximize {
-        app.active = Some(i);
+    if maximize.is_some() {
         app.doc_layout = 0;
     }
     if let Some(i) = close {
@@ -1175,9 +1176,7 @@ fn passive_window(app: &mut AnyVectorApp, ui: &mut Ui, i: usize, full: Rect) -> 
     }
     app.docs[i].set_canvas(canvas, 0.0);
     render_cache(app, ui.ctx(), i, canvas);
-    if let Some(tex) = &app.docs[i].cache.tex {
-        p.image(tex.id(), canvas, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-    }
+    picture::paint(&p.with_clip_rect(canvas), &app.docs[i], &app.settings, canvas);
     ui.interact(full, Id::unique(("doc_win_body", app.docs[i].uid)), Sense::click()).clicked()
 }
 

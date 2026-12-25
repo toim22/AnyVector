@@ -12,7 +12,9 @@ path = "src/main.rs"
 vector-core = { path = "../vector-core" }
 vector-render = { path = "../vector-render" }
 vector-io = { path = "../vector-io" }
-eframe = { workspace = true }
+# `glow` is eframe's own OpenGL renderer, for graphics that wgpu can't use (see renderer.rs); the libraries are
+# loaded at run time or belong to the system, so nothing new is needed to start
+eframe = { workspace = true, features = ["glow"] }
 egui = { workspace = true }
 resvg = { workspace = true }
 usvg = { workspace = true }
@@ -37,14 +39,11 @@ raw-window-handle = "0.6"
 encoding_rs = "0.8"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# OpenGL, the renderer AnyVector falls back to when wgpu can't start on the machine's graphics
-# driver (see main.rs); the libraries are loaded at run time, so nothing new is needed to start
-eframe = { workspace = true, features = ["glow"] }
 # the Linux clipboard by MIME type (X11 selections, Wayland data-control): all already in the
 # tree through eframe (arboard, winit), so no new crates
 x11rb = { version = "0.13", default-features = false }
 wl-clipboard-rs = "0.9"
-rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "process"] }
+rustix = { version = "1", default-features = false, features = ["std", "event", "fs", "net", "process", "termios"] }
 # checks a downloaded AppImage against the release's checksum (already in the tree through lopdf)
 sha2 = "0.11"
 # the desktop's color picker for the eyedropper under Wayland (xdg-desktop-portal over D-Bus):
@@ -61,11 +60,13 @@ windows-core = "0.62"
 # cheap clipboard format checks and a CF_DIB fallback for pasted bitmaps; already in the tree via arboard
 clipboard-win = "5.4"
 windows = { version = "0.62", features = [
+    "Win32_Devices_Communication",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Printing",
+    "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_EnhancedStorage",
     "Win32_Storage_FileSystem",
@@ -77,9 +78,11 @@ windows = { version = "0.62", features = [
     "Win32_System_Ole",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",
+    "Win32_System_Shutdown",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
@@ -92,3 +95,7 @@ winresource = { workspace = true }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot", "eframe"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# a pseudo-terminal stands in for a serial port
+rustix = { version = "1", default-features = false, features = ["pty"] }

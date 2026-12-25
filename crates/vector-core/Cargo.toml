@@ -16,3 +16,9 @@ parking_lot = { workspace = true }
 moxcms = "0.8"
 qrcode = { version = "0.14", default-features = false }
 hyphenation = { version = "0.8", features = ["embed_en-us"] }
+# code pages for the names of old East Asian fonts; already in the tree through vector-io
+encoding_rs = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+# the registry's list of installed fonts; already in the tree through eframe
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry"] }

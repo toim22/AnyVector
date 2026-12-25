@@ -1,7 +1,7 @@
 //! Fill, outline and transparency attributes.
 
 use crate::color::Color;
-use kurbo::Point;
+use kurbo::{Point, Vec2};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +23,18 @@ pub enum SpreadMode {
 pub struct GradientStop {
     pub pos: f64,
     pub color: Color,
+    /// The midpoint of the transition to the next node, where both colors are half and half: a
+    /// part (0..1) of the way between the two.
+    #[serde(default = "half", skip_serializing_if = "is_half")]
+    pub mid: f64,
+}
+
+fn half() -> f64 {
+    0.5
+}
+
+fn is_half(v: &f64) -> bool {
+    *v == 0.5
 }
 
 /// A gradient. `start`/`end` are in normalized bounding-box space of the object
@@ -50,13 +62,18 @@ pub struct Gradient {
     /// Free scale and skew (else scaled proportionally).
     #[serde(default = "default_true")]
     pub free_scale: bool,
+    /// The second axis, from `start`: the direction of a linear fill's bands, the other radius
+    /// of the round and rectangular fills. `None`: square to the line and as long, in the
+    /// object's box (see [`crate::fountain`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<Vec2>,
 }
 
 impl Gradient {
     pub fn linear(a: Color, b: Color) -> Gradient {
         Gradient {
             kind: GradientKind::Linear,
-            stops: vec![GradientStop { pos: 0.0, color: a }, GradientStop { pos: 1.0, color: b }],
+            stops: vec![GradientStop::new(0.0, a), GradientStop::new(1.0, b)],
             start: Point::new(0.0, 0.5),
             end: Point::new(1.0, 0.5),
             spread: SpreadMode::Pad,
@@ -65,12 +82,13 @@ impl Gradient {
             blend: 0,
             smooth: false,
             free_scale: true,
+            side: None,
         }
     }
     pub fn radial(a: Color, b: Color) -> Gradient {
         Gradient {
             kind: GradientKind::Elliptical,
-            stops: vec![GradientStop { pos: 0.0, color: a }, GradientStop { pos: 1.0, color: b }],
+            stops: vec![GradientStop::new(0.0, a), GradientStop::new(1.0, b)],
             start: Point::new(0.5, 0.5),
             end: Point::new(1.0, 0.5),
             spread: SpreadMode::Pad,
@@ -79,20 +97,21 @@ impl Gradient {
             blend: 0,
             smooth: false,
             free_scale: true,
+            side: None,
         }
     }
     pub fn sorted_stops(&self) -> Vec<GradientStop> {
         let mut s = self.stops.clone();
         s.sort_by(|a, b| a.pos.partial_cmp(&b.pos).unwrap_or(std::cmp::Ordering::Equal));
         if s.is_empty() {
-            s.push(GradientStop { pos: 0.0, color: Color::BLACK });
-            s.push(GradientStop { pos: 1.0, color: Color::WHITE });
+            s.push(GradientStop::new(0.0, Color::BLACK));
+            s.push(GradientStop::new(1.0, Color::WHITE));
         }
         s
     }
     pub fn color_at(&self, t: f64) -> Color {
         // acceleration: the transition hurries toward one end
-        let t = if self.accel.abs() > 1e-9 { t.clamp(0.0, 1.0).powf(2f64.powf(-self.accel / 50.0)) } else { t };
+        let t = if self.accel.abs() > 1e-9 { t.clamp(0.0, 1.0).powf(self.hurry()) } else { t };
         let s = self.sorted_stops();
         if t <= s[0].pos {
             return s[0].color;
@@ -100,29 +119,29 @@ impl Gradient {
         for w in s.windows(2) {
             if t >= w[0].pos && t <= w[1].pos {
                 let span = (w[1].pos - w[0].pos).max(1e-9);
-                let mut f = (t - w[0].pos) / span;
-                if self.smooth {
-                    f = f * f * (3.0 - 2.0 * f);
-                }
-                return match self.blend {
-                    0 => Color::lerp(w[0].color, w[1].color, f),
-                    k => hue_lerp(w[0].color, w[1].color, f, k == 1),
-                };
+                return self.between(&w[0], &w[1], (t - w[0].pos) / span);
             }
         }
         s[s.len() - 1].color
     }
 }
 
-/// A blend of two colors around the color wheel (clockwise: the hue grows).
-fn hue_lerp(a: Color, b: Color, f: f64, clockwise: bool) -> Color {
-    let (ha, hb) = (a.to_hsb(), b.to_hsb());
-    let mut d = hb[0] - ha[0];
+/// How far (degrees) the hue goes from `a` to `b` around the color wheel (clockwise: it grows).
+pub(crate) fn hue_way(a: Color, b: Color, clockwise: bool) -> f64 {
+    let d = b.to_hsb()[0] - a.to_hsb()[0];
     if clockwise && d < 0.0 {
-        d += 360.0;
+        d + 360.0
     } else if !clockwise && d > 0.0 {
-        d -= 360.0;
+        d - 360.0
+    } else {
+        d
     }
+}
+
+/// A blend of two colors around the color wheel (clockwise: the hue grows).
+pub(crate) fn hue_lerp(a: Color, b: Color, f: f64, clockwise: bool) -> Color {
+    let (ha, hb) = (a.to_hsb(), b.to_hsb());
+    let d = hue_way(a, b, clockwise);
     let h = (ha[0] + d * f).rem_euclid(360.0);
     let c = Color::from_hsb(h, ha[1] + (hb[1] - ha[1]) * f, ha[2] + (hb[2] - ha[2]) * f);
     c.with_alpha((a.a as f64 + (b.a as f64 - a.a as f64) * f).round() as u8)
@@ -519,6 +538,9 @@ pub struct Outline {
     pub cap: LineCap,
     /// Dash pattern in multiples of the line width; empty = solid.
     pub dash: Vec<f64>,
+    /// The least width (points) the dashes are measured with: those of a thinner line are as long as on one of this width.
+    #[serde(default = "default_dash_min_width", skip_serializing_if = "is_default_dash_min_width")]
+    pub dash_min_width: f64,
     pub miter_limit: f64,
     pub position: OutlinePosition,
     pub behind_fill: bool,
@@ -544,6 +566,14 @@ fn default_stretch() -> f64 {
     100.0
 }
 
+fn default_dash_min_width() -> f64 {
+    0.5
+}
+
+fn is_default_dash_min_width(w: &f64) -> bool {
+    *w == default_dash_min_width()
+}
+
 impl Default for Outline {
     fn default() -> Self {
         Outline {
@@ -552,6 +582,7 @@ impl Default for Outline {
             join: LineJoin::Miter,
             cap: LineCap::Butt,
             dash: vec![],
+            dash_min_width: default_dash_min_width(),
             miter_limit: 2.6131, // corners sharper than 45° are beveled
             position: OutlinePosition::Center,
             behind_fill: false,
@@ -573,6 +604,11 @@ impl Outline {
     }
     pub fn is_visible(&self) -> bool {
         self.color.is_some()
+    }
+    /// The lengths of the dashes and of the gaps between them, in points.
+    pub fn dash_lengths(&self) -> Vec<f64> {
+        let unit = self.width.max(self.dash_min_width);
+        self.dash.iter().map(|d| d * unit).collect()
     }
 }
 

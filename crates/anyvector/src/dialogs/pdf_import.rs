@@ -87,8 +87,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let pages = if st.all_pages { vec![] } else { st.chosen.iter().enumerate().filter(|(_, c)| **c).map(|(i, _)| i).collect() };
     let opts = PdfImportOptions { pages, text_as_curves: st.curves };
     if st.open {
-        let r = pdf_import::load_with_notes(&st.bytes, &opts);
-        app.finish_open(&st.path, r);
+        app.dialogs.opening.read(ctx, st.path, move || pdf_import::load_with_notes(&st.bytes, &opts));
     } else {
         import(app, &st.path, &st.bytes, &opts, st.at);
     }

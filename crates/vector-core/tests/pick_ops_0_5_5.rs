@@ -215,12 +215,12 @@ fn trim_by_a_covering_source_removes_the_target_only() {
 }
 
 #[test]
-fn front_and_back_minus_follow_the_leave_options() {
-    // b is in front of a
+fn front_and_back_minus_ignore_the_leave_options() {
+    // b is in front of a; the options are for Trim and Intersect (#177)
     let (mut doc, a, b) = two_squares((50.0, 50.0));
     let out = ops::shaping(&mut doc, &[a, b], Shaping::FrontMinusBack, true, false);
     assert_eq!(out, vec![b]);
-    assert!(doc.find(a).is_some(), "leave_source kept the back object");
+    assert!(doc.find(a).is_none(), "the back object stayed");
     assert!((area(&doc, b) - 7500.0).abs() < 1.0);
     let (mut doc, a, b) = two_squares((50.0, 50.0));
     let out = ops::shaping(&mut doc, &[a, b], Shaping::BackMinusFront, false, false);

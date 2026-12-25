@@ -22,6 +22,8 @@ pub enum ShapeHit {
     /// A spacing handle of a selected text (#110): the vertical one (line spacing) or the
     /// horizontal one (character spacing).
     TextSpacing { obj: ObjId, vertical: bool },
+    /// The node of a character of a selected text (#187, see `letters`).
+    Letter { obj: ObjId, index: usize },
 }
 
 /// What a text spacing handle of the Shape tool changes (#110), as CorelDRAW's interactive
@@ -97,8 +99,8 @@ impl TextSpacing {
     /// each of its spaces; the last line moves down by the line spacing of each line after the
     /// first (a % of the line's height) or the space after each paragraph that ends (a % of the
     /// size).
-    pub fn rate(self, id: ObjId, t: &TextObj) -> f64 {
-        let l = super::overlay::cached_layout(id, t);
+    pub fn rate(self, t: &TextObj) -> f64 {
+        let l = vector_core::text::layout_shared(t);
         let chars: Vec<char> = t.content.chars().collect();
         let control = |c: char| matches!(c, '\n' | '\t' | vector_core::text::COLUMN_BREAK | vector_core::text::SOFT_HYPHEN);
         let space = |c: char| c == ' ' || c == vector_core::text::NBSP;
@@ -161,7 +163,7 @@ pub fn text_spacing_handles(d: &DocView, o: &Object) -> Option<[(Point, Point); 
             if t.content.is_empty() {
                 return None;
             }
-            let l = super::overlay::cached_layout(o.id, t);
+            let l = vector_core::text::layout_shared(t);
             let lines: Vec<&vector_core::text::LaidLine> = l.lines.iter().filter(|x| !x.hidden).collect();
             let (first, last) = (lines.first()?, lines.last()?);
             let x0 = lines.iter().map(|x| x.x0).fold(f64::INFINITY, f64::min);
@@ -248,8 +250,10 @@ pub fn shape_hit(d: &DocView, p: Point, tol: f64) -> Option<ShapeHit> {
             best = Some((dd, h));
         }
     };
+    // (in a perspective an object isn't drawn where its nodes are: only its corners are shown)
+    let flat = |obj: ObjId| d.doc.find(obj).filter(|o| o.perspective_map().is_none());
     for &obj in &d.selection {
-        let Some(o) = d.doc.find(obj) else { continue };
+        let Some(o) = flat(obj) else { continue };
         let t = o.transform;
         match &o.kind {
             ObjKind::Path(np) => {
@@ -280,6 +284,9 @@ pub fn shape_hit(d: &DocView, p: Point, tol: f64) -> Option<ShapeHit> {
                     consider(h, ShapeHit::TextSpacing { obj, vertical: false });
                     consider(v, ShapeHit::TextSpacing { obj, vertical: true });
                 }
+                for (index, q) in super::letters::nodes(d, o) {
+                    consider(q, ShapeHit::Letter { obj, index });
+                }
             }
             _ => {}
         }
@@ -288,7 +295,7 @@ pub fn shape_hit(d: &DocView, p: Point, tol: f64) -> Option<ShapeHit> {
         return Some(h);
     }
     for &obj in &d.selection {
-        let Some(o) = d.doc.find(obj) else { continue };
+        let Some(o) = flat(obj) else { continue };
         let ObjKind::Path(np) = &o.kind else { continue };
         if let Some((si, seg, t, q, _)) = np.nearest(o.transform.inverse() * p) {
             if dist(o.transform * q) <= tol {

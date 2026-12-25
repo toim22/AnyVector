@@ -3,7 +3,9 @@
 
 pub mod cdr;
 pub mod cmx_export;
+mod cmx_split;
 pub mod corel;
+pub mod corel_export;
 pub mod cutter;
 pub mod dxf;
 pub mod dxf_import;
@@ -12,6 +14,8 @@ pub mod emf_import;
 pub mod flat;
 pub mod hpgl;
 pub mod image_io;
+mod json;
+pub mod knife;
 pub mod native;
 pub mod paths;
 pub mod pdf;
@@ -79,8 +83,8 @@ pub fn saves_a_copy(ext: &str) -> bool {
 }
 
 pub const OPEN_TYPES: &[FileType] = &[
-    FileType { name: "CDR - CorelDRAW (*.cdr)", extensions: &["cdr"], vector: true },
-    FileType { name: "CDT - CorelDRAW Template (*.cdt;*.cdrt)", extensions: &["cdt", "cdrt"], vector: true },
+    FileType { name: "CDR - AnyVector or CorelDRAW Drawing (*.cdr)", extensions: &["cdr"], vector: true },
+    FileType { name: "CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)", extensions: &["cdt", "cdrt"], vector: true },
     FileType { name: "CMX - Corel Presentation Exchange (*.cmx)", extensions: &["cmx"], vector: true },
     FileType { name: "AnyVector Drawing (*.vct)", extensions: &["vct"], vector: true },
     FileType { name: "Scalable Vector Graphics (*.svg)", extensions: &["svg", "svgz"], vector: true },
@@ -92,8 +96,8 @@ pub const OPEN_TYPES: &[FileType] = &[
 ];
 
 pub const IMPORT_TYPES: &[FileType] = &[
-    FileType { name: "CDR - CorelDRAW (*.cdr)", extensions: &["cdr"], vector: true },
-    FileType { name: "CDT - CorelDRAW Template (*.cdt;*.cdrt)", extensions: &["cdt", "cdrt"], vector: true },
+    FileType { name: "CDR - AnyVector or CorelDRAW Drawing (*.cdr)", extensions: &["cdr"], vector: true },
+    FileType { name: "CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)", extensions: &["cdt", "cdrt"], vector: true },
     FileType { name: "CMX - Corel Presentation Exchange (*.cmx)", extensions: &["cmx"], vector: true },
     FileType { name: "AnyVector Drawing (*.vct)", extensions: &["vct"], vector: true },
     FileType { name: "SVG - Scalable Vector Graphics (*.svg;*.svgz)", extensions: &["svg", "svgz"], vector: true },
@@ -155,6 +159,8 @@ fn is_pdf_file(path: &Path) -> bool {
 pub fn open(path: &Path) -> Result<Document> {
     open_raw(path).map(|mut d| {
         d.repair_closure();
+        d.drop_symbol_cycles();
+        d.check_dimensions();
         d
     })
 }
@@ -186,6 +192,8 @@ fn open_raw(path: &Path) -> Result<Document> {
 pub fn open_with_notes(path: &Path) -> Result<(Document, Vec<String>)> {
     open_with_notes_raw(path).map(|(mut d, n)| {
         d.repair_closure();
+        d.drop_symbol_cycles();
+        d.check_dimensions();
         (d, n)
     })
 }
@@ -261,10 +269,7 @@ pub fn read_thumbnail(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
 pub fn is_drawing(path: &Path) -> bool {
     match extension(path).as_str() {
         "vct" => true,
-        "cdr" => match std::fs::read(path) {
-            Ok(bytes) => cdr::detect(&bytes) != cdr::CdrKind::CorelDraw,
-            Err(_) => true,
-        },
+        "cdr" => cdr::detect_file(path) != Some(cdr::CdrKind::CorelDraw),
         _ => false,
     }
 }
@@ -321,15 +326,23 @@ pub fn merge_document(doc: &mut Document, other: Document) -> Vec<Object> {
         let nid = doc.add_image(data.clone());
         image_map.insert(*id, nid);
     }
-    let mut sym_map = std::collections::HashMap::new();
+    let sym_map: std::collections::HashMap<u64, u64> = other.symbols.iter().map(|s| (s.id, doc.new_id())).collect();
+    // the bitmaps and symbols that an object uses are now called something else, also those inside the symbols
+    let relink = |o: &mut Object| {
+        o.walk_mut(&mut |x| match &mut x.kind {
+            vector_core::ObjKind::Image(i) => i.image = image_map.get(&i.image).copied().unwrap_or(i.image),
+            vector_core::ObjKind::Symbol(s) => *s = sym_map.get(s).copied().unwrap_or(*s),
+            _ => {}
+        });
+    };
     for s in &other.symbols {
         let mut s2 = s.clone();
-        let nid = doc.new_id();
-        sym_map.insert(s.id, nid);
-        s2.id = nid;
+        s2.id = sym_map[&s.id];
         for o in s2.objects.iter_mut() {
             doc.reassign_ids(o);
+            relink(o);
         }
+        doc.relink_dimensions(s2.objects.iter_mut());
         doc.symbols.push(s2);
     }
     let mut out = vec![];
@@ -337,22 +350,12 @@ pub fn merge_document(doc: &mut Document, other: Document) -> Vec<Object> {
         for l in p.layers {
             for mut o in l.objects {
                 doc.reassign_ids(&mut o);
-                o.walk_mut(&mut |x| match &mut x.kind {
-                    vector_core::ObjKind::Image(i) => {
-                        if let Some(n) = image_map.get(&i.image) {
-                            i.image = *n;
-                        }
-                    }
-                    vector_core::ObjKind::Symbol(s) => {
-                        if let Some(n) = sym_map.get(s) {
-                            *s = *n;
-                        }
-                    }
-                    _ => {}
-                });
+                relink(&mut o);
                 out.push(o);
             }
         }
     }
+    doc.relink_dimensions(out.iter_mut());
+    doc.drop_symbol_cycles();
     out
 }

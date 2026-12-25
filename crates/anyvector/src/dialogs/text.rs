@@ -665,7 +665,6 @@ pub fn bullets(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let (u, dpi) = unit_of(app);
     // the bullet's size and baseline shift are text lengths: in the text unit (#109)
     let tu = app.settings.text_unit;
-    let fams: Vec<String> = vt::fonts().lock().families().to_vec();
     let (mut ok, mut cancel) = (false, false);
     let ((), dismissed) = window(ctx, "bullets", "Bullets and Numbering", vec2(580.0, 393.0), |ui| {
         ui.add_space(8.0);
@@ -723,11 +722,9 @@ pub fn bullets(app: &mut AnyVectorApp, ctx: &egui::Context) {
                     ui.horizontal(|ui| {
                         rlabel(ui, "Font:", 54.0, on);
                         ui.add_space(8.0);
-                        egui::ComboBox::from_id_salt("bullet_font").selected_text(&l.font).width(110.0).height(300.0).show_ui(ui, |ui| {
-                            for f in &fams {
-                                ui.selectable_value(&mut l.font, f.clone(), f);
-                            }
-                        });
+                        if let Some(f) = crate::fontlist::show(ui, egui::Id::unique("bullet_font"), &l.font, &[], 118.0, on, "").chosen {
+                            l.font = f;
+                        }
                     });
                     ui.add_space(6.0);
                     if l.numbers {
@@ -759,12 +756,12 @@ pub fn bullets(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 // the Glyph list (outside the enabled scope: it needs the app for the samples)
                 let font = if st.list.use_para_font { first_text(app).format.font } else { st.list.font.clone() };
                 let mut g = st.list.glyph;
-                ui.scope_builder(egui::UiBuilder::new().max_rect(ERect::from_min_size(ui.min_rect().left_top() + vec2(136.0, 136.0), vec2(160.0, 56.0))), |ui| {
-                    ui.horizontal(|ui| {
-                        rlabel(ui, "Glyph:", 54.0, on);
-                        ui.add_space(8.0);
-                        glyph_picker(app, ui, &font, &mut g, on);
-                    });
+                // in the Type column, which the next one comes after
+                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(ERect::from_min_size(ui.min_rect().left_top() + vec2(136.0, 136.0), vec2(160.0, 56.0))));
+                ui.horizontal(|ui| {
+                    rlabel(ui, "Glyph:", 54.0, on);
+                    ui.add_space(8.0);
+                    glyph_picker(app, ui, &font, &mut g, on);
                 });
                 st.list.glyph = g;
             }
@@ -956,7 +953,7 @@ pub fn text_stats(app: &mut AnyVectorApp, ctx: &egui::Context) {
                             ui.label(egui::RichText::new(fonts.len().to_string()).color(Color32::from_rgb(0xf0, 0xc0, 0x80)));
                             ui.end_row();
                             for f in &fonts {
-                                ui.label(format!("    {f}"));
+                                ui.label(crate::widgets::verbatim(&format!("    {f}"), theme::TEXT(), 12.5));
                                 ui.end_row();
                             }
                         }
@@ -970,11 +967,10 @@ pub fn text_stats(app: &mut AnyVectorApp, ctx: &egui::Context) {
             ui.add_space(16.0);
             ui.checkbox(&mut st.styles, "Show style statistics");
         });
-        let rect = ERect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        super::footer(ui, 24.0, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(14.0);
-                ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0)));
+                super::help_button(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(6.0);
                     close = ok_button(ui, "Close", true);
@@ -1139,10 +1135,9 @@ pub fn hyphens(app: &mut AnyVectorApp, ctx: &egui::Context) {
             }
         });
         separator(ui);
-        let rect = ERect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        super::footer(ui, 24.0, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0)));
+                super::help_button(ui);
                 ui.add_space(6.0);
                 apply = ui.add_enabled(can_apply && !st.defs.is_empty(), egui::Button::new("Apply to Selection").min_size(vec2(136.0, 24.0))).clicked();
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1757,10 +1752,9 @@ pub fn writing_tools(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 });
             }
         });
-        let rect = ERect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        super::footer(ui, 24.0, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0)));
+                super::help_button(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     close = button(ui, "Close", true);
                 });
@@ -2199,7 +2193,6 @@ const SIZES: [f64; 20] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0
 
 pub fn edit_text(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.edit_text.take() else { return };
-    let fams: Vec<String> = vt::fonts().lock().families().to_vec();
     let edit_id = egui::Id::unique("edit_text_box");
     // the characters selected in the edit box
     let range = egui::TextEdit::load_state(ctx, edit_id).and_then(|s| s.cursor.char_range()).map(|r| {
@@ -2217,13 +2210,9 @@ pub fn edit_text(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let ((), dismissed) = window(ctx, "edit_text", "Edit Text", vec2(721.0, 522.0), |ui| {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let mut font = cur.font.clone();
-            egui::ComboBox::from_id_salt("et_font").selected_text(&font).width(160.0).height(320.0).show_ui(ui, |ui| {
-                for f in &fams {
-                    ui.selectable_value(&mut font, f.clone(), f);
-                }
-            });
-            if font != cur.font {
+            let recent = app.ts.recent_fonts.clone();
+            let picked = crate::fontlist::show(ui, egui::Id::unique("et_font"), &cur.font, &recent, 168.0, true, "Choose a typeface for new or selected text.");
+            if let Some(font) = picked.chosen.filter(|f| *f != cur.font) {
                 st.t.apply_format(sa, sb.max(sa + 1).min(n.max(1)), |c| c.font = font.clone());
                 if n == 0 || (sa == 0 && sb == n) {
                     st.t.format.font = font.clone();
@@ -2238,9 +2227,9 @@ pub fn edit_text(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
             });
             if size != cur.size {
-                st.t.apply_format(sa, sb.max(sa + 1).min(n.max(1)), |c| c.size = size);
+                st.t.apply_format(sa, sb.max(sa + 1).min(n.max(1)), |c| c.resize(size));
                 if n == 0 || (sa == 0 && sb == n) {
-                    st.t.format.size = size;
+                    st.t.format.resize(size);
                 }
             }
             let toggle = |ui: &mut Ui, label: egui::RichText, on: bool| ui.add(egui::Button::new(label).selected(on).min_size(vec2(26.0, 24.0))).clicked();
@@ -2330,10 +2319,9 @@ pub fn edit_text(app: &mut AnyVectorApp, ctx: &egui::Context) {
             let p = st.plain.clone();
             set_content(&mut st.t, &p);
         }
-        let rect = ERect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 26.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        super::footer(ui, 26.0, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::Button::new("Help").min_size(vec2(86.0, 26.0)));
+                super::helps(&ui.add(egui::Button::new("Help").min_size(vec2(86.0, 26.0))));
                 cancel = ui.add(egui::Button::new("Cancel").min_size(vec2(86.0, 26.0))).clicked();
                 ok = ui.add(egui::Button::new("OK").min_size(vec2(86.0, 26.0))).clicked();
                 import = ui.add(egui::Button::new("Import...").min_size(vec2(86.0, 26.0))).clicked();
@@ -2427,6 +2415,12 @@ pub fn edit_chain(doc: &mut Document, id: ObjId, a: usize, b: usize, s: &str) {
     if linked {
         doc.update_text_flow();
     }
+    // the corners of its perspective stay on its box
+    if doc.find(head).is_some_and(|o| o.perspective_map().is_some()) {
+        doc.update_perspectives();
+    }
+    // a dimension of the text grows with it (#179)
+    doc.update_dimensions();
 }
 
 const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -2522,9 +2516,9 @@ pub fn format_code(k: u8) -> char {
 }
 
 fn scale_sizes(t: &mut TextObj, k: f64) {
-    t.format.size *= k;
+    t.format.resize(t.format.size * k);
     for s in t.spans.iter_mut() {
-        s.format.size *= k;
+        s.format.resize(s.format.size * k);
     }
 }
 
@@ -2828,12 +2822,23 @@ pub fn unlink_frames(app: &mut AnyVectorApp) {
     });
 }
 
-/// Text ▸ Align to Baseline: characters moved up or down go back to the baseline.
+/// Text ▸ Align to Baseline: characters moved up or down go back to the baseline (the characters
+/// selected or picked, else all of them).
 pub fn align_to_baseline(app: &mut AnyVectorApp) {
-    modify_texts(app, "Align to Baseline", false, |t| {
-        t.format.baseline_shift = 0.0;
-        for s in t.spans.iter_mut() {
-            s.format.baseline_shift = 0.0;
+    crate::propbar::text::apply(app, "Align to Baseline", &|c| c.baseline_shift = 0.0);
+}
+
+/// Text ▸ Straighten Text: characters turned or moved sideways go back to their places (those
+/// selected or picked, else all of them, and then a text on a path comes off it).
+pub fn straighten_text(app: &mut AnyVectorApp) {
+    let targets = crate::propbar::text::targets(app);
+    let Some(d) = app.doc_mut().filter(|_| !targets.is_empty()) else { return };
+    d.modify("Straighten Text", |doc, _| {
+        crate::propbar::text::change(doc, &targets, &|c| (c.char_shift, c.char_angle) = (0.0, 0.0));
+        for (id, _) in targets.iter().filter(|t| t.1.is_none()) {
+            if let Some(ObjKind::Text(t)) = doc.find_mut(*id).map(|o| &mut o.kind) {
+                t.on_path = None;
+            }
         }
     });
 }

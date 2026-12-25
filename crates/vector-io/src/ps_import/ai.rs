@@ -4,6 +4,11 @@
 //!
 //! Illustrator keeps separate fill and stroke colors and paints with `f`, `S`, `B` and their
 //! closing forms; compound paths (`*u` … `*U`) are painted once, as one curve.
+//!
+//! Operators that paint nothing are accepted without a word: the page hooks of the trailers
+//! (`annotatepage`, `_E`), palettes and the other parts a printer skips (`Np`), guides, layers.
+//! What isn't here and can change the picture (images, patterns, fountain definitions) is
+//! still counted and reported.
 
 use super::interp::Interp;
 use super::obj::*;
@@ -12,6 +17,8 @@ use super::obj::*;
 pub const PROCSET: &str = r#"
 /_fc {0 setgray} def /_sc {0 setgray} def
 /_eo false def /_cp false def /_pm 0 def /_clp false def
+% the number of operands differs between Illustrator's versions: takes all written since the operator before
+/_drop { AVOperands {pop} repeat } bind def
 /_doF { gsave _fc _eo {eofill} {fill} ifelse grestore } bind def
 /_doS { gsave _sc stroke grestore } bind def
 /_paint {
@@ -37,8 +44,9 @@ pub const PROCSET: &str = r#"
 /G { /_sv exch def /_sc { _sv setgray } def } bind def
 /k { 4 array astore /_fv exch def /_fc { _fv aload pop setcmykcolor } def } bind def
 /K { 4 array astore /_sv exch def /_sc { _sv aload pop setcmykcolor } def } bind def
-/Xa { 3 array astore /_fv exch def /_fc { _fv aload pop setrgbcolor } def } bind def
-/XA { 3 array astore /_sv exch def /_sc { _sv aload pop setrgbcolor } def } bind def
+% Illustrator 7 and later write the CMYK values before the RGB ones
+/Xa { 3 array astore /_fv exch def _drop /_fc { _fv aload pop setrgbcolor } def } bind def
+/XA { 3 array astore /_sv exch def _drop /_sc { _sv aload pop setrgbcolor } def } bind def
 /x { /_ft exch def /_fn exch def 4 array astore /_fv exch def
      /_fc { _fv aload pop _fn findcmykcustomcolor 1 _ft sub setcustomcolor } def } bind def
 /X { /_st exch def /_sn exch def 4 array astore /_sv exch def
@@ -52,7 +60,14 @@ pub const PROCSET: &str = r#"
 /i {pop} def /D {pop} def /A {pop} def /O {pop} def /R {pop} def
 /XR { 0 ne /_eo exch def } bind def
 /u {} def /U {} def /q {gsave} bind def /Q {grestore} bind def
-/Ln {pop} def /Lb { 10 {pop} repeat } def /LB {} def
+/Ln {pop} def /Lb /_drop load def /LB {} def
+/Mb {gsave} bind def /Md {} def /MB {grestore} bind def
+/annotatepage {} def /_E {} def
+/Np { (%AI5_End_NonPrinting) AVSkipPast } bind def
+/Pb { _drop (%AI5_EndPalette) AVSkipPast } bind def /PB {} def /Pc {} def /Pn {} def
+% a guide: its path must not become part of the next object
+/* { _drop newpath } bind def
+/*w {} def /*W {} def
 /Ap {pop} def /Ar {pop} def /XT {pop pop} def
 /To { pop /_tx 0 def /_ty 0 def /_tm matrix def } bind def /TO {} def
 /Tp { pop 6 array astore /_tm exch def /_tx 0 def /_ty 0 def } bind def /TP {} def
@@ -61,7 +76,9 @@ pub const PROCSET: &str = r#"
 /_tl 0 def /T* { /_ty _ty _tl sub def } bind def
 /Tl { pop /_tl exch def } bind def
 /_tfn /Helvetica def /_tsz 12 def
-/Tf { /_tsz exch def /_tfn exch def } bind def
+% Illustrator 5 and later add the ascent and the descent to the font and its size
+/Tf { 1 index type /nametype ne {pop pop} if /_tsz exch def /_tfn exch def } bind def
+/Th /_drop load def /Xb /_drop load def /XB {} def
 /_tshow { gsave _tm concat _tx _ty moveto _tfn findfont _tsz scalefont setfont _fc
           dup show currentpoint /_ty exch def /_tx exch def pop grestore } bind def
 /Tx { _tshow } bind def /Tj { _tshow } bind def /TX {pop} def
@@ -70,7 +87,7 @@ pub const PROCSET: &str = r#"
 /Tk {pop pop} def /TK {pop pop} def /TC {pop pop pop} def /TW {pop pop pop} def
 /T+ {} def /T- {} def /Tb {} def /TB {} def /Tg {pop} def
 /TZ { pop pop pop /_tzb exch def /_tzn exch def cleartomark _tzn _tzb findfont definefont pop } bind def
-/Bb {} def /BB {pop} def /Bh {pop pop pop pop} def /Bg { 10 {pop} repeat } def
+/Bb {} def /BB {pop} def /Bh {pop pop pop pop} def /Bg /_drop load def
 /Xm {pop pop pop pop pop pop} def
 "#;
 

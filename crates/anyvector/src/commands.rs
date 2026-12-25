@@ -62,6 +62,7 @@ pub enum Cmd {
     PrintMergeNewDoc,
     Print,
     PrintPreview,
+    SendToCutter,
     DocumentProperties,
     Exit,
     // Edit
@@ -92,6 +93,8 @@ pub enum Cmd {
     FindReplace,
     // View
     ViewMode(crate::docview::ViewMode),
+    /// View ▸ Toggle View: the view mode used before this one, and back (#128).
+    ToggleView,
     FullScreenPreview,
     PageSorterView,
     ToggleRulers,
@@ -200,6 +203,12 @@ pub enum Cmd {
     OutlineToObject,
     /// Object ▸ Create Cut Contour: a CutContour hairline around the selection (print-and-cut).
     CreateCutContour,
+    /// Object ▸ Quick Dimensions: the width and the height of the selection as dimensions (#128).
+    QuickDimensions,
+    /// Object ▸ Divide Rectangle: its dialog, and what that runs: columns, rows and the gap between
+    /// them in points (#128).
+    DivideRectangle,
+    DivideRectangleInto(u32, u32, f64),
     JoinCurves,
     PowerClipInside,
     PowerClipExtract,
@@ -472,6 +481,7 @@ pub fn default_shortcut(cmd: Cmd) -> Option<&'static str> {
         ExitFocusMode => "Shift+Esc",
         // View
         FullScreenPreview => "F9",
+        ToggleView => "Shift+F9",
         ZoomToSelected => "Shift+F2",
         ZoomToAll => "F4",
         ZoomToPage => "Shift+F4",
@@ -753,7 +763,7 @@ pub fn shortcut_commands() -> Vec<Cmd> {
     use Cmd::*;
     let mut v = vec![
         New, Open, Save, SaveAs, Import, Export, Print, Undo, Redo, Repeat, Cut, Copy, Paste, PasteInView, Delete, Duplicate, DuplicateInPlace, SelectAll, ExitFocusMode,
-        FullScreenPreview, ZoomToSelected, ZoomToAll, ZoomToPage, ZoomOut, ZoomIn, Group, Ungroup, Combine, BreakApart, ConvertToCurves, OutlineToObject, JoinCurves,
+        ToggleView, FullScreenPreview, ZoomToSelected, ZoomToAll, ZoomToPage, ZoomOut, ZoomIn, Group, Ungroup, Combine, BreakApart, ConvertToCurves, OutlineToObject, JoinCurves,
         Order(Or::ToFront), Order(Or::ToBack), Order(Or::ForwardOne), Order(Or::BackOne),
         Align(Al::Left), Align(Al::Right), Align(Al::Top), Align(Al::Bottom), Align(Al::CenterH), Align(Al::CenterV), CenterToPage,
         Distribute(Di::Left), Distribute(Di::CenterH), Distribute(Di::Right), Distribute(Di::SpacingH), Distribute(Di::Top), Distribute(Di::CenterV), Distribute(Di::Bottom), Distribute(Di::SpacingV),

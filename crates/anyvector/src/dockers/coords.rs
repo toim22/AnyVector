@@ -59,8 +59,18 @@ impl Default for CoUi {
     }
 }
 
+impl CoUi {
+    /// The size of a regular polygon whose sides are `side_len` long.
+    fn size_from_side(&mut self) {
+        if self.side_len > 0.0 {
+            let d = self.side_len / (std::f64::consts::PI / self.sides.max(3) as f64).sin();
+            self.size = [d, d];
+        }
+    }
+}
+
 fn len(app: &AnyVectorApp, ui: &mut Ui, id: &str, v: &mut f64, enabled: bool) -> bool {
-    let (u, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (u, dpi) = crate::lengths::world(app);
     crate::widgets::unit_field(ui, egui::Id::unique(("co", id)), v, u, dpi, 72.0, enabled)
 }
 
@@ -254,7 +264,10 @@ pub fn coordinates(app: &mut AnyVectorApp, ui: &mut Ui) {
             SLOT_W => c.size[0] = d,
             SLOT_H => c.size[1] = d,
             SLOT_SIZE => c.len = d,
-            SLOT_SIDE => c.side_len = d,
+            SLOT_SIDE => {
+                c.side_len = d;
+                c.size_from_side();
+            }
             _ => c.angle = -(b - a).atan2().to_degrees() + 0.0,
         }
     }
@@ -298,10 +311,8 @@ pub fn coordinates(app: &mut AnyVectorApp, ui: &mut Ui) {
                             spin(ui, &mut c.sharp, 1.0..=99.0, 1.0, 0, "", 86.0);
                         } else {
                             crate::widgets::icon_button_sized(&mut app.icons, ui, "polygon", "Side length", true, false, 20.0, 16.0);
-                            if len(app, ui, "side", &mut c.side_len, true) && c.side_len > 0.0 {
-                                // a regular polygon whose sides are that long
-                                let d = c.side_len / (std::f64::consts::PI / c.sides.max(3) as f64).sin();
-                                c.size = [d, d];
+                            if len(app, ui, "side", &mut c.side_len, true) {
+                                c.size_from_side();
                             }
                             ui.add_space(4.0);
                             pick(app, ui, "pick_size", "Set the side length interactively: click two points on the canvas", SLOT_SIDE, true);
@@ -396,7 +407,7 @@ pub fn coordinates(app: &mut AnyVectorApp, ui: &mut Ui) {
 /// Multi-Point Curve: the points of the curve, one row each (Insert adds, Delete removes).
 fn curve_table(app: &mut AnyVectorApp, ui: &mut Ui, c: &mut CoUi) {
     let w = ui.available_width();
-    let (u, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (u, dpi) = crate::lengths::world(app);
     let fmt = |v: f64| {
         let s = u.format(v, dpi);
         s.trim_end_matches(|ch: char| !ch.is_ascii_digit()).to_string()

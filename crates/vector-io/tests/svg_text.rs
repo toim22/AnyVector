@@ -87,3 +87,23 @@ fn an_outline_goes_on_the_text() {
     // 2 points in the document is 1 unit in the text's own (doubled) space
     assert!(s.contains("stroke=\"#000000\" stroke-width=\"1\""), "{s}");
 }
+
+#[test]
+fn letters_with_a_place_of_their_own() {
+    // moved sideways and up: still text, each character at its place
+    let mut t = TextObj::artistic("ABC", CharFormat { size: 20.0, ..Default::default() });
+    t.apply_format(1, 2, |f| (f.char_shift, f.baseline_shift) = (7.0, 5.0));
+    let s = svg(&doc_with(t.clone(), red(), Affine::IDENTITY), true);
+    let plain = svg(&doc_with(TextObj::artistic("ABC", CharFormat { size: 20.0, ..Default::default() }), red(), Affine::IDENTITY), true);
+    let xs = |s: &str| -> Vec<f64> { s.split("<tspan x=\"").skip(1).flat_map(|t| t.split('"').next().unwrap().split(' ').map(|x| x.parse().unwrap()).collect::<Vec<f64>>()).collect() };
+    let (moved, was) = (xs(&s), xs(&plain));
+    assert!((moved[1] - was[1] - 7.0).abs() < 0.01 && moved[2] == was[2], "{moved:?} {was:?}");
+    assert!(s.contains(" y=\"-5\"") && s.contains(">B</tspan>"), "{s}");
+    // small capitals are capitals of their own size
+    let sc = svg(&doc_with(TextObj::artistic("Ab", CharFormat { size: 20.0, small_caps: true, ..Default::default() }), red(), Affine::IDENTITY), true);
+    assert!(sc.contains(">A</tspan>") && sc.contains(">B</tspan>") && sc.contains("font-size=\"16\""), "{sc}");
+    // turned: only curves can show it
+    t.apply_format(1, 2, |f| f.char_angle = 30.0);
+    let s = svg(&doc_with(t, red(), Affine::IDENTITY), true);
+    assert!(!s.contains("<text") && s.contains("<path"), "{s}");
+}

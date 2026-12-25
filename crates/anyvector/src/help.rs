@@ -9,9 +9,9 @@ use std::path::PathBuf;
 
 /// The release notes of this version on this system (also shown by Help ▸ Updates).
 #[cfg(windows)]
-const RELEASE_NOTES: &str = include_str!("../../../docs/RELEASE-NOTES-0.7.1-windows.md");
+const RELEASE_NOTES: &str = include_str!("../../../docs/RELEASE-NOTES-0.8.0-windows.md");
 #[cfg(not(windows))]
-const RELEASE_NOTES: &str = include_str!("../../../docs/RELEASE-NOTES-0.1.2-linux.md");
+const RELEASE_NOTES: &str = include_str!("../../../docs/RELEASE-NOTES-0.2.0-linux.md");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -294,8 +294,10 @@ text. Choose the font and size in the property bar. <b>Text ▸ Fit Text to Path
 <p>Use <b>Object ▸ Order</b> to bring objects forward or back, <b>Object ▸ Align and Distribute</b> to line them up,
 <b>Object ▸ Group</b> (<kbd>Ctrl+G</kbd>) to keep them together, and the <b>Objects</b> docker for layers and pages.</p>
 <h2>9. Save</h2>
-<p><b>File ▸ Save</b> (<kbd>Ctrl+S</kbd>) keeps the drawing as a .cdr file. <b>Edit ▸ Undo</b> (<kbd>Ctrl+Z</kbd>)
-steps back; the <b>History</b> docker lists every step.</p>
+<p><b>File ▸ Save</b> (<kbd>Ctrl+S</kbd>) keeps the drawing as a .cdr file in AnyVector's own format, which CorelDRAW
+cannot open. For CorelDRAW, save a CMX copy too: choose the CMX type in <b>File ▸ Save As</b>, or click the button in the
+note that appears after saving. <b>Edit ▸ Undo</b> (<kbd>Ctrl+Z</kbd>) steps back; the <b>History</b> docker lists every
+step.</p>
 <h2>10. Export and print</h2>
 <p><b>File ▸ Export</b> (<kbd>Ctrl+E</kbd>) writes PDF, SVG, PNG, JPEG and other formats; <b>File ▸ Export For</b>
 has ready-made settings for the web and for print. <b>File ▸ Print</b> (<kbd>Ctrl+P</kbd>) prints with a preview.</p>

@@ -11,6 +11,12 @@ use crate::theme;
 use crate::ui::{self, bind, Face, Item, Kind, NO_SUB};
 use crate::widgets::{arrow_button, chevron, dropdown_button, icon_button_sized, vsep};
 use egui::{pos2, vec2, Popup, PopupCloseBehavior, Rect, Sense, Ui};
+use std::hash::{Hash, Hasher};
+
+/// The name of the bar whose items are being drawn: some fields are on more than one.
+pub fn current_bar() -> &'static str {
+    CURRENT_BAR.with(|c| c.get())
+}
 
 /// The reference bar of a toolbar.
 pub fn toolbar_bar(tb: Toolbar) -> Option<u16> {
@@ -73,6 +79,8 @@ fn button(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, on: bool, chec
         // a lock toggle shows the closed padlock while it is on, the open one while it is off
         let icon = match it.icon {
             "lock" | "unlock" if it.kind != Kind::Button => if checked { "lock" } else { "unlock" },
+            // Snap to guidelines, next to the button of the Guidelines docker: the magnet of that docker
+            "guidelines" if key8(it.id) == "77754a6b" => "snap",
             icon => icon,
         };
         return icon_button_sized(&mut app.icons, ui, icon, &tip, on, checked, s + 14.0, s);
@@ -196,6 +204,32 @@ pub fn strip(app: &mut AnyVectorApp, ui: &mut Ui, bar: u16) {
     strip_items(app, ui, b.id, b.name, look, &items);
 }
 
+/// A docked bar: the items that fit, and a "»" that opens the others (`crate::overflow`). `last`
+/// draws one more thing after the items; `tail` is the room the caller needs after the bar, and how
+/// much of it is blank at its end.
+pub fn docked(app: &mut AnyVectorApp, ui: &mut Ui, place: &'static str, bar: u16, last: Option<fn(&mut AnyVectorApp, &mut Ui)>, (tail, spare): (f32, f32)) {
+    static LAST: Item = Item { kind: Kind::Check, ..crate::customize::SEPARATOR };
+    let Some(b) = ui::bar(bar) else { return };
+    let mut items = crate::customize::items_of(&app.settings, b.id);
+    let own = items.len();
+    if last.is_some() {
+        items.extend([&crate::customize::SEPARATOR, &LAST]);
+    }
+    let look = crate::customize::look(&app.settings, crate::customize::look_key(b));
+    let ctx = ui::context_bit(app);
+    CURRENT_BAR.with(|c| c.set(b.name));
+    CURRENT_LOOK.with(|c| c.set(look));
+    // a word in the interface language: a font that is there only later (Chinese, Japanese) changes it
+    let word = ui.painter().layout_no_wrap("Options".into(), egui::FontId::proportional(12.5), theme::TEXT()).size().x;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (b.id, look.0, look.1.icon().to_bits(), &app.settings.language, word.to_bits(), ui.ctx().pixels_per_point().to_bits(), last.is_some()).hash(&mut h);
+    items.iter().for_each(|i| i.id.hash(&mut h));
+    crate::overflow::Strip { place, key: b.id, items: &items, own, look: h.finish(), tail, spare }.show(app, ui, &|app, ui, i| match last {
+        Some(f) if i > own => f(app, ui),
+        _ => item(app, ui, items[i], ctx),
+    });
+}
+
 /// A command bar the user made (Options ▸ Customization ▸ Command Bars ▸ New). An empty one
 /// says where its commands come from.
 pub fn custom_strip(app: &mut AnyVectorApp, ui: &mut Ui, key: &str) {
@@ -216,11 +250,23 @@ fn strip_items(app: &mut AnyVectorApp, ui: &mut Ui, key: &str, name: &'static st
     CURRENT_LOOK.with(|c| c.set(look));
     let area = ui.max_rect().intersect(ui.clip_rect());
     let mut rec = crate::customize::Recorder::new(app, ui, key, items.len(), area, false, false);
-    for (i, it) in items.iter().enumerate() {
-        let r = ui.scope(|ui| item(app, ui, it, ctx)).response.rect;
-        rec.item(ui.ctx(), i, r, it.id);
-    }
+    // in rows that fit, by the room the items took last time
+    let id = egui::Id::unique(("strip_cells", key));
+    let known = ui.data(|d| d.get_temp::<Vec<crate::overflow::Cell>>(id)).filter(|c| c.len() == items.len()).unwrap_or_else(|| vec![Default::default(); items.len()]);
+    let mut cells = known.clone();
+    let gap = ui.spacing().item_spacing.x;
+    ui.vertical(|ui| {
+        crate::overflow::draw_rows(ui, &known, 0, gap, area.width(), |ui, i| {
+            let (r, cell) = crate::overflow::measured(ui, items[i].kind, |ui| item(app, ui, items[i], ctx));
+            cells[i] = cell;
+            rec.item(ui.ctx(), i, r, items[i].id);
+        });
+    });
     rec.finish(ui.ctx());
+    if !cells.iter().zip(&known).all(|(a, b)| a.near(b)) {
+        ui.data_mut(|d| d.insert_temp(id, cells));
+        ui.ctx().request_discard("toolbar measured");
+    }
 }
 
 fn item(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, ctx: u32) {

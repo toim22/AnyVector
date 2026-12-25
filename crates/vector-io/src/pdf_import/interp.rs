@@ -908,7 +908,7 @@ impl<'p, 'a> Ctx<'p, 'a> {
         let coords = pdf.nums(d, b"Coords");
         let w = bb.width().max(1e-6);
         let h = bb.height().max(1e-6);
-        let unit = |p: Point| Point::new((p.x - bb.x0) / w, (p.y - bb.y0) / h);
+        let space = Affine::translate((bb.x0, bb.y0)) * Affine::scale_non_uniform(w, h);
         // sample positions (0..1 along the gradient), with the function's hard steps
         let mut ts: Vec<f64> = (0..=24).map(|i| i as f64 / 24.0).collect();
         if let Some(f) = &func {
@@ -927,16 +927,11 @@ impl<'p, 'a> Ctx<'p, 'a> {
             if coords.len() < 4 {
                 return None;
             }
-            let p0 = m * Point::new(coords[0], coords[1]);
-            let p1 = m * Point::new(coords[2], coords[3]);
-            let dd = p1 - p0;
-            let l2 = dd.hypot2().max(1e-12);
-            let v = Vec2::new(dd.x * w / l2, dd.y * h / l2);
-            let dv = v / v.hypot2().max(1e-12);
-            let s = unit(p0);
-            g = Gradient::linear(Color::BLACK, Color::WHITE);
-            g.start = s;
-            g.end = s + dv;
+            let (p0, p1) = (Point::new(coords[0], coords[1]), Point::new(coords[2], coords[3]));
+            let (o, line) = (m * p0, p1 - p0);
+            // the bands are square to the line where it was drawn, before `m`
+            let axes = (o, m * p1 - o, m * (p0 + Vec2::new(-line.y, line.x)) - o);
+            g = Gradient::on_page(GradientKind::Linear, vec![], axes, space);
             pos_of = Box::new(|t| t);
         } else {
             if coords.len() < 6 {
@@ -944,15 +939,18 @@ impl<'p, 'a> Ctx<'p, 'a> {
             }
             let (c0, r0, c1, r1) = (Point::new(coords[0], coords[1]), coords[2].max(0.0), Point::new(coords[3], coords[4]), coords[5].max(0.0));
             let big = r0.max(r1).max(1e-9);
-            let center = if r1 >= r0 { c1 } else { c0 };
-            let rd = big * scale_of(m);
-            let s = unit(m * center);
-            g = Gradient::radial(Color::BLACK, Color::WHITE);
-            g.start = s;
-            g.end = s + Vec2::new(rd / (w * h).sqrt(), 0.0);
+            let o = m * if r1 >= r0 { c1 } else { c0 };
+            // the circle on the page: the radius that lies level there, and the one square to it
+            // before `m`
+            let [a, b, k, d, ..] = m.as_coeffs();
+            let (u, v) = (Vec2::new(a, b) * big, Vec2::new(k, d) * big);
+            let (sin, cos) = (-u.y).atan2(v.y).sin_cos();
+            let (x, side) = (u * cos + v * sin, v * cos - u * sin);
+            let axes = if x.x < 0.0 { (o, -x, -side) } else { (o, x, side) };
+            g = Gradient::on_page(GradientKind::Elliptical, vec![], axes, space);
             pos_of = Box::new(move |t| (r0 + t * (r1 - r0)) / big);
         }
-        let mut stops: Vec<GradientStop> = ts.iter().map(|t| GradientStop { pos: pos_of(*t).clamp(0.0, 1.0), color: color_at(t0 + t * (t1 - t0)) }).collect();
+        let mut stops: Vec<GradientStop> = ts.iter().map(|t| GradientStop::new(pos_of(*t).clamp(0.0, 1.0), color_at(t0 + t * (t1 - t0)))).collect();
         stops.sort_by(|x, y| x.pos.partial_cmp(&y.pos).unwrap_or(std::cmp::Ordering::Equal));
         g.stops = simplify(stops);
         Some(Fill::Gradient(g))

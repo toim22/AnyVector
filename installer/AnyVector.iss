@@ -25,6 +25,9 @@
 #define AppPublisher "AnyVector Team"
 #define AppURL       "https://github.com/toim22/AnyVector"
 #define AppExe       "anyvector.exe"
+; the program's AppUserModelID (MODEL_ID in crates/anyvector/src/taskbar.rs). A window goes on the taskbar button of the
+; shortcut with the same id, and both show one icon
+#define AppModelId   "io.github.toim22.AnyVector"
 
 [Setup]
 ; the same AppId since the first version: every earlier version is replaced in place
@@ -83,11 +86,11 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 
 [Messages]
 english.WelcomeLabel1=Welcome to {#AppName} {#AppVersion}
-english.WelcomeLabel2=This will install {#AppName}, the vector graphics editor, on your computer.%n%nDraw illustrations, layouts and logos with precise vector tools, and save them as .cdr drawings.%n%nIt is recommended that you close all other applications before continuing.
+english.WelcomeLabel2=This will install {#AppName}, the vector graphics editor, on your computer.%n%nDraw illustrations, layouts and logos with precise vector tools. Drawings are saved as .cdr files in {#AppName}'s own format, which CorelDRAW cannot open; for CorelDRAW, save a CMX copy.%n%nIt is recommended that you close all other applications before continuing.
 english.FinishedHeadingLabel=Ready to take off
 english.FinishedLabel={#AppName} is installed on your computer. Open it from the Start menu.
 brazilianportuguese.WelcomeLabel1=Bem-vindo ao {#AppName} {#AppVersion}
-brazilianportuguese.WelcomeLabel2=Este assistente instala o {#AppName}, o editor de gráficos vetoriais, no seu computador.%n%nCrie ilustrações, layouts e logotipos com ferramentas vetoriais precisas e salve-os como desenhos .cdr.%n%nRecomenda-se fechar os outros aplicativos antes de continuar.
+brazilianportuguese.WelcomeLabel2=Este assistente instala o {#AppName}, o editor de gráficos vetoriais, no seu computador.%n%nCrie ilustrações, layouts e logotipos com ferramentas vetoriais precisas. Os desenhos são salvos como arquivos .cdr no formato próprio do {#AppName}, que o CorelDRAW não abre; para o CorelDRAW, salve uma cópia em CMX.%n%nRecomenda-se fechar os outros aplicativos antes de continuar.
 brazilianportuguese.FinishedHeadingLabel=Pronto para decolar
 brazilianportuguese.FinishedLabel=O {#AppName} está instalado no seu computador. Abra-o pelo menu Iniciar.
 
@@ -144,8 +147,10 @@ Source: "..\crates\vector-io\src\corel\palettes.rs"; DestDir: "{app}\legal"; Fla
 Source: "..\crates\anyvector\assets\legal\MPL-2.0.txt"; DestDir: "{app}\legal"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Vector graphics editor"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Vector graphics editor"; Tasks: desktopicon
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppModelId}"; Comment: "Vector graphics editor"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppModelId}"; Comment: "Vector graphics editor"; Tasks: desktopicon
+; the button of a user who pinned a version without the id: the running program would open a second one next to it
+Name: "{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppModelId}"; Comment: "Vector graphics editor"; Check: PinnedToTaskbar
 
 [Registry]
 ; the start language chosen on the Product language page (not by a silent setup: an update keeps the user's language)
@@ -161,6 +166,8 @@ Root: HKA; Subkey: "Software\Classes\.cdr\OpenWithProgids"; ValueName: "Vector.D
 Root: HKA; Subkey: "Software\Classes\.svg\OpenWithProgids"; ValueName: "Vector.SVG"; Flags: deletevalue dontcreatekey
 ; the document type every association points to
 Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing"; ValueType: string; ValueName: ""; ValueData: "{cm:CdrType}"; Flags: uninsdeletekey
+; (the files opened with it are listed on the taskbar button of the program with this id)
+Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "{#AppModelId}"
 Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\anyvector.ico"
 Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 ; registered application (lists AnyVector in Windows' "Open with" and Default apps)
@@ -175,11 +182,13 @@ Root: HKA; Subkey: "Software\Classes\.cdr"; ValueType: string; ValueName: ""; Va
 ; .vct: AnyVector's older drawing format
 Root: HKA; Subkey: "Software\Classes\.vct"; ValueType: string; ValueName: ""; ValueData: "AnyVector.Drawing.Vct"; Flags: uninsdeletevalue; Tasks: assocvct
 Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing.Vct"; ValueType: string; ValueName: ""; ValueData: "{cm:VctType}"; Flags: uninsdeletekey; Tasks: assocvct
+Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing.Vct"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "{#AppModelId}"; Tasks: assocvct
 Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing.Vct\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\anyvector.ico"; Tasks: assocvct
 Root: HKA; Subkey: "Software\Classes\AnyVector.Drawing.Vct\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: assocvct
 ; SVG: "Open with" only
 Root: HKA; Subkey: "Software\Classes\.svg\OpenWithProgids"; ValueType: string; ValueName: "AnyVector.SVG"; ValueData: ""; Flags: uninsdeletevalue; Tasks: assocsvg
 Root: HKA; Subkey: "Software\Classes\AnyVector.SVG"; ValueType: string; ValueName: ""; ValueData: "SVG image ({#AppName})"; Flags: uninsdeletekey; Tasks: assocsvg
+Root: HKA; Subkey: "Software\Classes\AnyVector.SVG"; ValueType: string; ValueName: "AppUserModelID"; ValueData: "{#AppModelId}"; Tasks: assocsvg
 Root: HKA; Subkey: "Software\Classes\AnyVector.SVG\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: assocsvg
 
 [Run]
@@ -242,6 +251,27 @@ begin
     Log('Kept the old folder ' + OldVectorDir + ' (it still has other files, or a file is in use)');
 end;
 
+// Whether AnyVector is pinned to the taskbar: Windows keeps a copy of the shortcut. A pin of another copy of the
+// program stays as it is. (Setup is a 32-bit program: for a shortcut into "Program Files" Windows tells it a path in
+// "Program Files (x86)", where nothing is.)
+function PinnedToTaskbar: Boolean;
+var
+  Link, Target: String;
+  Shell: Variant;
+begin
+  Result := False;
+  Link := ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\{#AppName}.lnk');
+  if not FileExists(Link) then
+    Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Target := Shell.CreateShortcut(Link).TargetPath;
+    Result := SameText(Target, ExpandConstant('{app}\{#AppExe}')) or not FileExists(Target);
+  except
+    Log('Could not read ' + Link + ': ' + GetExceptionMessage);
+  end;
+end;
+
 // Product language: the language AnyVector starts in, listed as in AnyVector (crates/anyvector/src/i18n.rs,
 // Lang::ALL), by its own name. Brazilian Portuguese when the setup runs in Portuguese, else Windows' display language.
 procedure AddLang(Code, Name: String);
@@ -302,6 +332,7 @@ begin
   AddLang('es-ES', 'Español');
   AddLang('sv-SE', 'Svenska');
   AddLang('tr-TR', 'Türkçe');
+  AddLang('eo', 'Esperanto');
   if ActiveLanguage = 'brazilianportuguese' then
     Pick := 'pt-BR'
   else

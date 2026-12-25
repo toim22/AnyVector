@@ -5,11 +5,11 @@ use super::{drop_mark, icon_button_resp, no_doc};
 use crate::app::AnyVectorApp;
 use crate::icons::Tone;
 use crate::menus::{item, separator};
-use crate::propbar::edit_sel;
+use crate::propbar::edit_whole;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
 use vector_core::document::ObjectStyle;
-use vector_core::{Fill, Style, Transparency};
+use vector_core::{Fill, ObjKind, Object, Style, Transparency};
 
 /// Selected row (the active docker tab blue).
 fn sel_fill() -> Color32 {
@@ -82,6 +82,29 @@ pub fn apply_style(to: &mut Style, s: &ObjectStyle) {
     }
 }
 
+/// Runs `f` on the objects of `o` a style of this kind goes to: a transparency to the object (a
+/// group fades as a whole), the others to the objects seen with that fill and outline (those of a
+/// group). A PowerClip takes all of them on its frame (#188).
+fn each_of(o: &mut Object, kind: u8, mut f: impl FnMut(&mut Object)) {
+    if kind == 3 {
+        o.edit_shown(f);
+    } else {
+        o.each_styled(&mut f);
+    }
+}
+
+/// The style a style of this kind is made from, for the same objects.
+fn style_of(o: &Object, kind: u8) -> Style {
+    if kind == 3 { o.shown().style.clone() } else { o.look().style.clone() }
+}
+
+/// The name of the style an object is linked to: its own link, else that of the object it is seen
+/// with.
+fn link_of(o: &Object) -> Option<&str> {
+    let own = (!matches!(o.kind, ObjKind::PowerClip { .. })).then_some(o.object_style.as_deref()).flatten();
+    own.or(o.look().object_style.as_deref())
+}
+
 fn unique_name(doc: &vector_core::Document, base: &str) -> String {
     (1..).map(|i| format!("{base} {i}")).find(|n| !doc.object_styles.iter().any(|s| &s.name == n)).unwrap_or_default()
 }
@@ -89,7 +112,7 @@ fn unique_name(doc: &vector_core::Document, base: &str) -> String {
 /// New Style (Outline / Fill / Transparency) or New Style Set: from the selection when there is
 /// one, else from the default properties of graphics.
 pub fn new_style(app: &mut AnyVectorApp, kind: u8) -> Option<usize> {
-    let base = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id)).map(|o| o.style.clone())).unwrap_or_else(|| app.ts.new_style());
+    let base = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id)).map(|o| style_of(o, kind))).unwrap_or_else(|| app.ts.new_style());
     let d = app.doc_mut()?;
     let name = unique_name(&d.doc, KINDS[kind as usize]);
     let i = d.modify(if kind == 0 { "New Style Set" } else { "New Style" }, |doc, _| {
@@ -104,9 +127,11 @@ pub fn new_style(app: &mut AnyVectorApp, kind: u8) -> Option<usize> {
 /// Apply a style to the selection; the objects keep a link to it.
 pub fn apply_to_selection(app: &mut AnyVectorApp, i: usize) {
     let Some(s) = app.doc().and_then(|d| d.doc.object_styles.get(i).cloned()) else { return };
-    edit_sel(app, "Apply Style", |o| {
-        apply_style(&mut o.style, &s);
-        o.object_style = Some(s.name.clone());
+    edit_whole(app, "Apply Style", |o| {
+        each_of(o, s.kind, |x| {
+            apply_style(&mut x.style, &s);
+            x.object_style = Some(s.name.clone());
+        })
     });
 }
 
@@ -114,8 +139,8 @@ pub fn apply_to_selection(app: &mut AnyVectorApp, i: usize) {
 pub fn linked_style(app: &AnyVectorApp) -> Option<usize> {
     let d = app.doc()?;
     let o = d.selection.first().and_then(|id| d.doc.find(*id))?;
-    let n = o.object_style.as_ref()?;
-    d.doc.object_styles.iter().position(|s| &s.name == n)
+    let n = link_of(o)?;
+    d.doc.object_styles.iter().position(|s| s.name == n)
 }
 
 /// Object ▸ Object Styles ▸ Apply to Style: the style takes the first selected object's
@@ -123,7 +148,8 @@ pub fn linked_style(app: &AnyVectorApp) -> Option<usize> {
 pub fn apply_to_style(app: &mut AnyVectorApp) {
     let Some(i) = linked_style(app) else { return };
     let Some(d) = app.doc_mut() else { return };
-    let Some(src) = d.selection.first().and_then(|id| d.doc.find(*id)).map(|o| o.style.clone()) else { return };
+    let kind = d.doc.object_styles[i].kind;
+    let Some(src) = d.selection.first().and_then(|id| d.doc.find(*id)).map(|o| style_of(o, kind)) else { return };
     d.modify("Apply to Style", |doc, _| {
         let s = &mut doc.object_styles[i];
         let mut st = s.style.clone();
@@ -149,16 +175,21 @@ pub fn apply_to_style(app: &mut AnyVectorApp) {
 pub fn revert_to_style(app: &mut AnyVectorApp) {
     let Some(i) = linked_style(app) else { return };
     let Some(s) = app.doc().map(|d| d.doc.object_styles[i].clone()) else { return };
-    edit_sel(app, "Revert to Style", |o| {
-        if o.object_style.as_deref() == Some(s.name.as_str()) {
-            apply_style(&mut o.style, &s);
-        }
+    edit_whole(app, "Revert to Style", |o| {
+        each_of(o, s.kind, |x| {
+            if x.object_style.as_deref() == Some(s.name.as_str()) {
+                apply_style(&mut x.style, &s);
+            }
+        })
     });
 }
 
 /// Object ▸ Object Styles ▸ Break Link to Style.
 pub fn break_link(app: &mut AnyVectorApp) {
-    edit_sel(app, "Break Link to Style", |o| o.object_style = None);
+    edit_whole(app, "Break Link to Style", |o| {
+        o.object_style = None;
+        o.each_styled(&mut |x| x.object_style = None);
+    });
 }
 
 pub fn object_styles(app: &mut AnyVectorApp, ui: &mut Ui) {
@@ -368,7 +399,9 @@ fn row(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut OsUi, sel: OsSel, depth: us
             if te.lost_focus() {
                 let n = text.trim().to_string();
                 st.rename = None;
-                rename_style(app, i, n);
+                if !crate::widgets::escaped(ui) {
+                    rename_style(app, i, n);
+                }
             } else {
                 crate::widgets::keep_focus(&te);
             }
@@ -441,7 +474,7 @@ fn row(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut OsUi, sel: OsSel, depth: us
 }
 
 /// The editor of a style: its outline, fill and transparency (`parts` of 0, 1, 2).
-fn editor(ui: &mut Ui, st: &mut OsUi, s: &mut Style, parts: &[usize], enabled: bool, (unit, dpi): (vector_core::Unit, f64)) -> bool {
+fn editor(ui: &mut Ui, st: &mut OsUi, s: &mut Style, parts: &[usize], enabled: bool, (unit, dpi): (vector_core::Unit, vector_core::units::Measure)) -> bool {
     let mut changed = false;
     ui.add_enabled_ui(enabled, |ui| {
         for &k in parts {
@@ -550,7 +583,7 @@ fn select_using(app: &mut AnyVectorApp, i: usize) {
     let Some(d) = app.doc_mut() else { return };
     let name = d.doc.object_styles[i].name.clone();
     let page = d.page;
-    let ids: Vec<_> = d.doc.layers_on_page(page).into_iter().flat_map(|(_, _, l)| l.objects.iter()).filter(|o| o.object_style.as_deref() == Some(name.as_str())).map(|o| o.id).collect();
+    let ids: Vec<_> = d.doc.layers_on_page(page).into_iter().flat_map(|(_, _, l)| l.objects.iter()).filter(|o| link_of(o) == Some(name.as_str())).map(|o| o.id).collect();
     d.selection = ids;
 }
 

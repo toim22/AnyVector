@@ -44,11 +44,12 @@ impl Recorder {
     }
 }
 
-/// Commands that make sense to record (no dialogs/recording control).
+/// Commands that make sense to record (no dialogs/recording control). Divide Rectangle is recorded
+/// with the numbers of its dialog.
 fn recordable(cmd: &Cmd) -> bool {
     !matches!(
         cmd,
-        Cmd::StartRecording | Cmd::PauseRecording | Cmd::StopRecording | Cmd::CancelRecording | Cmd::RecordTemporary | Cmd::RunTemporary | Cmd::ScriptEditor | Cmd::RunScript | Cmd::VsEditor | Cmd::Exit | Cmd::About
+        Cmd::StartRecording | Cmd::PauseRecording | Cmd::StopRecording | Cmd::CancelRecording | Cmd::RecordTemporary | Cmd::RunTemporary | Cmd::ScriptEditor | Cmd::RunScript | Cmd::VsEditor | Cmd::Exit | Cmd::About | Cmd::DivideRectangle
     )
 }
 
@@ -195,7 +196,7 @@ fn apply_ops(app: &mut AnyVectorApp, ops: Vec<Op>) {
                 d.modify("Script Fill", |doc, _| {
                     for id in sel {
                         if let Some(o) = doc.find_mut(id) {
-                            o.style.fill = vector_core::Fill::Solid(c);
+                            o.each_styled(&mut |o| o.style.fill = vector_core::Fill::Solid(c));
                         }
                     }
                 });
@@ -206,8 +207,10 @@ fn apply_ops(app: &mut AnyVectorApp, ops: Vec<Op>) {
                 d.modify("Script Outline", |doc, _| {
                     for id in sel {
                         if let Some(o) = doc.find_mut(id) {
-                            o.style.outline.color = c;
-                            o.style.outline.width = w;
+                            o.each_styled(&mut |o| {
+                                o.style.outline.color = c;
+                                o.style.outline.width = w;
+                            });
                         }
                     }
                 });
@@ -247,4 +250,14 @@ pub fn scripts_dir() -> std::path::PathBuf {
     let d = crate::settings::config_dir().join("Scripts");
     let _ = std::fs::create_dir_all(&d);
     d
+}
+
+/// Options ▸ Scripts ▸ Security: whether the script file `p` runs without asking.
+pub fn trusted(app: &AnyVectorApp, p: &std::path::Path) -> bool {
+    app.settings.trust_scripts || p.starts_with(scripts_dir())
+}
+
+/// What is asked before one that is not trusted runs.
+pub fn question(p: &std::path::Path) -> String {
+    format!("{} is outside the Scripts folder. Do you want to run it?", p.file_name().unwrap_or_default().to_string_lossy())
 }

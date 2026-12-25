@@ -225,7 +225,7 @@ impl PrintSettings {
 pub const DEFAULT_STYLE: &str = "Default";
 
 pub fn styles_dir() -> PathBuf {
-    crate::settings::config_dir().join("Print Styles")
+    crate::locations::dir(crate::locations::Place::PrintStyles)
 }
 
 /// The saved print styles, by name.
@@ -576,6 +576,7 @@ pub fn render_band(renderer: &mut vector_render::Renderer, jd: &JobDoc, sheet: &
 pub fn render_sheet(jd: &JobDoc, sheet: &Sheet, paper: &Paper, st: &PrintSettings, page_no: usize, dpi: f64) -> Option<tiny_skia::Pixmap> {
     let h = (paper.height * dpi / 72.0).round().max(1.0) as u32;
     let mut r = vector_render::Renderer::new();
+    let _screen = vector_core::cms::on_screen();
     render_band(&mut r, jd, sheet, paper, st, page_no, dpi, 0, h)
 }
 
@@ -703,7 +704,7 @@ pub fn page_range(s: &str, n: usize, parity: Parity) -> Vec<usize> {
 }
 
 #[cfg(windows)]
-pub use win::{default_printer, open_preferences, paper_for, printers, run_job};
+pub use win::{default_printer, open_preferences, paper_for, printers, run_job, send_raw};
 
 pub mod cups;
 
@@ -776,6 +777,23 @@ pub fn run_job(job: Job) -> Result<String, String> {
     let id = sent?;
     let total = n * copies;
     Ok(if id.is_empty() { format!("Sent {total} page(s) to {}", job.printer) } else { format!("Sent {total} page(s) to {} (job {id})", job.printer) })
+}
+
+/// Give data to the printer as they are, without its driver (Send to Cutter); see the Windows one.
+#[cfg(not(windows))]
+pub fn send_raw(printer: &str, title: &str, data: &[u8], took: &mut dyn FnMut(usize) -> bool) -> Result<bool, String> {
+    use std::io::Write;
+    let tmp = crate::platform::temp_dir().join(format!("cut-{}.plt", std::process::id()));
+    let _ = std::fs::remove_file(&tmp);
+    let mut opts = cups::Options::default();
+    opts.set("raw", "true");
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| f.write_all(data));
+    let sent = written.map_err(|e| format!("Could not write the print file: {e}")).and_then(|()| cups::submit(printer, 1, false, title, &opts, &tmp));
+    let _ = std::fs::remove_file(&tmp);
+    sent.map(|_| {
+        took(data.len());
+        true
+    })
 }
 
 /// `write_pdf` into a file.
@@ -1182,6 +1200,43 @@ mod win {
             Some(p) => format!("Printed {total} page(s) to {}", p.display()),
             None => format!("Sent {total} page(s) to {}", job.printer),
         })
+    }
+
+    /// Give data to the printer as they are, without its driver (Send to Cutter). `took` learns how many bytes went on each
+    /// time; when it says false the job is taken back, and the answer is false.
+    pub fn send_raw(printer: &str, title: &str, data: &[u8], took: &mut dyn FnMut(usize) -> bool) -> Result<bool, String> {
+        let (name, mut title, mut raw) = (wide(printer), wide(title), wide("RAW"));
+        let failed = || format!("The printer did not accept the job: {}", std::io::Error::last_os_error());
+        let mut h = PRINTER_HANDLE::default();
+        unsafe {
+            if OpenPrinterW(PCWSTR(name.as_ptr()), &mut h, None).is_err() {
+                return Err(format!("The printer \"{printer}\" is not available."));
+            }
+            let info = DOC_INFO_1W { pDocName: PWSTR(title.as_mut_ptr()), pOutputFile: PWSTR::null(), pDatatype: PWSTR(raw.as_mut_ptr()) };
+            let mut result = Ok(true);
+            if StartDocPrinterW(h, 1, &info) == 0 || !StartPagePrinter(h).as_bool() {
+                result = Err(failed());
+            }
+            let mut left = data;
+            while result == Ok(true) && !left.is_empty() {
+                let mut n = 0u32;
+                if !WritePrinter(h, left.as_ptr().cast(), left.len().min(1 << 16) as u32, &mut n).as_bool() || n == 0 {
+                    result = Err(failed());
+                } else {
+                    left = &left[n as usize..];
+                    result = Ok(took(n as usize));
+                }
+            }
+            if result == Ok(true) {
+                if !EndPagePrinter(h).as_bool() || !EndDocPrinter(h).as_bool() {
+                    result = Err(failed());
+                }
+            } else {
+                let _ = AbortPrinter(h);
+            }
+            let _ = ClosePrinter(h);
+            result
+        }
     }
 }
 

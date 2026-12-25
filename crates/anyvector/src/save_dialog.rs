@@ -4,7 +4,7 @@
 //! - Title / Subject / Rating (shell property fields, stored in the drawing's metadata)
 //! - "Embed color profiles (size)" check box and the "Color profiles:" summary
 //! - "Embed fonts (size)" check box
-//! - "Version:" combo box, with a note that AnyVector `.cdr` files do not open in CorelDRAW
+//! - "Version:" combo box, with a note on which one CorelDRAW opens
 //! - "Advanced..." button (optimize for speed/size, compression, thumbnail, presentation
 //!   attributes)
 //!
@@ -13,14 +13,19 @@
 
 use std::path::PathBuf;
 
-/// Under "Version:": what the version is, and how to get a file CorelDRAW opens.
-pub const CDR_NOTE: &str = "AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.";
+/// Under "Version:": how to get a file CorelDRAW opens.
+pub const CDR_NOTE: &str = "For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.";
 /// Shown instead of the drawing options when the type saves a copy.
 pub const COPY_NOTE: &str = "Saves a copy for other programs. The drawing keeps its own file.";
 
-/// Whether the drawing options (color profiles, fonts, version, Advanced) apply to `ext`.
+/// Whether the drawing options (color profiles, fonts, Advanced) apply to `ext`.
 pub fn has_drawing_options(ext: &str) -> bool {
     !vector_io::saves_a_copy(ext)
+}
+
+/// Whether `ext` has versions to choose from (see `settings::FILE_VERSIONS`).
+pub fn has_versions(ext: &str) -> bool {
+    ext == "cdr"
 }
 
 /// The options behind the "Advanced..." button (also on Options ▸ Document ▸ Save).
@@ -51,6 +56,23 @@ pub struct SaveRequest {
     pub versions: Vec<String>,
     pub version: usize,
     pub advanced: Advanced,
+}
+
+impl SaveRequest {
+    /// What the dialog returns when only the name and the type are chosen.
+    pub fn result(&self, path: PathBuf, type_index: usize) -> SaveResult {
+        SaveResult {
+            path,
+            type_index,
+            title: self.title.clone(),
+            subject: self.subject.clone(),
+            rating: self.rating,
+            embed_profiles: self.embed_profiles,
+            embed_fonts: self.embed_fonts,
+            version: self.version,
+            advanced: self.advanced,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -158,8 +180,11 @@ mod win {
     unsafe fn show_type_controls(c: &IFileDialogCustomize, ext: &str) {
         let native = has_drawing_options(ext);
         let state = |on: bool| if on { CDCS_ENABLEDVISIBLE } else { CDCS_INACTIVE };
-        for id in [ID_EMBED_PROFILES, ID_PROFILES_GROUP, ID_PROFILES_TEXT, ID_EMBED_FONTS, ID_VERSION_GROUP, ID_VERSION, ID_VERSION_NOTE, ID_ADVANCED] {
+        for id in [ID_EMBED_PROFILES, ID_PROFILES_GROUP, ID_PROFILES_TEXT, ID_EMBED_FONTS, ID_ADVANCED] {
             let _ = c.SetControlState(id, state(native));
+        }
+        for id in [ID_VERSION_GROUP, ID_VERSION, ID_VERSION_NOTE] {
+            let _ = c.SetControlState(id, state(has_versions(ext)));
         }
         let _ = c.SetControlState(ID_COPY_NOTE, state(!native));
     }
@@ -517,6 +542,7 @@ mod tests {
         assert_eq!(exts, ["cdr", "vct", "cmx", "pdf", "svg", "emf"]);
         let with: Vec<&str> = exts.iter().copied().filter(|e| has_drawing_options(e)).collect();
         assert_eq!(with, ["cdr", "vct"]);
+        assert_eq!(exts.iter().filter(|e| has_versions(e)).count(), 1);
         // the types say what they are: AnyVector's own, or a copy CorelDRAW opens
         assert!(vector_io::SAVE_TYPES[0].name.contains("AnyVector") && !vector_io::SAVE_TYPES[0].name.contains("CorelDRAW"));
         assert!(vector_io::SAVE_TYPES[2].name.contains("CorelDRAW-compatible"));

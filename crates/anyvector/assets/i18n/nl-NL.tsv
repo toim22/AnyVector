@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	Kies uw cloudsynchronisatie
 The file {} no longer exists.	Het bestand {} bestaat niet meer.
 the cloud folder	de cloudmap
 Templates	Sjablonen
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW-sjabloon (*.cdrt;*.cdt)
 Template saved	Sjabloon opgeslagen
 Save As Template	Opslaan als sjabloon
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	TWAIN-bronnen worden niet ondersteund. Kies WIA-bron selecteren: scanners en camera's met een WIA-stuurprogramma worden via Windows Image Acquisition opgehaald.
@@ -2879,7 +2878,6 @@ Get Started	Aan de slag
 What's New	Wat is er nieuw
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	Menu's, snelmenu's, werkbalken, de hulpmiddelenset en elke eigenschappenbalk volgen de referentie-indeling
 The Welcome Screen with Get Started, Workspace and What's New	Het welkomstscherm met Aan de slag, Werkruimte en Wat is er nieuw
-CDR drawing format (.cdr); the older .vct format still opens	CDR-tekenindeling (.cdr); de oudere .vct-indeling kan nog steeds worden geopend
 PDF, SVG and bitmap export	Exporteren naar PDF, SVG en bitmap
 PowerTRACE bitmap tracing	Bitmaps overtrekken met PowerTRACE
 Scripting with recording	Scripts met opname
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	Sleep vanaf een object om het te extruderen
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	Klik op een object en kies een transparantietype op de eigenschappenbalk; sleep om een verlooptransparantie in te stellen
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	Klik om een kleur te bemonsteren; klik daarna op een object om deze toe te passen (Shift+klik past toe op de omtrek)
 Click an object to copy its properties, then click other objects to apply them	Klik op een object om de eigenschappen ervan te kopiëren en klik daarna op andere objecten om ze toe te passen
-Click an object to select it; drag to set a gradient fill	Klik op een object om het te selecteren; sleep om een verloopvulling in te stellen
 Click an object to create a mesh; click a patch and choose a color from the palette	Klik op een object om een mesh te maken; klik op een vlak en kies een kleur uit het palet
 Click inside an enclosed area to create a filled object	Klik binnen een ingesloten gebied om een gevuld object te maken
 Drag to paint with realistic brush strokes	Sleep om met realistische penseelstreken te schilderen
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	geen CorelDRAW-tekening
 the CorelDRAW drawing is empty or damaged	de CorelDRAW-tekening is leeg of beschadigd
 the CorelDRAW drawing has no pages	de CorelDRAW-tekening heeft geen pagina's
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW-sjabloon (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} is geopend met deze verschillen ten opzichte van het origineel:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	Weggelaten: {} object(en) van een soort die AnyVector nog niet leest (type {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	Textuur "{}" staat niet in de textuurbibliotheek van CorelDRAW en wordt daarom als eenvoudige textuur weergegeven ({} vulling(en))
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - Met CorelDRAW compatibele kopie (*
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format, kopie (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics, kopie (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile, kopie (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector-.cdr-bestanden worden geopend in AnyVector. Sla op als CMX, PDF, SVG of EMF om ze in CorelDRAW te openen.
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	Kies voor CorelDRAW de versie ervan (nieuw: controleer het bestand daar) of sla op als CMX, PDF, SVG of EMF.
 Saves a copy for other programs. The drawing keeps its own file.	Slaat een kopie op voor andere programma's. De tekening houdt haar eigen bestand.
 Saving a .cdr drawing that CorelDRAW cannot open	Een .cdr-tekening opslaan die CorelDRAW niet kan openen
 Remind me that CorelDRAW cannot open AnyVector .cdr files	Mij eraan herinneren dat CorelDRAW AnyVector-.cdr-bestanden niet kan openen
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW kan dit bestand niet openen: AnyVector-.cdr-bestanden worden geopend in AnyVector.
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	Als u de tekening in CorelDRAW wilt openen, kiest u Bestand ▸ Opslaan als en dan CMX (compatibel met CorelDRAW), PDF, SVG of EMF.
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	Deze melding verschijnt maar één keer. Zet haar weer aan via Extra ▸ Opties ▸ AnyVector ▸ Opslaan.
 {} was saved with these differences from the drawing:	{} is opgeslagen met deze verschillen ten opzichte van de tekening:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} is niet door AnyVector of CorelDRAW geschreven, of is beschadigd.
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	Komt het uit een ander programma, open dan in plaats daarvan een PDF-, SVG- of EPS-kopie ervan.
@@ -5752,3 +5745,167 @@ Click a node of the start object	Klik op een knooppunt van het beginobject
 Click the matching node of the end object	Klik op het bijbehorende knooppunt van het eindobject
 Child {}{} on {}	Onderliggend object: {}{} op {}
 Tracing the bitmap... {}%	Bitmap wordt overgetrokken... {}%
+Not available yet	Nog niet beschikbaar
+Asked for the first time it is needed	Wordt gevraagd zodra die voor het eerst nodig is
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	De map {} ontbreekt of kan niet worden geopend. AnyVector gebruikt {} totdat deze terug is.
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	De map {} ontbreekt of kan niet worden geopend. AnyVector vraagt om een map wanneer die nodig is.
+The settings could not be saved: what you change lasts until AnyVector closes.	De instellingen kunnen niet worden opgeslagen: wat u wijzigt, geldt tot AnyVector wordt gesloten.
+The name of this folder can't be kept in the settings. Choose another folder.	De naam van deze map kan niet in de instellingen worden bewaard. Kies een andere map.
+More items	Meer items
+Nothing would be left, so nothing was changed	Er zou niets overblijven, dus er is niets gewijzigd
+The parts of a blend can't be shaped on their own: break the blend apart first	De delen van een overvloeiing kunnen niet afzonderlijk worden vormgegeven: splits de overvloeiing eerst op
+The object clicked isn't in the same group as the selected one	Het aangeklikte object zit niet in dezelfde groep als het geselecteerde object
+&Break Contour Apart	Contour &opsplitsen
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector slaat tekeningen op in een eigen .cdr-indeling, die CorelDRAW niet kan openen.
+For CorelDRAW, save a CMX copy next to the drawing.	Sla voor CorelDRAW een CMX-kopie op naast de tekening.
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	Verzend een CMX-kopie als de tekening voor iemand is die CorelDRAW gebruikt.
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	De kopie bevat alle pagina's met hun vormen, kleuren en omtrekken. Tekst wordt omgezet in krommen; bitmaps en transparantie worden weggelaten.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} is door CorelDRAW opgeslagen. Als AnyVector dit bestand vervangt, kan CorelDRAW het niet meer openen.
+Don't show this again	Niet meer weergeven
+Save CMX Copy	CMX-kopie opslaan
+Send CMX Copy	CMX-kopie verzenden
+Send Drawing	Tekening verzenden
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector- of CorelDRAW-tekening (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector- of CorelDRAW-sjabloon (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector-sjabloon (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	De eigen tekenindeling van AnyVector (.cdr) en CMX-kopieën die CorelDRAW kan openen
+Effects were converted to curves.	Effecten zijn omgezet in krommen.
+Elliptical, conical and rectangular fountain fills may look different.	Elliptische, conische en rechthoekige verloopvullingen kunnen er anders uitzien.
+Painterly brush strokes were replaced by plain outlines.	Schilderachtige penseelstreken zijn vervangen door gewone omtrekken.
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	Sleep op een object om een verloopvulling in te stellen; dubbelklik op de lijn om een kleurknooppunt toe te voegen, dubbelklik op een knooppunt om het te verwijderen; Ctrl beperkt de hoek
+The first and the last color of a fountain fill can't be removed.	De eerste en de laatste kleur van een verloopvulling kunnen niet worden verwijderd.
+Rotate Guideline	Hulplijn draaien
+{} guidelines selected	{} hulplijnen geselecteerd
+2 Points	2 punten
+Angle and 1 Point	Hoek en 1 punt
+Guideline color:	Hulplijnkleur:
+Preset guideline color:	Kleur van vooringestelde hulplijnen:
+One inch margins	Marges van één inch
+Bleed area	Afloopgebied
+Page borders	Paginaranden
+Printable area	Afdrukbaar gebied
+Three column newsletter	Nieuwsbrief met drie kolommen
+Basic grid	Basisraster
+Upper left grid	Raster linksboven
+(Perspective)	(Perspectief)
+Perspectives:	Perspectieven:
+Edit Perspective	Perspectief bewerken
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	Alineatekst, tabellen, symbolen, overvloeiingen, maatlijnen en verbindingslijnen kunnen niet in perspectief worden gezet.
+Drawing Scale	Tekenschaal
+Drawing Scale/Resolution	Tekenschaal/resolutie
+Drawing scale/resolution	Tekenschaal/resolutie
+Pixels have no drawing scale: choose another drawing unit to use one.	Pixels hebben geen tekenschaal: kies een andere tekeneenheid om er een te gebruiken.
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	Kies een schaal of typ er zelf een, de pagina eerst: 1:75, 5 cm = 1 m of 1/4" = 1'.
+No matching fonts	Geen overeenkomende lettertypen
+Send to Cutter...	Verzenden naar snijplotter...
+Send to Cutter	Verzenden naar snijplotter
+Send the lines of the drawing to a vinyl cutter or plotter	De lijnen van de tekening verzenden naar een snijplotter of plotter
+Cutter	Snijplotter
+Cutter:	Snijplotter:
+Job	Taak
+Connection	Verbinding
+Connection:	Verbinding:
+Cut:	Snijden:
+Cut contour lines	Snijcontourlijnen
+Fill type:	Type vulling:
+Outlines only	Alleen omtrekken
+Filled objects as outlines	Gevulde objecten als omtrekken
+Gap:	Tussenruimte:
+Text is cut as curves. Bitmaps are left out.	Tekst wordt als krommen gesneden. Bitmaps worden weggelaten.
+Blade offset:	Mesoffset:
+Overcut:	Oversnijding:
+Cut inner shapes first	Binnenste vormen eerst snijden
+Speed:	Snelheid:
+Force:	Mesdruk:
+Plotter default	Standaard van de plotter
+Curve resolution:	Resolutie krommen:
+Plotter units:	Plottereenheden:
+per inch	per inch
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	Het mes gaat met de mesoffset voorbij de hoek en draait daar. Laat de offset op 0 staan als de snijplotter dit zelf doet.
+(no printer)	(geen printer)
+The cutter gets the job as it is, not through its printer driver.	De snijplotter krijgt de taak zoals deze is, niet via het printerstuurprogramma.
+Port:	Poort:
+Baud rate:	Baudrate:
+Parity:	Pariteit:
+Handshake:	Handshake:
+No parity	Geen pariteit
+Even parity	Even pariteit
+Odd parity	Oneven pariteit
+Hardware (RTS/CTS)	Hardware (RTS/CTS)
+Software (XON/XOFF)	Software (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 databits, 1 stopbit. De snijplotter moet op dezelfde waarden zijn ingesteld.
+Address:	Adres:
+Device file:	Apparaatbestand:
+Device file	Apparaatbestand
+Printer	Printer
+Serial port	Seriële poort
+Network	Netwerk
+Plotter file (*.plt)	Plotterbestand (*.plt)
+You choose the file each time you send.	U kiest het bestand telkens wanneer u verzendt.
+(none found)	(niets gevonden)
+There is nothing to cut.	Er is niets om te snijden.
+Cut length:	Snijlengte:
+Without cutting:	Zonder snijden:
+Stop	Stoppen
+Set up the connection of the cutter first.	Stel eerst de verbinding van de snijplotter in.
+Stopping...	Bezig met stoppen...
+Waiting for "{}"...	Wachten op "{}"...
+Sending to "{}"...	Bezig met verzenden naar "{}"...
+Sent to "{}".	Verzonden naar "{}".
+Stopped sending to "{}".	Verzenden naar "{}" gestopt.
+Delete the settings of "{}"?	Instellingen van "{}" verwijderen?
+The job could not be sent.	De taak kon niet worden verzonden.
+The connection to the cutter was lost:	De verbinding met de snijplotter is verbroken:
+The file could not be written:	Het bestand kon niet worden geschreven:
+There is no "{}" in the network:	Er is geen "{}" in het netwerk:
+No answer from "{}". Is the cutter switched on and in the same network?	Geen antwoord van "{}". Staat de snijplotter aan en zit deze in hetzelfde netwerk?
+There is no "{}" on this computer. Is the cutter connected and switched on?	Er is geen "{}" op deze computer. Is de snijplotter aangesloten en ingeschakeld?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	U mag "{}" niet gebruiken. Voeg uw gebruiker toe aan de groep "{}" en meld u daarna af en weer aan.
+"{}" could not be opened:	"{}" kon niet worden geopend:
+Another program is using "{}".	Een ander programma gebruikt "{}".
+Toggle View	Weergave wisselen
+Quick Dimensions	Snelle maatvoering
+Divide Rectangle	Rechthoek verdelen
+The spacing leaves no room for the rectangles.	De afstand laat geen ruimte over voor de rechthoeken.
+Area:	Oppervlakte:
+Outline length:	Omtreklengte:
+Distribute Left	Links verdelen
+Distribute Centers Horizontally	Middelpunten horizontaal verdelen
+Distribute Right	Rechts verdelen
+Distribute Spacing Horizontally	Afstand horizontaal verdelen
+Distribute Top	Boven verdelen
+Distribute Centers Vertically	Middelpunten verticaal verdelen
+Distribute Bottom	Onder verdelen
+Distribute Spacing Vertically	Afstand verticaal verdelen
+Gift Voucher Card	Cadeaubonkaart
+Folded Card	Gevouwen kaart
+4 Gift Vouchers	4 cadeaubonnen
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Vier A5-vlakken met een titel en regels voor de waarde, de namen en de datum. Druk dubbelzijdig af op een A4-vel, omgeslagen langs de korte zijde, en vouw het één keer.
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Vier lege A5-vlakken. Druk dubbelzijdig af op een A4-vel, omgeslagen langs de korte zijde, en vouw het één keer.
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	Vier A6-bonnen op één A4-vel, met snijtekens voor de twee sneden.
+Back and Front	Achterkant en voorkant
+Inside Pages	Binnenkant
+Gift Voucher	Cadeaubon
+Value:\nTo:\nFrom:\nValid until:	Waarde:\nVoor:\nVan:\nGeldig tot:
+Opening {}...	{} openen...
+the file is damaged	het bestand is beschadigd
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector kan op deze computer geen venster openen. Een nieuwer stuurprogramma voor de grafische kaart kan helpen.
+&Break Extrude Group Apart	Extrusiegroep &opsplitsen
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	Sleep vanaf een object om het te extruderen; sleep de x om het verdwijnpunt te verplaatsen en de schuifregelaar om de diepte te wijzigen; klik nogmaals op het object om de extrusie te draaien
+Open File	Bestand openen
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} kan een programma bevatten. Open dit bestand alleen als u de maker van deze tekening vertrouwt.
+Do you want to open it?	Wilt u dit bestand openen?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 en nieuwer (experimenteel)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW toont {} met deze verschillen ten opzichte van de tekening:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	Het deel voor CorelDRAW kon niet worden gemaakt: CorelDRAW zal dit bestand niet openen.
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	Dit is omgezet in bitmaps: slag- en binnenschaduwen, lenzen, afschuiningen, bitmapeffecten, penseelstreken, patroon- en gaasvullingen, sommige verloopvullingen en transparanties.
+Merge modes were left out.	Samenvoegmodi zijn weggelaten.
+Hidden objects were left out.	Verborgen objecten zijn weggelaten.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} is door CorelDRAW opgeslagen. Als AnyVector dit bestand vervangt, vindt CorelDRAW er de tekst als krommen en de effecten als bitmaps in, en gaat verloren wat AnyVector er niet in kent.
+Master layers became layers of each page.	Masterlagen zijn lagen van elke pagina geworden.
+Spot colors became plain colors.	Steunkleuren zijn gewone kleuren geworden.
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	Koppelingen, opmerkingen, objectgegevens, paginanamen en welke afzonderlijke objecten vergrendeld zijn of niet worden afgedrukt, zijn weggelaten.
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	CorelDRAW heeft deze tekening na AnyVector opgeslagen. Wat voor CorelDRAW is omgezet (tekst in krommen, effecten in bitmaps), blijft zo, en wat is weggelaten (verborgen objecten, koppelingen, opmerkingen, objectgegevens, paginanamen), is verloren.
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	CorelDRAW heeft {} opgeslagen nadat het hier is geopend. Als AnyVector het vervangt, gaat verloren wat CorelDRAW heeft opgeslagen.
+CorelDRAW will not open the new file.	CorelDRAW zal het nieuwe bestand niet openen.
+{} is outside the Scripts folder. Do you want to run it?	{} staat buiten de map Scripts. Wilt u het uitvoeren?

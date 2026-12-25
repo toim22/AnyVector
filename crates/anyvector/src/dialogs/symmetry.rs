@@ -25,7 +25,8 @@ pub struct SymEdit {
     /// editing and join it.
     pub ids: Vec<ObjId>,
     pub first_new: ObjId,
-    pub page: usize,
+    /// The id of the page: pages can be added, moved and deleted meanwhile.
+    pub page: u64,
     /// The group being edited (a new symmetry has none yet).
     pub group: Option<ObjId>,
     pub show_lines: bool,
@@ -115,8 +116,8 @@ pub fn create_symmetry(app: &mut AnyVectorApp) {
     }
     let center = d.selection_bounds().map(|b| Point::new(b.x1, b.center().y)).unwrap_or_else(|| d.page_ref().rect().center());
     let first_new = d.doc.new_id();
-    d.symmetry_edit = Some(SymEdit { lines: 1, center, angle: 90.0, ids: d.selection.clone(), first_new, page: d.page, group: None, show_lines: true });
-    d.cache.key = 0;
+    d.symmetry_edit = Some(SymEdit { lines: 1, center, angle: 90.0, ids: d.selection.clone(), first_new, page: d.page_ref().id, group: None, show_lines: true });
+    symmetry_changed(d);
 }
 
 /// Object ▸ Symmetry ▸ Edit Symmetry: the primary objects can be edited; the copies follow.
@@ -136,36 +137,67 @@ pub fn edit_symmetry(app: &mut AnyVectorApp) {
         sel.clear();
     });
     let first_new = d.doc.new_id();
-    d.symmetry_edit = Some(SymEdit { lines: *lines, center: Point::new(center[0], center[1]), angle: *angle, ids, first_new, page, group: Some(id), show_lines: true });
+    d.symmetry_edit = Some(SymEdit { lines: *lines, center: Point::new(center[0], center[1]), angle: *angle, ids, first_new, page: d.page_ref().id, group: Some(id), show_lines: true });
     d.cache.key = 0;
 }
 
+/// The mirror copies are others now: there is something to save when the symmetry being edited has objects.
+fn symmetry_changed(d: &mut DocView) {
+    if d.symmetry_edit.as_ref().is_some_and(|se| !sym_members(&d.doc, se).is_empty()) {
+        d.history.touch();
+    }
+    d.cache.key = 0;
+}
+
+/// Where the page with this id is now.
+fn page_at(doc: &Document, id: u64) -> Option<usize> {
+    doc.pages.iter().position(|p| p.id == id)
+}
+
+/// The id of the group being edited, or a new one: undo can have brought that group back.
+fn group_id(doc: &mut Document, group: Option<ObjId>) -> ObjId {
+    group.filter(|id| doc.find(*id).is_none()).unwrap_or_else(|| doc.new_id())
+}
+
 /// The objects of the symmetry being edited.
-fn sym_members(d: &DocView, se: &SymEdit) -> Vec<ObjId> {
-    d.doc.pages.get(se.page).map(|p| p.layers.iter().flat_map(|l| l.objects.iter()).filter(|o| se.ids.contains(&o.id) || o.id > se.first_new).map(|o| o.id).collect()).unwrap_or_default()
+fn sym_members(doc: &Document, se: &SymEdit) -> Vec<ObjId> {
+    doc.pages.iter().find(|p| p.id == se.page).map(|p| p.layers.iter().flat_map(|l| l.objects.iter()).filter(|o| se.ids.contains(&o.id) || o.id > se.first_new).map(|o| o.id).collect()).unwrap_or_default()
 }
 
 /// Object ▸ Symmetry ▸ Finish Editing Symmetry.
 pub fn finish_symmetry(app: &mut AnyVectorApp) {
     let Some(d) = app.doc_mut() else { return };
-    let Some(se) = d.symmetry_edit.take() else { return };
-    let members = sym_members(d, &se);
+    let Some(se) = d.symmetry_edit.clone() else { return };
     d.modify("Finish Editing Symmetry", |doc, sel| {
-        let (prim, at) = take_objects(doc, se.page, |o| members.contains(&o.id));
-        let Some(at) = at else { return };
-        let id = se.group.unwrap_or_else(|| doc.new_id());
-        let g = symmetry_group(doc, id, prim, se.lines, se.center, se.angle);
-        insert_at(doc, se.page, at, vec![g]);
-        *sel = vec![id];
+        if let Some(id) = make_symmetry(doc, &se) {
+            *sel = vec![id];
+        }
     });
+    d.symmetry_edit = None;
     d.cache.key = 0;
+}
+
+/// Makes the symmetry being edited out of its objects, when there are any.
+pub(crate) fn make_symmetry(doc: &mut Document, se: &SymEdit) -> Option<ObjId> {
+    let page = page_at(doc, se.page)?;
+    let members = sym_members(doc, se);
+    let (prim, at) = take_objects(doc, page, |o| members.contains(&o.id));
+    let at = at?;
+    let id = group_id(doc, se.group);
+    let g = symmetry_group(doc, id, prim, se.lines, se.center, se.angle);
+    insert_at(doc, page, at, vec![g]);
+    Some(id)
 }
 
 /// Object ▸ Symmetry ▸ Remove Symmetry: only the primary objects stay.
 pub fn remove_symmetry(app: &mut AnyVectorApp) {
     let Some(d) = app.doc_mut() else { return };
     if let Some(se) = d.symmetry_edit.take() {
-        d.selection = sym_members(d, &se);
+        d.selection = sym_members(&d.doc, &se);
+        // (a file saved in the middle of the editing has the symmetry)
+        if !d.selection.is_empty() {
+            d.history.touch();
+        }
         d.cache.key = 0;
         return;
     }
@@ -253,7 +285,10 @@ pub struct PerspEdit {
     pub planes: Vec<(ObjId, u8)>,
     /// Objects with a higher id appeared since the last frame: they go on the current plane.
     pub last_seen: ObjId,
-    pub page: usize,
+    /// An id of its own, taken when the editing began.
+    pub started: ObjId,
+    /// The id of the page.
+    pub page: u64,
     pub group: Option<ObjId>,
 }
 
@@ -385,7 +420,7 @@ pub fn draw_in_perspective(app: &mut AnyVectorApp) {
     d.selection.clear();
     let f = d.page_ref().rect();
     let last_seen = d.doc.new_id();
-    d.persp_edit = Some(PerspEdit { kind: 0, field: f, horizon: f.y0 + f.height() * 0.4, plane: 1, planes: vec![], last_seen, page: d.page, group: None });
+    d.persp_edit = Some(PerspEdit { kind: 0, field: f, horizon: f.y0 + f.height() * 0.4, plane: 1, planes: vec![], last_seen, started: last_seen, page: d.page_ref().id, group: None });
     d.cache.key = 0;
 }
 
@@ -405,34 +440,45 @@ pub fn edit_perspective(app: &mut AnyVectorApp) {
     });
     let last_seen = d.doc.new_id();
     let field = Rect::new(field[0], field[1], field[2], field[3]);
-    d.persp_edit = Some(PerspEdit { kind, field, horizon, plane: 1, planes, last_seen, page, group: Some(id) });
+    d.persp_edit = Some(PerspEdit { kind, field, horizon, plane: 1, planes, last_seen, started: last_seen, page: d.page_ref().id, group: Some(id) });
     d.cache.key = 0;
 }
 
 /// Finish drawing in perspective: the flat objects become the perspective group.
 pub fn finish_perspective(app: &mut AnyVectorApp) {
     let Some(d) = app.doc_mut() else { return };
-    let Some(pe) = d.persp_edit.take() else { return };
+    let Some(pe) = d.persp_edit.clone() else { return };
     d.modify("Draw in Perspective", |doc, sel| {
-        let (flat, at) = take_objects(doc, pe.page, |o| pe.planes.iter().any(|(id, _)| *id == o.id));
-        let Some(at) = at else { return };
-        let mut kids = vec![];
-        let mut flats = vec![];
-        for o in flat {
-            let plane = pe.planes.iter().find(|(id, _)| *id == o.id).map(|x| x.1).unwrap_or(0);
-            let nid = doc.new_id();
-            kids.push(project_object(pe.kind, pe.field, pe.horizon, plane, &o, nid));
-            flats.push((plane, o));
+        if let Some(id) = make_perspective(doc, &pe) {
+            *sel = vec![id];
         }
-        let id = pe.group.unwrap_or_else(|| doc.new_id());
-        let mut g = Object::new(id, ObjKind::Group(kids), Affine::IDENTITY, Style::default());
-        g.name = "Perspective Group".into();
-        let f = pe.field;
-        g.special = Some(Special::Perspective { kind: pe.kind, field: [f.x0, f.y0, f.x1, f.y1], horizon: pe.horizon, flats });
-        insert_at(doc, pe.page, at, vec![g]);
-        *sel = vec![id];
     });
+    d.persp_edit = None;
     d.cache.key = 0;
+}
+
+/// Makes the perspective group being drawn or edited out of its flat objects, when there are any.
+pub(crate) fn make_perspective(doc: &mut Document, pe: &PerspEdit) -> Option<ObjId> {
+    // (an object drawn a moment ago isn't in the list yet, see `floating_bars`)
+    let plane_of = |id: ObjId| pe.planes.iter().find(|(x, _)| *x == id).map(|x| x.1).or((id > pe.last_seen).then_some(pe.plane));
+    let page = page_at(doc, pe.page)?;
+    let (flat, at) = take_objects(doc, page, |o| plane_of(o.id).is_some());
+    let at = at?;
+    let mut kids = vec![];
+    let mut flats = vec![];
+    for o in flat {
+        let plane = plane_of(o.id).unwrap_or(0);
+        let nid = doc.new_id();
+        kids.push(project_object(pe.kind, pe.field, pe.horizon, plane, &o, nid));
+        flats.push((plane, o));
+    }
+    let id = group_id(doc, pe.group);
+    let mut g = Object::new(id, ObjKind::Group(kids), Affine::IDENTITY, Style::default());
+    g.name = "Perspective Group".into();
+    let f = pe.field;
+    g.special = Some(Special::Perspective { kind: pe.kind, field: [f.x0, f.y0, f.x1, f.y1], horizon: pe.horizon, flats });
+    insert_at(doc, page, at, vec![g]);
+    Some(id)
 }
 
 /// Right-click ▸ Move to Plane: the selected objects go on another plane.
@@ -446,6 +492,8 @@ pub fn move_to_plane(app: &mut AnyVectorApp, plane: u8) {
             None => pe.planes.push((id, plane)),
         }
     }
+    // (to be saved)
+    d.history.touch();
     d.cache.key = 0;
 }
 
@@ -456,16 +504,17 @@ pub fn move_to_plane(app: &mut AnyVectorApp, plane: u8) {
 pub fn floating_bars(app: &mut AnyVectorApp, ctx: &Context) {
     let Some(ai) = app.active.filter(|a| *a < app.docs.len()) else { return };
     let pos = app.docs[ai].canvas_rect.min + egui::vec2(12.0, 12.0);
-    let (unit, dpi) = (app.docs[ai].doc.settings.unit, app.docs[ai].doc.settings.dpi);
+    let (unit, dpi) = (app.docs[ai].doc.settings.unit, app.docs[ai].doc.settings.measure());
     if app.docs[ai].symmetry_edit.is_some() {
         let mut finish = false;
         let mut remove = false;
+        let mut changed = false;
         egui::Area::new(egui::Id::unique("symmetry_bar")).fixed_pos(pos).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let d = &mut app.docs[ai];
                     let Some(se) = d.symmetry_edit.as_mut() else { return };
-                    let before = (se.lines, se.angle, se.center, se.show_lines);
+                    let before = (se.lines, se.angle, se.center);
                     ui.label("Mirror lines:");
                     ui.add(egui::DragValue::new(&mut se.lines).range(1..=12));
                     ui.label("Angle of rotation:");
@@ -473,12 +522,13 @@ pub fn floating_bars(app: &mut AnyVectorApp, ctx: &Context) {
                     let k = 1.0 / unit.points_per_unit(dpi).max(1e-9);
                     let (mut x, mut y) = (se.center.x * k, se.center.y * k);
                     ui.label("X:");
-                    ui.add(egui::DragValue::new(&mut x).speed(0.1).suffix(format!(" {}", unit.suffix())));
+                    let moved = ui.add(egui::DragValue::new(&mut x).speed(0.1).suffix(format!(" {}", unit.suffix()))).changed();
                     ui.label("Y:");
-                    ui.add(egui::DragValue::new(&mut y).speed(0.1).suffix(format!(" {}", unit.suffix())));
-                    se.center = Point::new(x / k, y / k);
-                    ui.checkbox(&mut se.show_lines, "Show symmetry lines");
-                    if before != (se.lines, se.angle, se.center, se.show_lines) {
+                    if ui.add(egui::DragValue::new(&mut y).speed(0.1).suffix(format!(" {}", unit.suffix()))).changed() || moved {
+                        se.center = Point::new(x / k, y / k);
+                    }
+                    changed = before != (se.lines, se.angle, se.center);
+                    if ui.checkbox(&mut se.show_lines, "Show symmetry lines").changed() {
                         d.cache.key = 0;
                     }
                     ui.separator();
@@ -487,6 +537,9 @@ pub fn floating_bars(app: &mut AnyVectorApp, ctx: &Context) {
                 });
             });
         });
+        if changed {
+            symmetry_changed(&mut app.docs[ai]);
+        }
         if finish {
             finish_symmetry(app);
         } else if remove {
@@ -497,7 +550,7 @@ pub fn floating_bars(app: &mut AnyVectorApp, ctx: &Context) {
         // new objects go on the current plane
         {
             let d = &mut app.docs[ai];
-            let page = d.page;
+            let page = d.page_ref().id;
             let fresh: Vec<ObjId> = match d.persp_edit.as_ref() {
                 Some(pe) if pe.page == page => d.page_ref().layers.iter().flat_map(|l| l.objects.iter()).filter(|o| o.id > pe.last_seen).map(|o| o.id).collect(),
                 _ => vec![],
@@ -539,12 +592,17 @@ pub fn floating_bars(app: &mut AnyVectorApp, ctx: &Context) {
                     let k = 1.0 / unit.points_per_unit(dpi).max(1e-9);
                     let mut hz = (pe.horizon - pe.field.y0) * k;
                     ui.label("Horizon:");
-                    ui.add(egui::DragValue::new(&mut hz).speed(0.1).suffix(format!(" {}", unit.suffix())));
-                    pe.horizon = pe.field.y0 + hz / k;
+                    if ui.add(egui::DragValue::new(&mut hz).speed(0.1).suffix(format!(" {}", unit.suffix()))).changed() {
+                        pe.horizon = pe.field.y0 + hz / k;
+                    }
                     if ui.button("Fill page").on_hover_text("The perspective field covers the page").clicked() {
                         let h = (pe.horizon - pe.field.y0) / pe.field.height().max(1e-9);
                         pe.field = page_rect;
                         pe.horizon = page_rect.y0 + h * page_rect.height();
+                    }
+                    // (the objects look different on their planes: to be saved)
+                    if (before.2, before.3) != (pe.field, pe.horizon) && !pe.planes.is_empty() {
+                        d.history.touch();
                     }
                     if before != (pe.kind, pe.plane, pe.field, pe.horizon) {
                         d.cache.key = 0;
@@ -572,7 +630,7 @@ pub fn draw_overlay(painter: &Painter, d: &DocView) {
             painter.circle_stroke(to(se.center), 5.0, Stroke::new(1.5, LINE));
         }
         let ts = symmetry_transforms(se.lines, se.center, se.angle);
-        for id in sym_members(d, se) {
+        for id in sym_members(&d.doc, se) {
             let Some(o) = d.doc.find(id) else { continue };
             let wp = o.world_path();
             for t in &ts {
@@ -975,7 +1033,7 @@ fn new_ole(app: &mut AnyVectorApp, kind: usize, as_icon: bool) -> Result<(), Str
 }
 
 fn ole_dir() -> PathBuf {
-    crate::platform::temp_dir().join("AnyVector OLE")
+    crate::outside::folder("AnyVector OLE")
 }
 
 /// What an object shows: the file's contents when AnyVector can read it, else an icon with its name.
@@ -1000,7 +1058,7 @@ fn ole_appearance(doc: &mut Document, path: &Path, name: &str, as_icon: bool) ->
 }
 
 /// Place a linked or embedded object (OLE) centered on the page.
-fn insert_ole(app: &mut AnyVectorApp, path: &Path, linked: bool, as_icon: bool, open: bool) -> Result<(), String> {
+pub(crate) fn insert_ole(app: &mut AnyVectorApp, path: &Path, linked: bool, as_icon: bool, open: bool) -> Result<(), String> {
     let bytes = std::fs::read(path).map_err(|e| format!("Could not read {}:\n{e}", path.display()))?;
     if !linked && bytes.len() > 64 << 20 {
         return Err("The file is too large to embed; insert it as a link.".into());
@@ -1018,84 +1076,72 @@ fn insert_ole(app: &mut AnyVectorApp, path: &Path, linked: bool, as_icon: bool, 
     g.special = Some(Special::Ole { name, path: path.display().to_string(), linked, data, icon: as_icon });
     let bb = d.doc.bounds_of(&g);
     g.apply_transform(Affine::translate(d.page_ref().rect().center() - bb.center()));
+    let doc = d.group;
     d.add_objects("Insert Object", vec![g]);
     if open {
-        open_ole(app, id);
+        if let Some(file) = ole_file(app, id) {
+            crate::outside::start(app, &file, Some((doc, id)));
+        }
     }
     Ok(())
-}
-
-static WATCH: std::sync::Mutex<Vec<(ObjId, PathBuf, Option<std::time::SystemTime>)>> = std::sync::Mutex::new(Vec::new());
-
-fn modified(p: &Path) -> Option<std::time::SystemTime> {
-    std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
 /// Double-click an inserted object: it opens in its program (an embedded one from a copy).
 /// Saving it there updates the object.
 pub fn open_ole(app: &mut AnyVectorApp, id: ObjId) {
-    let Some(Special::Ole { name, path, linked, data, .. }) = app.doc().and_then(|d| d.doc.find(id)).and_then(|o| o.special.clone()) else { return };
-    let file = if linked {
-        // a drawing from Windows or another computer stores the path it had there
-        crate::dockers::misc::linked_file(&path, app.doc().and_then(|d| d.path.as_deref()))
-    } else {
-        let dir = ole_dir().join(id.to_string());
-        let f = dir.join(&name);
-        if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&f, unbase64(&data))).is_err() {
-            app.flash("Could not open the object".to_string());
-            return;
-        }
-        f
-    };
-    if !file.exists() {
-        app.dialogs.message_box = Some(("Insert Object".into(), format!("The linked file was not found:\n{}", file.display())));
-        return;
-    }
-    #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(&file).spawn();
-    #[cfg(not(windows))]
-    let _ = crate::platform::open_file(&file);
-    if let Ok(mut w) = WATCH.lock() {
-        w.retain(|x| x.0 != id);
-        w.push((id, file.clone(), modified(&file)));
+    if let Some(file) = ole_file(app, id) {
+        crate::outside::open(app, file, Some(id));
     }
 }
 
-/// Objects opened in their programs: when the file is saved there the object takes the changes.
-pub fn poll_ole(app: &mut AnyVectorApp, ctx: &Context) {
-    let Ok(mut w) = WATCH.lock() else { return };
-    if w.is_empty() {
-        return;
+/// The file of an inserted object for its program: the linked one, or a copy of the embedded one.
+fn ole_file(app: &mut AnyVectorApp, id: ObjId) -> Option<PathBuf> {
+    // what was saved in the file is taken before it is written again
+    crate::outside::look(app);
+    let d = app.doc()?;
+    let Some(Special::Ole { name, path, linked, data, .. }) = &d.doc.find(id)?.special else { return None };
+    if *linked {
+        // a drawing from Windows or another computer stores the path it had there
+        return Some(crate::dockers::misc::linked_file(path, d.path.as_deref()));
     }
-    ctx.request_repaint_after(std::time::Duration::from_secs(1));
-    let changed: Vec<(ObjId, PathBuf)> = w
-        .iter_mut()
-        .filter_map(|(id, p, t)| {
-            let now = modified(p);
-            (now.is_some() && now != *t).then(|| {
-                *t = now;
-                (*id, p.clone())
-            })
-        })
-        .collect();
-    drop(w);
-    for (id, p) in changed {
-        let Ok(bytes) = std::fs::read(&p) else { continue };
-        let Some(d) = app.doc_mut() else { continue };
-        let Some(o) = d.doc.find(id) else { continue };
-        let Some(Special::Ole { name, path, linked, icon, .. }) = o.special.clone() else { continue };
-        let bb = d.doc.bounds_of(o);
-        let kids = ole_appearance(&mut d.doc, &p, &name, icon);
-        d.modify("Update Object", |doc, _| {
-            let Some(o) = doc.find_mut(id) else { return };
-            o.kind = ObjKind::Group(kids);
-            o.special = Some(Special::Ole { name, path, linked, data: if linked { String::new() } else { base64(&bytes) }, icon });
-            let nb = doc.find(id).map(|o| doc.bounds_of(o)).unwrap_or(bb);
-            if let Some(o) = doc.find_mut(id) {
-                o.apply_transform(Affine::translate(bb.center() - nb.center()));
-            }
-        });
+    let dir = ole_dir().join(crate::outside::own_name(d, id));
+    let file = dir.join(vector_io::paths::safe_file_name(name));
+    if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, unbase64(data))).is_err() {
+        app.flash("Could not open the object".to_string());
+        return None;
     }
+    #[cfg(windows)]
+    if let Some(drawing) = &d.path {
+        // Windows marks files from the internet, and programs open them with more care: also what came in such a drawing
+        let mark = |p: &Path| {
+            let mut mark = p.as_os_str().to_os_string();
+            mark.push(":Zone.Identifier");
+            mark
+        };
+        let _ = std::fs::read(mark(drawing)).and_then(|m| std::fs::write(mark(&file), m));
+    }
+    Some(file)
+}
+
+/// The file was saved in its program: the object takes the changes.
+pub fn take_ole(d: &mut DocView, id: ObjId, file: &Path, bytes: &[u8]) -> bool {
+    let Some(o) = d.doc.find(id) else { return true };
+    let Some(Special::Ole { name, path, linked, icon, .. }) = o.special.clone() else { return true };
+    // (its new contents take the place of the old ones, also in a perspective)
+    let place = |doc: &Document, o: &Object| if o.perspective_map().is_some() { o.flat_bounds() } else { doc.bounds_of(o) };
+    let bb = place(&d.doc, o);
+    let kids = ole_appearance(&mut d.doc, file, &name, icon);
+    d.modify("Update Object", |doc, _| {
+        let Some(o) = doc.find_mut(id) else { return };
+        o.kind = ObjKind::Group(kids);
+        o.special = Some(Special::Ole { name, path, linked, data: if linked { String::new() } else { base64(bytes) }, icon });
+        let nb = doc.find(id).map(|o| place(doc, o)).unwrap_or(bb);
+        if let Some(o) = doc.find_mut(id) {
+            o.children_mut().into_iter().for_each(|k| k.apply_transform(Affine::translate(bb.center() - nb.center())));
+            o.place_children();
+        }
+    });
+    true
 }
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

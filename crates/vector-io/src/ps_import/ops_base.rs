@@ -858,6 +858,25 @@ pub fn ops() -> Vec<(&'static str, OpFn)> {
             _ => Err(PsErr::TypeCheck.into()),
         }),
         // ------------------------------------------------ files
+        // for Illustrator's operators (see `ai`): the operands written since the operator before
+        op("AVOperands", |i| {
+            i.push(Obj::Int(i.os.len().saturating_sub(i.os_base) as i64));
+            Ok(())
+        }),
+        // (text) AVSkipPast: goes on after the line with the text; stays where it is when there is none
+        op("AVSkipPast", |i| {
+            let text = i.pop_str()?.bytes();
+            let Some(f) = i.files.last().cloned() else { return Ok(()) };
+            super::filters::ensure(&f);
+            let mut b = f.borrow_mut();
+            let rest = &b.data[b.pos.min(b.data.len())..];
+            if let Some(k) = rest.windows(text.len().max(1)).position(|w| w == text) {
+                let line = rest[k..].iter().position(|c| matches!(c, b'\n' | b'\r')).unwrap_or(rest.len() - k);
+                let to = b.pos + k + line;
+                b.pos = to;
+            }
+            Ok(())
+        }),
         op("currentfile", |i| {
             let f = i.files.last().cloned().unwrap_or_else(|| PsFile::from_bytes(vec![]));
             i.push(Obj::File(f, false));

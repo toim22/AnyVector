@@ -1,19 +1,23 @@
 //! Sign-making output: the HPGL Export and DXF Export dialogs that follow File ▸ Export, export
 //! through device plugins (see [`crate::scripting::devices`]) and Object ▸ Create Cut Contour.
 
-use super::{combo, note, row, tabs, window};
+use super::{combo, note, row, send_cutter, tabs, window};
 use crate::app::AnyVectorApp;
+use crate::lengths;
+use crate::plotter::{Machine, Sending};
 use crate::scripting::devices::DeviceFormat;
-use egui::vec2;
+use egui::{vec2, Ui};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use vector_core::color::NamedColor;
+use vector_core::units::{Measure, Unit};
 use vector_core::{Color, Document, ObjId};
 use vector_io::cutter::FillHandling;
 use vector_io::dxf::{DxfOptions, DxfUnits, DxfVersion};
 use vector_io::hpgl::{HpglOptions, HpglOrigin};
+use vector_io::knife::Knife;
 
-/// The last HPGL, DXF and cut contour settings.
+/// The last HPGL, DXF and cut contour settings, and the cutters of File ▸ Send to Cutter.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CutterSettings {
@@ -25,6 +29,8 @@ pub struct CutterSettings {
     pub hpgl_origin: HpglOrigin,
     pub hpgl_fills: FillHandling,
     pub hpgl_velocity: Option<u32>,
+    pub hpgl_force: Option<u32>,
+    pub hpgl_knife: Knife,
     /// Pen per color.
     pub hpgl_pens: Vec<(Color, u16)>,
     pub dxf_version: DxfVersion,
@@ -35,6 +41,12 @@ pub struct CutterSettings {
     /// Create Cut Contour: the offset in millimeters and whether holes are dropped.
     pub contour_offset_mm: f64,
     pub contour_outer_only: bool,
+    pub machines: Vec<Machine>,
+    /// The one of them that was used last.
+    pub machine: usize,
+    pub send_fills: FillHandling,
+    /// The gap between two copies in points.
+    pub send_gap: f64,
 }
 
 impl Default for CutterSettings {
@@ -46,6 +58,8 @@ impl Default for CutterSettings {
             hpgl_origin: HpglOrigin::PageBottomLeft,
             hpgl_fills: FillHandling::OutlinesOnly,
             hpgl_velocity: None,
+            hpgl_force: None,
+            hpgl_knife: Knife::default(),
             hpgl_pens: vec![],
             dxf_version: DxfVersion::R12,
             dxf_units: DxfUnits::Millimeters,
@@ -54,6 +68,10 @@ impl Default for CutterSettings {
             dxf_fills: FillHandling::FilledAsOutline,
             contour_offset_mm: 1.0,
             contour_outer_only: true,
+            machines: vec![],
+            machine: 0,
+            send_fills: FillHandling::FilledAsOutline,
+            send_gap: 5.0 * 72.0 / 25.4,
         }
     }
 }
@@ -70,6 +88,9 @@ impl CutterSettings {
             fills: self.hpgl_fills,
             pens: self.hpgl_pens.clone(),
             velocity: self.hpgl_velocity,
+            force: self.hpgl_force,
+            knife: self.hpgl_knife,
+            ..Default::default()
         }
     }
     fn dxf(&self, page: usize, only: Option<Vec<ObjId>>) -> DxfOptions {
@@ -89,8 +110,8 @@ impl Target {
     /// The export target for the current document: the selection (on the current page) when
     /// `selection` is set, otherwise `pages`.
     pub fn new(app: &AnyVectorApp, path: PathBuf, pages: Vec<usize>, selection: bool) -> Target {
-        let only = app.doc().filter(|_| selection).map(|d| {
-            let mut v: Vec<ObjId> = d.selection.iter().filter_map(|id| d.doc.top_level_of(*id)).collect();
+        let only = app.finished_doc().filter(|_| selection).map(|(doc, ids)| {
+            let mut v: Vec<ObjId> = ids.iter().filter_map(|id| doc.top_level_of(*id)).collect();
             v.dedup();
             v
         });
@@ -112,6 +133,9 @@ impl Target {
     }
 }
 
+/// About the blade offset, under the settings of the knife.
+pub const KNIFE_NOTE: &str = "The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.";
+
 pub struct HpglState {
     pub target: Target,
     pub s: CutterSettings,
@@ -132,11 +156,14 @@ pub struct CutterDialogs {
     pub dxf: Option<DxfState>,
     /// Create Cut Contour: (offset in mm, outer edge only).
     pub contour: Option<(f64, bool)>,
+    /// Send to Cutter, and the job on its way with what is said when it is sent.
+    pub send: Option<send_cutter::SendState>,
+    pub sending: Option<(Sending, String)>,
 }
 
 impl CutterDialogs {
     pub fn any_open(&self) -> bool {
-        self.hpgl.is_some() || self.dxf.is_some() || self.contour.is_some()
+        self.hpgl.is_some() || self.dxf.is_some() || self.contour.is_some() || self.send.is_some()
     }
 }
 
@@ -150,6 +177,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     if app.dialogs.cutter.contour.is_some() {
         show_contour(app, ctx);
     }
+    send_cutter::show(app, ctx);
 }
 
 fn report(app: &mut AnyVectorApp, res: Result<(), String>, path: &Path) {
@@ -170,23 +198,46 @@ pub fn start_hpgl(app: &mut AnyVectorApp, target: Target, no_dialog: bool) {
         run_hpgl(app, &target, &s);
         return;
     }
-    let pens = app.doc().map(|d| vector_io::hpgl::used_pens(&d.doc, &s.hpgl(target.pages[0], target.only.clone()))).unwrap_or_default();
+    let pens = app.finished_doc().map(|(doc, _)| vector_io::hpgl::used_pens(&doc, &s.hpgl(target.pages[0], target.only.clone()))).unwrap_or_default();
     let pens_fills = s.hpgl_fills;
     app.dialogs.cutter.hpgl = Some(HpglState { target, s, tab: 0, pens, pens_fills });
 }
 
 fn run_hpgl(app: &mut AnyVectorApp, t: &Target, s: &CutterSettings) {
-    let Some(d) = app.doc() else { return };
-    let res = t.pages.iter().try_for_each(|p| vector_io::hpgl::export(&d.doc, &t.file(*p), &s.hpgl(*p, t.only.clone())).map_err(|e| e.to_string()));
+    let Some((doc, _)) = app.finished_doc() else { return };
+    let res = t.pages.iter().try_for_each(|p| vector_io::hpgl::export(&doc, &t.file(*p), &s.hpgl(*p, t.only.clone())).map_err(|e| e.to_string()));
     report(app, res, &t.path);
+}
+
+/// The settings of a drag knife, in rows with labels `w` wide.
+pub fn knife_rows(ui: &mut Ui, k: &mut Knife, (unit, m): (Unit, Measure), w: f32) {
+    let mm = 72.0 / 25.4;
+    row(ui, "Blade offset:", w, |ui| lengths::drag(ui, &mut k.offset, unit, m.dpi, 0.0..=5.0 * mm, lengths::width_decimals(unit)));
+    row(ui, "Corner threshold:", w, |ui| ui.add_enabled(k.offset > 0.0, egui::DragValue::new(&mut k.corner).range(5.0..=180.0).speed(0.5).max_decimals(0).suffix("°")));
+    row(ui, "Overcut:", w, |ui| lengths::drag(ui, &mut k.overcut, unit, m.dpi, 0.0..=50.0 * mm, lengths::width_decimals(unit)));
+    row(ui, "", w, |ui| ui.checkbox(&mut k.inner_first, "Cut inner shapes first"));
+}
+
+/// A number that the machine sets itself while it is off.
+pub fn optional(ui: &mut Ui, v: &mut Option<u32>, start: u32, range: std::ops::RangeInclusive<u32>, suffix: &str) {
+    let mut on = v.is_some();
+    if ui.checkbox(&mut on, "").changed() {
+        *v = on.then_some(start);
+    }
+    if let Some(v) = v.as_mut() {
+        ui.add(egui::DragValue::new(v).range(range).suffix(suffix));
+    } else {
+        ui.add_enabled(false, egui::Label::new("Plotter default"));
+    }
 }
 
 fn show_hpgl(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.cutter.hpgl.take() else { return };
+    let paper = lengths::paper(app);
     let mut result = (false, false);
     let ((), dismissed) = window(ctx, "hpgl_export", "HPGL Export", vec2(470.0, 400.0), |ui| {
         ui.add_space(6.0);
-        tabs(ui, &mut st.tab, &["Pen".to_string(), "Page".to_string(), "Advanced".to_string()]);
+        tabs(ui, &mut st.tab, &["Pen".to_string(), "Knife".to_string(), "Page".to_string(), "Advanced".to_string()]);
         let s = &mut st.s;
         match st.tab {
             0 => {
@@ -206,19 +257,14 @@ fn show_hpgl(app: &mut AnyVectorApp, ctx: &egui::Context) {
                     }
                 });
                 ui.add_space(6.0);
-                row(ui, "Pen velocity:", 120.0, |ui| {
-                    let mut on = s.hpgl_velocity.is_some();
-                    if ui.checkbox(&mut on, "").changed() {
-                        s.hpgl_velocity = on.then_some(20);
-                    }
-                    if let Some(v) = s.hpgl_velocity.as_mut() {
-                        ui.add(egui::DragValue::new(v).range(1..=128).suffix(" cm/s"));
-                    } else {
-                        ui.add_enabled(false, egui::Label::new("Plotter default"));
-                    }
-                });
+                row(ui, "Pen velocity:", 120.0, |ui| optional(ui, &mut s.hpgl_velocity, 20, 1..=128, " cm/s"));
             }
             1 => {
+                knife_rows(ui, &mut s.hpgl_knife, paper, 150.0);
+                row(ui, "Force:", 150.0, |ui| optional(ui, &mut s.hpgl_force, 80, 1..=1000, " g"));
+                note(ui, KNIFE_NOTE);
+            }
+            2 => {
                 let mut o = HpglOrigin::ALL.iter().position(|x| *x == s.hpgl_origin).unwrap_or(0);
                 row(ui, "Plotter origin:", 120.0, |ui| {
                     let names: Vec<&str> = HpglOrigin::ALL.iter().map(|x| x.name()).collect();
@@ -245,10 +291,10 @@ fn show_hpgl(app: &mut AnyVectorApp, ctx: &egui::Context) {
     });
     // the pen table follows the fill choice (filled objects bring their fill colors)
     if st.s.hpgl_fills != st.pens_fills {
-        if let Some(d) = app.doc() {
+        if let Some((doc, _)) = app.finished_doc() {
             let mut s = st.s.clone();
             s.hpgl_pens = st.pens.clone();
-            st.pens = vector_io::hpgl::used_pens(&d.doc, &s.hpgl(st.target.pages[0], st.target.only.clone()));
+            st.pens = vector_io::hpgl::used_pens(&doc, &s.hpgl(st.target.pages[0], st.target.only.clone()));
         }
         st.pens_fills = st.s.hpgl_fills;
     }
@@ -284,8 +330,8 @@ pub fn start_dxf(app: &mut AnyVectorApp, target: Target, no_dialog: bool) {
 }
 
 fn run_dxf(app: &mut AnyVectorApp, t: &Target, s: &CutterSettings) {
-    let Some(d) = app.doc() else { return };
-    let res = t.pages.iter().try_for_each(|p| vector_io::dxf::export(&d.doc, &t.file(*p), &s.dxf(*p, t.only.clone())).map_err(|e| e.to_string()));
+    let Some((doc, _)) = app.finished_doc() else { return };
+    let res = t.pages.iter().try_for_each(|p| vector_io::dxf::export(&doc, &t.file(*p), &s.dxf(*p, t.only.clone())).map_err(|e| e.to_string()));
     report(app, res, &t.path);
 }
 
@@ -345,8 +391,8 @@ fn show_dxf(app: &mut AnyVectorApp, ctx: &egui::Context) {
 
 /// Export with a format a device plugin registered.
 pub fn run_device(app: &mut AnyVectorApp, fmt: &DeviceFormat, target: &Target) {
-    let Some(d) = app.doc() else { return };
-    let res = target.pages.iter().try_for_each(|p| crate::scripting::devices::export(fmt, &d.doc, *p, target.only.as_deref(), &target.file(*p)));
+    let Some((doc, _)) = app.finished_doc() else { return };
+    let res = target.pages.iter().try_for_each(|p| crate::scripting::devices::export(fmt, &doc, *p, target.only.as_deref(), &target.file(*p)));
     report(app, res, &target.path);
 }
 

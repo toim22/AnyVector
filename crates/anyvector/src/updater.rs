@@ -840,6 +840,7 @@ fn status_ui(app: &mut AnyVectorApp, ui: &mut egui::Ui, room: f32) {
 /// Help ▸ Updates and the "new version" prompt.
 pub fn dialogs(app: &mut AnyVectorApp, ctx: &egui::Context) {
     poll(app, ctx);
+    app.dialogs.updates = app.update.dialog || app.update.error.is_some() || app.update.prompt;
     if app.update.dialog {
         let mut close = false;
         let ((), dismissed) = window(ctx, "updates", "Updates", vec2(520.0, 400.0), |ui| {
@@ -872,7 +873,7 @@ pub fn dialogs(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
             });
             note(ui, app.update.install.mode_note(app.settings.update_mode));
-            let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            let mut ui = crate::dialogs::footer_ui(ui, 24.0);
             ui.horizontal(|ui| {
                 if ui.link("Release Notes").clicked() {
                     match &app.update.status {
@@ -934,7 +935,7 @@ fn install_failed(app: &mut AnyVectorApp, ctx: &egui::Context, e: &InstallError)
         ui.label(&e.reason);
         ui.label(format!("New version: {}. Your version: {}.", e.version, current_version()));
         ui.label("Click Open Release Page to download it.");
-        ui.add_space((ui.available_height() - 34.0).max(0.0));
+        let mut ui = crate::dialogs::footer_ui(ui, 34.0);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("Close").min_size(vec2(80.0, 24.0))).clicked() {
@@ -992,7 +993,7 @@ fn prompt(app: &mut AnyVectorApp, ctx: &egui::Context) {
             }
             (None, _) => close = true,
         }
-        ui.add_space((ui.available_height() - 34.0).max(0.0));
+        let mut ui = crate::dialogs::footer_ui(ui, 34.0);
         ui.horizontal(|ui| {
             if let Some(r) = &release {
                 if ui.link("Release Notes").clicked() {

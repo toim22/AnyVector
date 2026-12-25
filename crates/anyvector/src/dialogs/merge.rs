@@ -124,8 +124,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 records(ui, &mut st);
             });
         });
-        let bottom = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.max_rect().bottom() - 60.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
+        super::footer(ui, 60.0, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Field:");
                 let names: Vec<&str> = st.data.fields.iter().map(|f| f.name.as_str()).collect();

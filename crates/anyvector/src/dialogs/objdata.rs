@@ -97,10 +97,8 @@ pub fn field_editor(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 delete = true;
             }
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            if button(ui, "Close", true) {
-                close = true;
-            }
+        super::footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = button(ui, "Close", true));
         });
     });
     let Some(d) = app.doc_mut() else { return };
@@ -240,7 +238,7 @@ pub fn data_manager(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 // totals of the numeric columns
                 ui.label(egui::RichText::new("TOTAL").strong());
                 for c in &cols {
-                    let vals: Vec<f64> = rows.iter().filter(|r| r.0 == 0).filter_map(|(_, o)| o.data.iter().find(|e| e.0 == *c)).filter_map(|e| e.1.trim().trim_start_matches('$').replace(',', "").parse::<f64>().ok()).collect();
+                    let vals: Vec<f64> = rows.iter().filter(|r| r.0 == 0).filter_map(|(_, o)| o.data.iter().find(|e| e.0 == *c)).filter_map(|e| amount(&e.1)).collect();
                     if c == "Cost" || !vals.is_empty() {
                         let t: f64 = vals.iter().sum::<f64>() + 0.0;
                         ui.label(if c == "Cost" { format!("${t:.2}") } else { format!("{t}") });
@@ -251,10 +249,12 @@ pub fn data_manager(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 ui.end_row();
             });
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            if button(ui, "Close", true) {
-                app.dialogs.object_data_manager = false;
-            }
+        super::footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if button(ui, "Close", true) {
+                    app.dialogs.object_data_manager = false;
+                }
+            });
         });
     });
     app.dialogs.data_levels = levels;
@@ -272,5 +272,24 @@ pub fn data_manager(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
             });
         }
+    }
+}
+
+/// The number in a field of the object data, for the totals: "$1,200", "12,50".
+fn amount(text: &str) -> Option<f64> {
+    let t = text.trim().trim_start_matches('$').trim();
+    match t.split_once(',') {
+        // (three digits after the only comma: thousands)
+        Some((_, d)) if !t.contains('.') && !d.contains(',') && d.len() != 3 => vector_core::Unit::parse_number(t),
+        _ => t.replace(',', "").parse().ok(),
+    }
+}
+
+#[cfg(test)]
+mod amount_tests {
+    #[test]
+    fn a_decimal_comma_counts_as_one() {
+        let of = super::amount;
+        assert_eq!([of("$1,200"), of("12,50"), of("1,234.5"), of("7.5"), of("?")], [Some(1200.0), Some(12.5), Some(1234.5), Some(7.5), None]);
     }
 }

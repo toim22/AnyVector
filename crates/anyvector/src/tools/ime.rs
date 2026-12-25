@@ -24,6 +24,7 @@ use kurbo::{Affine, Point, Rect};
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
+use vector_core::perspective::Projective;
 use vector_core::text::{TextAlign, TextObj};
 use vector_core::{Document, ObjId, ObjKind};
 
@@ -198,6 +199,7 @@ fn end_stale(app: &mut AnyVectorApp) {
         Target::Cell { table, cell, .. } => {
             d.checkpoint("Edit Table Text");
             let ok = append_to_cell(&mut d.doc, table, cell, &p.text);
+            d.doc.update_dimensions();
             d.history.touch();
             ok
         }
@@ -404,27 +406,28 @@ fn update_preview(ts: &mut super::ToolState, d: &DocView) {
 }
 
 /// The laid-out text of `obj` (or of its `cell`) in `doc`, and where it sits in the document.
-pub fn text_frame(doc: &Document, obj: ObjId, cell: Option<(usize, usize)>) -> Option<(Cow<'_, TextObj>, Affine)> {
+pub fn text_frame(doc: &Document, obj: ObjId, cell: Option<(usize, usize)>) -> Option<(Cow<'_, TextObj>, Projective)> {
     let o = doc.find(obj)?;
     match (&o.kind, cell) {
-        (ObjKind::Text(t), None) => Some((Cow::Borrowed(t), o.transform)),
+        (ObjKind::Text(t), None) => Some((Cow::Borrowed(t), o.placement())),
         (ObjKind::Table(t), Some((r, c))) if r < t.rows && c < t.cols => {
             // as the renderer lays out cell text
             let tr = t.text_rect(r, c);
             let mut tobj = TextObj::paragraph(&t.cell(r, c).text, tr.width().max(1.0), tr.height().max(1.0), t.text_format.clone());
             tobj.align = TextAlign::Left;
-            Some((Cow::Owned(tobj), o.transform * Affine::translate((tr.x0, tr.y0))))
+            Some((Cow::Owned(tobj), (o.transform * Affine::translate((tr.x0, tr.y0))).into()))
         }
         _ => None,
     }
 }
 
-/// The caret box before character `i` of `t` (laid out as `carets`), in document points:
-/// (top, bottom) of the caret line.
-pub fn caret_line(t: &TextObj, carets: &[(f64, f64, usize)], tr: Affine, i: usize) -> Option<(Point, Point)> {
-    let c = carets.get(i.min(carets.len().checked_sub(1)?))?;
+/// The caret box before character `i` of `t` (its characters shown at `shown`, see `TextLayout`),
+/// in document points: (top, bottom) of the caret line.
+pub fn caret_line(t: &TextObj, shown: &[(Point, f64)], tr: Projective, i: usize) -> Option<(Point, Point)> {
+    let (p, angle) = *shown.get(i.min(shown.len().checked_sub(1)?))?;
     let size = t.format_at(i.saturating_sub(1)).size;
-    Some((tr * Point::new(c.0, c.1 - size * 0.85), tr * Point::new(c.0, c.1 + size * 0.2)))
+    let place = Affine::translate(p.to_vec2()) * Affine::rotate(angle);
+    Some((tr.apply(place * Point::new(0.0, -size * 0.85)), tr.apply(place * Point::new(0.0, size * 0.2))))
 }
 
 fn screen_box(d: &DocView, pts: &[Point]) -> Option<egui::Rect> {
@@ -449,18 +452,18 @@ pub fn caret_rect(d: &DocView, ts: &super::ToolState) -> Option<(egui::Rect, egu
         };
         let mut pts = vec![];
         for i in from..=to {
-            if let Some((a, b)) = caret_line(&t, &lay.carets, tr, i) {
+            if let Some((a, b)) = caret_line(&t, &lay.shown, tr, i) {
                 pts.extend([a, b]);
             }
         }
         let cursor = screen_box(d, &pts)?;
-        let whole = screen_box(d, &[tr * Point::new(lay.bounds.x0, lay.bounds.y0), tr * Point::new(lay.bounds.x1, lay.bounds.y0), tr * Point::new(lay.bounds.x1, lay.bounds.y1), tr * Point::new(lay.bounds.x0, lay.bounds.y1)]).unwrap_or(cursor);
+        let whole = screen_box(d, &vector_core::perspective::corners(lay.bounds).map(|p| tr.apply(p))).unwrap_or(cursor);
         return Some((whole.union(cursor), cursor));
     }
     if let Some(te) = &d.text_edit {
         let (t, tr) = text_frame(&d.doc, te.obj, None)?;
         let lay = vector_core::text::layout(&t);
-        let (a, b) = caret_line(&t, &lay.carets, tr, te.caret)?;
+        let (a, b) = caret_line(&t, &lay.shown, tr, te.caret)?;
         let cursor = screen_box(d, &[a, b])?;
         let whole = d.to_screen_rect(d.doc.find(te.obj)?.bounds());
         return Some((whole.union(cursor), cursor));
@@ -484,10 +487,10 @@ pub fn caret_rect(d: &DocView, ts: &super::ToolState) -> Option<(egui::Rect, egu
     let cell = d.to_screen_rect(o.transform.transform_rect_bbox(tab.cell_rect(r, c)));
     let cursor = if t.content.is_empty() {
         let size = tab.text_format.size;
-        screen_box(d, &[tr * Point::new(0.0, 0.0), tr * Point::new(0.0, size * 1.05)])?
+        screen_box(d, &[tr.apply(Point::ZERO), tr.apply(Point::new(0.0, size * 1.05))])?
     } else {
         let lay = vector_core::text::layout(&t);
-        let (a, b) = caret_line(&t, &lay.carets, tr, t.char_count())?;
+        let (a, b) = caret_line(&t, &lay.shown, tr, t.char_count())?;
         screen_box(d, &[a, b])?
     };
     Some((cell.union(cursor), cursor))

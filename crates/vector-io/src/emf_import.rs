@@ -470,6 +470,8 @@ impl<'a> Reader<'a> {
                 let mode = rd_u32(rec, 8).unwrap_or(5);
                 let clip = match (&self.dc.clip, mode) {
                     (Some(old), 1) => vector_core::geom::boolean(old, &p, vector_core::geom::BoolOp::Intersect, self.dc.even_odd),
+                    // (the clip's own frame has the even-odd rule)
+                    _ if !self.dc.even_odd && vector_core::geom::fill_rules_differ(&p) => vector_core::geom::simplify_self(&p),
                     _ => p,
                 };
                 self.set_clip(Some(clip.clone()));

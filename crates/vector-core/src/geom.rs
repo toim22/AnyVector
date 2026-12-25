@@ -128,6 +128,49 @@ pub fn union_all(paths: &[BezPath]) -> BezPath {
     acc
 }
 
+/// The area a filled path covers, as polygons that fill the same area with the non-zero rule
+/// whatever rule the path itself is filled with. The areas of several objects can so be put in one
+/// list: a hole stays a hole, and shapes whose outlines run in opposite ways don't cancel out.
+pub fn filled_area(path: &BezPath, even_odd: bool, tol: f64) -> Contours {
+    let none: Contours = vec![];
+    let fill = if even_odd { FillRule::EvenOdd } else { FillRule::NonZero };
+    flatten(path, tol).overlay(&none, OverlayRule::Subject, fill).into_iter().flatten().collect()
+}
+
+/// Boolean operation between two areas made with [`filled_area`]; the result is one too.
+pub fn overlay_areas(a: &Contours, b: &Contours, op: BoolOp) -> Contours {
+    let rule = match op {
+        BoolOp::Union => OverlayRule::Union,
+        BoolOp::Intersect => OverlayRule::Intersect,
+        BoolOp::Difference => OverlayRule::Difference,
+        BoolOp::Xor => OverlayRule::Xor,
+    };
+    a.overlay(b, rule, FillRule::NonZero).into_iter().flatten().collect()
+}
+
+/// The size of an area made with [`filled_area`] or [`overlay_areas`], its holes left out.
+pub fn area_size(c: &Contours) -> f64 {
+    c.iter().map(ring_area).sum::<f64>().abs()
+}
+
+/// The size of the area inside one of its rings; a hole has the other sign than what it is in.
+pub fn ring_area(r: &Contour) -> f64 {
+    (0..r.len()).map(|i| (r[i], r[(i + 1) % r.len()])).map(|(p, q)| p[0] * q[1] - q[0] * p[1]).sum::<f64>() / 2.0
+}
+
+/// Whether the nonzero and the even-odd rule fill a path differently (its contours lie over each
+/// other, or a hole runs the same way round as its shape).
+pub fn fill_rules_differ(path: &BezPath) -> bool {
+    let c = flatten(path, flatten_tolerance(path, path));
+    let empty: Contours = vec![];
+    let area = |rule: FillRule| -> f64 {
+        let shapes = c.overlay(&empty, OverlayRule::Subject, rule);
+        shapes.iter().flatten().map(|c| contours_to_bez(std::slice::from_ref(c)).area()).sum::<f64>().abs()
+    };
+    let (nonzero, even_odd) = (area(FillRule::NonZero), area(FillRule::EvenOdd));
+    (nonzero - even_odd).abs() > 1e-4 * nonzero.max(even_odd)
+}
+
 /// Remove self-overlaps of one path (non-zero union with itself).
 pub fn simplify_self(a: &BezPath) -> BezPath {
     let tol = flatten_tolerance(a, a);
@@ -142,9 +185,14 @@ pub fn simplify_self(a: &BezPath) -> BezPath {
 }
 
 fn flatten_tolerance(a: &BezPath, b: &BezPath) -> f64 {
-    let r = a.bounding_box().union(b.bounding_box());
+    tolerance_for(a.bounding_box().union(b.bounding_box()))
+}
+
+/// How finely curves are flattened for a boolean operation on objects that fill `r`. (One that reaches past every
+/// page, a damaged curve, must not become millions of lines.)
+pub fn tolerance_for(r: Rect) -> f64 {
     let size = r.width().max(r.height()).max(1.0);
-    (size / 4000.0).clamp(0.005, 0.25)
+    (size / 4000.0).clamp(0.005, 0.25).max(size / 1e7)
 }
 
 /// Turn polygon contours back into paths; dense polyline runs are refit as smooth curves.

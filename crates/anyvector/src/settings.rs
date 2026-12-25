@@ -64,7 +64,7 @@ pub enum NodeSize {
 }
 
 /// Current revision of the saved settings (see `Settings::migrate`).
-pub const SETTINGS_REVISION: u32 = 1;
+pub const SETTINGS_REVISION: u32 = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -279,6 +279,7 @@ pub struct Settings {
     // Global
     pub background_tasks: bool,
     pub language: String,
+    /// The graphics card draws the window. Off: the system's software adapter does (`renderer.rs`), from the next start on.
     pub hardware_accel: bool,
     pub print_only_current: bool,
     /// The Print dialog's last settings and printer.
@@ -303,6 +304,7 @@ pub struct Settings {
     /// File ▸ Acquire Image off Windows: the SANE scanner and the last scan settings.
     #[cfg(not(windows))]
     pub scan: crate::dialogs::sane::ScanSettings,
+    /// The folders moved in File Locations: the row's English name and the folder (see `locations`).
     pub file_locations: Vec<(String, String)>,
     pub show_choose_palette: bool,
     pub user_name: String,
@@ -403,10 +405,12 @@ pub struct Settings {
     pub dyn_tick_spacing: f64,
     /// The dynamic guide angles (degrees) and whether each is on.
     pub dyn_angles: Vec<(f64, bool)>,
-    /// Guidelines ▸ line style and color of new guidelines.
+    /// Guidelines ▸ line style and color of new guidelines, and the color of the preset ones.
     pub guide_line_style: usize,
     pub guide_color: [u8; 3],
-    /// Guidelines ▸ Options ▸ Show at scale.
+    pub guide_preset_color: [u8; 3],
+    /// Guidelines ▸ Options ▸ Show at scale: the docker shows positions in the drawing, not on
+    /// paper (#180).
     pub guides_at_scale: bool,
     /// View ▸ Rasterize Complex Effects.
     pub rasterize_complex_effects: bool,
@@ -775,7 +779,8 @@ impl Default for Settings {
             dyn_angles: vec![(0.0, true), (30.0, false), (45.0, true), (60.0, false), (90.0, true), (120.0, false), (135.0, true), (150.0, false)],
             guide_line_style: 2,
             guide_color: [0, 0, 255],
-            guides_at_scale: false,
+            guide_preset_color: [0, 100, 0],
+            guides_at_scale: true,
             rasterize_complex_effects: false,
             show_doc_navigator: true,
             show_scrollbars: true,
@@ -819,15 +824,15 @@ pub fn format_time(t: std::time::SystemTime) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02} UTC", rem / 3600, (rem % 3600) / 60)
 }
 
-/// File-format versions offered in Save Drawing ▸ Version and Options ▸ Save. These are
-/// versions of AnyVector's own `.cdr` format (written into the file as
-/// `vector_io::cdr::FORMAT_VERSION`), not CorelDRAW versions.
-pub const FILE_VERSIONS: &[&str] = &["AnyVector 0.1"];
-/// What each of [`FILE_VERSIONS`] writes into the file (unchanged since 0.1, so older
-/// AnyVector releases keep opening new files).
-pub const FILE_FORMAT_VERSIONS: &[&str] = &[vector_io::cdr::FORMAT_VERSION];
+/// The versions offered in Save Drawing ▸ Version and Options ▸ Save: AnyVector's own `.cdr` (written into
+/// the file as `vector_io::cdr::FORMAT_VERSION`, unchanged since 0.1, so older AnyVector releases keep
+/// opening new files), and a `.cdr` that CorelDRAW opens, with AnyVector's own in it (AnyVector 0.7 and older open
+/// CorelDRAW's part of that one).
+pub const FILE_VERSIONS: &[&str] = &["AnyVector 0.1", "CorelDRAW X5 and later (experimental)"];
+/// The place in [`FILE_VERSIONS`] of the one that CorelDRAW opens too.
+pub const CORELDRAW_VERSION: usize = 1;
 
-/// The Warnings entry for the one-time note after saving a `.cdr`: CorelDRAW does not open it.
+/// The Warnings entry for the note after saving a `.cdr`: CorelDRAW does not open it.
 pub const CDR_NOTICE_WARNING: &str = "Saving a .cdr drawing that CorelDRAW cannot open";
 
 /// A Color Proofing preset: the environment, its color space, Preserve numbers and the intent.
@@ -894,8 +899,48 @@ fn write_whole(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
+/// Where Open, Import, Save and Export start until they were used: the user's Documents folder, or
+/// the one chosen in File Locations.
 pub fn documents_dir() -> PathBuf {
-    dirs::document_dir().unwrap_or_else(|| PathBuf::from("."))
+    crate::locations::dir(crate::locations::Place::Documents)
+}
+
+/// What came of the last saves: an error the user has not seen yet, and whether one was reported
+/// since the last save that worked. Settings are saved often, so a failure is told once.
+#[derive(Default)]
+struct SaveReport {
+    error: Option<String>,
+    told: bool,
+}
+
+thread_local! {
+    static SAVE_REPORT: std::cell::RefCell<SaveReport> = std::cell::RefCell::new(SaveReport::default());
+    /// The file tests save to; without one, saving does nothing in a test.
+    #[cfg(test)]
+    pub(crate) static TEST_FILE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+fn note_save(path: &std::path::Path, result: std::io::Result<()>) {
+    // a line of its own: the translator looks up a text of several lines line by line
+    const LOST: &str = "The settings could not be saved: what you change lasts until AnyVector closes.";
+    SAVE_REPORT.with(|r| {
+        let mut r = r.borrow_mut();
+        match result {
+            Ok(()) => *r = SaveReport::default(),
+            Err(_) if r.told => {}
+            Err(e) => *r = SaveReport { error: Some(format!("{LOST}\n{}: {e}", path.display())), told: true },
+        }
+    });
+}
+
+/// The message about settings that could not be saved, for the user; once per failure.
+pub fn take_save_error() -> Option<String> {
+    SAVE_REPORT.with(|r| r.borrow_mut().error.take())
+}
+
+/// Whether [`take_save_error`] has a message: the window stays open to show it.
+pub fn save_error_waits() -> bool {
+    SAVE_REPORT.with(|r| r.borrow().error.is_some())
 }
 
 impl Settings {
@@ -936,6 +981,15 @@ impl Settings {
             // earlier behaviour once; the toggle still turns it off afterwards.
             self.treat_as_filled = true;
         }
+        if self.settings_revision < 2 {
+            // #197: until 0.7.1 the note after saving a `.cdr` switched itself off the first time it showed. It comes
+            // back once; "Don't show this again" is now the user's choice.
+            for w in self.warnings.iter_mut().filter(|w| w.0 == CDR_NOTICE_WARNING) {
+                w.1 = true;
+            }
+            // #180: "Show at scale" of the Guidelines docker did nothing, and was saved off for everyone
+            self.guides_at_scale = true;
+        }
         // warnings added since the settings were saved start on (an acknowledged one stays off)
         for (name, on) in crate::dialogs::options::default_warnings() {
             if !self.warnings.iter().any(|(t, _)| *t == name) {
@@ -946,17 +1000,24 @@ impl Settings {
         if !FILE_VERSIONS.contains(&self.default_version.as_str()) {
             self.default_version = FILE_VERSIONS[0].into();
         }
+        // File Locations used to keep a Cloud folder of its own that nothing read: it is the folder
+        // of Open from Cloud and Save to Cloud now
+        if let Some(i) = self.file_locations.iter().position(|(k, _)| k == "Cloud") {
+            let (_, dir) = self.file_locations.remove(i);
+            self.sync_folder.get_or_insert_with(|| PathBuf::from(dir));
+        }
         self.settings_revision = self.settings_revision.max(SETTINGS_REVISION);
     }
 
+    /// Write the settings file. When it can't be written the user is told ([`take_save_error`]).
     pub fn save(&self) {
+        #[cfg(not(test))]
+        let path = Self::path();
         // tests never write over the user's settings
-        if cfg!(test) {
-            return;
-        }
-        if let Some(b) = self.to_json() {
-            let _ = write_whole(&Self::path(), &b);
-        }
+        #[cfg(test)]
+        let Some(path) = TEST_FILE.with(|f| f.borrow().clone()) else { return };
+        let json = self.to_json().ok_or_else(|| std::io::Error::other("the settings are not valid JSON"));
+        note_save(&path, json.and_then(|b| write_whole(&path, &b)));
     }
 
     /// The settings as the JSON of the file. JSON holds Unicode text only, and a Linux file name
@@ -1122,6 +1183,9 @@ pub struct ToolOpts {
     pub dim_text_centered: bool,
     pub dim_horizontal_text: bool,
     pub dim_boxed_text: bool,
+    /// Dimensions drawn next: the font of the value and its size in points.
+    pub dim_font: String,
+    pub dim_font_size: f64,
     /// Callouts drawn next: shape around the text and gap.
     pub callout_shape: u8,
     pub callout_gap: f64,
@@ -1131,6 +1195,8 @@ pub struct ToolOpts {
     pub paint_favorites: Vec<usize>,
     /// Autofit page: the margin around the objects.
     pub autofit_margin: f64,
+    /// The contour used last: the next one starts with its values.
+    pub contour: vector_core::object::ContourEffect,
 }
 
 impl Default for ToolOpts {
@@ -1234,11 +1300,14 @@ impl Default for ToolOpts {
             dim_text_centered: true,
             dim_horizontal_text: false,
             dim_boxed_text: false,
+            dim_font: vector_core::text::default_font_family(),
+            dim_font_size: 12.0,
             callout_shape: 0,
             callout_gap: 2.0,
             anchor_relative: false,
             paint_favorites: vec![],
             autofit_margin: 0.0,
+            contour: vector_core::object::ContourEffect { dir: vector_core::object::ContourDir::Inside, steps: 1, offset: 7.2, ..Default::default() },
         }
     }
 }
@@ -1295,6 +1364,38 @@ mod tests {
         assert!(!dir.join("settings.json.tmp").exists());
         write_whole(&dir.join("new.json"), b"{}").unwrap();
         assert_eq!(std::fs::read(dir.join("new.json")).unwrap(), b"{}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Settings that can't be written are reported once, with the file and the reason, and again
+    /// only after a save that worked.
+    #[test]
+    fn a_failed_save_is_told_once() {
+        let dir = std::env::temp_dir().join(format!("anyvector-save-report-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // a file where the settings folder should be
+        std::fs::write(dir.join("AnyVector"), b"").unwrap();
+        let bad = dir.join("AnyVector").join("settings.json");
+        let reason = std::fs::write(&bad, b"{}").unwrap_err().to_string();
+        TEST_FILE.with(|f| *f.borrow_mut() = Some(bad.clone()));
+        let s = Settings::default();
+        s.save();
+        assert!(save_error_waits());
+        let text = take_save_error().expect("told");
+        assert!(text.contains(&bad.display().to_string()) && text.contains(&reason), "{text}");
+        s.save();
+        s.save();
+        assert_eq!((save_error_waits(), take_save_error()), (false, None), "told only once");
+        // a save that works ends it: the next failure is told again
+        let good = dir.join("settings.json");
+        TEST_FILE.with(|f| *f.borrow_mut() = Some(good.clone()));
+        s.save();
+        assert!(good.exists() && take_save_error().is_none());
+        TEST_FILE.with(|f| *f.borrow_mut() = Some(bad));
+        s.save();
+        assert!(take_save_error().is_some());
+        TEST_FILE.with(|f| *f.borrow_mut() = None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

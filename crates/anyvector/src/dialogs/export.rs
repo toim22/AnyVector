@@ -96,10 +96,9 @@ fn preset_values(name: &str) -> Option<PdfSettings> {
     })
 }
 
-fn presets_dir() -> PathBuf {
-    let d = crate::settings::config_dir().join("PDF Presets");
-    let _ = std::fs::create_dir_all(&d);
-    d
+/// The folder of the user's PDF presets.
+pub(crate) fn presets_dir() -> PathBuf {
+    crate::locations::dir(crate::locations::Place::ExportPresets)
 }
 
 fn user_presets() -> Vec<String> {
@@ -143,6 +142,8 @@ pub struct PdfState {
     pub page_from_selection: bool,
     pub tab: usize,
     pub path: String,
+    /// The file about whose replacement the user was asked already.
+    pub asked: Option<PathBuf>,
     /// The Publish to PDF dialog is open; the Settings dialog opens over it.
     pub publish: bool,
     pub settings_open: bool,
@@ -170,6 +171,7 @@ impl PdfState {
             page_from_selection: true,
             tab: 0,
             path: dir.join(format!("{stem}.pdf")).display().to_string(),
+            asked: None,
             publish,
             settings_open: !publish,
             before: None,
@@ -215,29 +217,30 @@ impl PdfState {
     }
 
     /// The document and pages the export range covers.
-    fn source(&self, app: &AnyVectorApp) -> Option<(Document, Vec<usize>)> {
-        let d = app.doc()?;
-        let n = d.doc.pages.len();
+    pub(crate) fn source(&self, app: &AnyVectorApp) -> Option<(Document, Vec<usize>)> {
+        let page = app.doc()?.page;
+        let (d, selection) = app.finished_doc()?;
+        let n = d.pages.len();
         match self.range {
             1 => {
-                let docs: Vec<&Document> = app.docs.iter().zip(&self.docs_checked).filter(|(_, c)| **c).map(|(v, _)| &v.doc).collect();
-                let doc = combine_documents(&docs)?;
+                let docs: Vec<_> = (0..app.docs.len()).zip(&self.docs_checked).filter(|(_, c)| **c).map(|(i, _)| app.doc_to_save(i)).collect();
+                let doc = combine_documents(&docs.iter().map(|d| &**d).collect::<Vec<_>>())?;
                 let n = doc.pages.len();
                 Some((doc, (0..n).collect()))
             }
             2 => {
                 if self.page_from_selection {
-                    Some((crate::exec::selection_document(&d.doc, &d.selection)?, vec![0]))
+                    Some((crate::exec::selection_document(&d, &selection)?, vec![0]))
                 } else {
-                    Some((only_objects(&d.doc, d.page, &d.selection), vec![d.page]))
+                    Some((only_objects(&d, page, &selection), vec![page]))
                 }
             }
-            3 => Some((d.doc.clone(), vec![d.page])),
+            3 => Some((d, vec![page])),
             4 => {
                 let p = super::forms::parse_page_range(&self.pages_text, n);
-                (!p.is_empty()).then(|| (d.doc.clone(), p))
+                (!p.is_empty()).then_some((d, p))
             }
-            _ => Some((d.doc.clone(), (0..n).collect())),
+            _ => Some((d, (0..n).collect())),
         }
     }
 
@@ -306,12 +309,22 @@ pub fn combine_documents(docs: &[&Document]) -> Option<Document> {
             let new = out.add_image(data.clone());
             images.insert(*old, new);
         }
-        let mut symbols = std::collections::HashMap::new();
+        let symbols: std::collections::HashMap<u64, u64> = d.symbols.iter().map(|s| (s.id, out.new_id())).collect();
+        let relink = |o: &mut vector_core::Object| {
+            o.walk_mut(&mut |x| match &mut x.kind {
+                vector_core::ObjKind::Image(i) => i.image = images.get(&i.image).copied().unwrap_or(i.image),
+                vector_core::ObjKind::Symbol(s) => *s = symbols.get(s).copied().unwrap_or(*s),
+                _ => {}
+            });
+        };
         for s in &d.symbols {
             let mut s = s.clone();
-            let new = out.new_id();
-            symbols.insert(s.id, new);
-            s.id = new;
+            s.id = symbols[&s.id];
+            // (the bitmaps and symbols in a symbol have new ids as well)
+            for o in s.objects.iter_mut() {
+                out.reassign_ids(o);
+                relink(o);
+            }
             out.symbols.push(s);
         }
         for pg in &d.pages {
@@ -321,19 +334,7 @@ pub fn combine_documents(docs: &[&Document]) -> Option<Document> {
                 l.id = out.new_id();
                 for o in l.objects.iter_mut() {
                     out.reassign_ids(o);
-                    o.walk_mut(&mut |x| match &mut x.kind {
-                        vector_core::ObjKind::Image(i) => {
-                            if let Some(n) = images.get(&i.image) {
-                                i.image = *n;
-                            }
-                        }
-                        vector_core::ObjKind::Symbol(s) => {
-                            if let Some(n) = symbols.get(s) {
-                                *s = *n;
-                            }
-                        }
-                        _ => {}
-                    });
+                    relink(o);
                 }
             }
             out.pages.push(p);
@@ -391,8 +392,9 @@ pub fn show_pdf(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 app.settings.pdf = Some(st.settings.clone());
                 app.settings.pdf_preset = Some(st.preset.clone());
                 if !st.publish {
-                    run_pdf(app, &st);
-                    keep = false;
+                    keep = ask_pdf(app, &st);
+                    // (the settings are what stays open behind the question)
+                    st.settings_open = keep;
                 }
             }
             Some(false) => {
@@ -432,6 +434,8 @@ fn publish_dialog(app: &mut AnyVectorApp, ctx: &egui::Context, st: &mut PdfState
                 }
                 if let Some(p) = fd.save_file() {
                     st.path = p.display().to_string();
+                    // (the system's dialog asks before it gives the name of a file that is there)
+                    st.asked = Some(p);
                 }
             }
         });
@@ -444,8 +448,7 @@ fn publish_dialog(app: &mut AnyVectorApp, ctx: &egui::Context, st: &mut PdfState
                 st.settings_open = true;
             }
         });
-        let bottom = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
+        super::footer(ui, 24.0, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 cancel = button(ui, "Cancel", true);
                 ui.add_space(4.0);
@@ -459,8 +462,7 @@ fn publish_dialog(app: &mut AnyVectorApp, ctx: &egui::Context, st: &mut PdfState
         }
         app.settings.pdf = Some(st.settings.clone());
         app.settings.pdf_preset = Some(st.preset.clone());
-        run_pdf(app, st);
-        return false;
+        return ask_pdf(app, st);
     }
     !(cancel || (dismissed && !st.settings_open))
 }
@@ -748,6 +750,22 @@ fn security_tab(ui: &mut Ui, st: &mut PdfState) {
     });
 }
 
+/// Writes the PDF, or asks first when its file is there. True while it asks: the dialog stays open for a No.
+fn ask_pdf(app: &mut AnyVectorApp, st: &PdfState) -> bool {
+    let path = PathBuf::from(&st.path);
+    super::before_replacing(app, "Publish to PDF", &[path.clone()], st.asked.as_deref(), move |app| {
+        if let Some(mut st) = app.dialogs.pdf.take() {
+            st.path = path.display().to_string();
+            run_pdf(app, &st);
+        }
+    });
+    let asks = app.dialogs.waiting.is_some();
+    if !asks {
+        run_pdf(app, st);
+    }
+    asks
+}
+
 /// Write the PDF on a background thread.
 fn run_pdf(app: &mut AnyVectorApp, st: &PdfState) {
     let Some((doc, pages)) = st.source(app) else {
@@ -778,6 +796,8 @@ pub struct ExportState {
     pub selected_only: bool,
     pub this_page_only: bool,
     pub no_filter_dialog: bool,
+    /// The file about whose replacement the user was asked already.
+    pub asked: Option<PathBuf>,
     /// Formats added by device plugins, listed after the built-in ones.
     pub devices: Vec<crate::scripting::devices::DeviceFormat>,
 }
@@ -795,6 +815,7 @@ impl ExportState {
             selected_only: app.has_selection(),
             this_page_only: true,
             no_filter_dialog: false,
+            asked: None,
             devices: crate::scripting::devices::scan(),
         }
     }
@@ -829,6 +850,8 @@ pub fn show_export(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
                 if let Some(p) = fd.save_file() {
                     st.path = p.display().to_string();
+                    // (the system's dialog asks before it gives the name of a file that is there)
+                    st.asked = Some(p);
                 }
             }
         });
@@ -848,8 +871,7 @@ pub fn show_export(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 ui.checkbox(&mut st.no_filter_dialog, "Do not show filter dialog");
             });
         });
-        let bottom = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
+        super::footer(ui, 24.0, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 cancel = button(ui, "Cancel", true);
                 ui.add_space(4.0);
@@ -870,48 +892,19 @@ pub fn show_export(app: &mut AnyVectorApp, ctx: &egui::Context) {
         let sel = st.selected_only && has_sel;
         let d = app.doc().unwrap();
         let pages: Vec<usize> = if sel || st.this_page_only || !multi { vec![d.page] } else { (0..d.doc.pages.len()).collect() };
-        if let Some(dev) = st.format.checked_sub(types.len()).and_then(|i| st.devices.get(i)) {
-            let target = super::cutter::Target::new(app, path, pages, sel);
-            super::cutter::run_device(app, dev, &target);
-            return;
-        }
-        match types[st.format].extensions[0] {
-            "plt" => super::cutter::start_hpgl(app, super::cutter::Target::new(app, path, pages, sel), st.no_filter_dialog),
-            "dxf" => super::cutter::start_dxf(app, super::cutter::Target::new(app, path, pages, sel), st.no_filter_dialog),
-            "pdf" => {
-                let mut p = PdfState::new(app, false);
-                p.path = path.display().to_string();
-                p.range = if sel {
-                    2
-                } else if pages.len() == 1 && multi {
-                    3
-                } else {
-                    0
-                };
-                if st.no_filter_dialog {
-                    run_pdf(app, &p);
-                } else {
-                    app.dialogs.pdf = Some(p);
-                }
+        // (all pages go into one PDF or CMX, else each has a file)
+        let one = matches!(types.get(st.format).map(|t| t.extensions[0]), Some("pdf" | "cmx"));
+        let files: Vec<PathBuf> = if one { vec![path.clone()] } else { pages.iter().map(|p| numbered(&path, *p, pages.len())).collect() };
+        let started = st.clone();
+        super::before_replacing(app, "Export", &files, st.asked.as_deref(), move |app| {
+            app.dialogs.export = None;
+            if app.has_doc() {
+                start_export(app, &started, path, pages, sel, multi);
             }
-            "svg" => {
-                let s = SvgState { path, pages, selection: sel, unit: app.settings.svg_unit.min(3), dpi: 300.0, text_as_text: app.settings.svg_text_as_text };
-                if st.no_filter_dialog {
-                    run_svg(app, &s);
-                } else {
-                    app.dialogs.svg = Some(s);
-                }
-            }
-            "emf" => run_emf(app, &path, &pages, sel),
-            "cmx" => crate::file_copy::export_cmx(app, &path, &pages, sel),
-            ext => {
-                let b = BitmapState::new(app, BitmapMode::Export, Some(path), ext, pages, sel);
-                if st.no_filter_dialog {
-                    write_bitmaps(app, &b);
-                } else {
-                    app.dialogs.bitmap = Some(b);
-                }
-            }
+        });
+        if app.dialogs.waiting.is_some() {
+            // (a No comes back to it)
+            app.dialogs.export = Some(st);
         }
         return;
     }
@@ -919,6 +912,55 @@ pub fn show_export(app: &mut AnyVectorApp, ctx: &egui::Context) {
         return;
     }
     app.dialogs.export = Some(st);
+}
+
+/// The export with the settings `st` to the file `path`, or the dialog of its format.
+fn start_export(app: &mut AnyVectorApp, st: &ExportState, path: PathBuf, pages: Vec<usize>, sel: bool, multi: bool) {
+    let types = vector_io::EXPORT_TYPES;
+    if let Some(dev) = st.format.checked_sub(types.len()).and_then(|i| st.devices.get(i)) {
+        let target = super::cutter::Target::new(app, path, pages, sel);
+        super::cutter::run_device(app, dev, &target);
+        return;
+    }
+    match types[st.format].extensions[0] {
+        "plt" => super::cutter::start_hpgl(app, super::cutter::Target::new(app, path, pages, sel), st.no_filter_dialog),
+        "dxf" => super::cutter::start_dxf(app, super::cutter::Target::new(app, path, pages, sel), st.no_filter_dialog),
+        "pdf" => {
+            let mut p = PdfState::new(app, false);
+            p.path = path.display().to_string();
+            p.asked = Some(path);
+            p.range = if sel {
+                2
+            } else if pages.len() == 1 && multi {
+                3
+            } else {
+                0
+            };
+            if st.no_filter_dialog {
+                run_pdf(app, &p);
+            } else {
+                app.dialogs.pdf = Some(p);
+            }
+        }
+        "svg" => {
+            let s = SvgState { path, pages, selection: sel, unit: app.settings.svg_unit.min(3), dpi: 300.0, text_as_text: app.settings.svg_text_as_text };
+            if st.no_filter_dialog {
+                run_svg(app, &s);
+            } else {
+                app.dialogs.svg = Some(s);
+            }
+        }
+        "emf" => run_emf(app, &path, &pages, sel),
+        "cmx" => crate::file_copy::export_cmx(app, &path, &pages, sel),
+        ext => {
+            let b = BitmapState::new(app, BitmapMode::Export, Some(path), ext, pages, sel);
+            if st.no_filter_dialog {
+                write_bitmaps(app, &b);
+            } else {
+                app.dialogs.bitmap = Some(b);
+            }
+        }
+    }
 }
 
 // ==========================================================================================
@@ -971,14 +1013,14 @@ pub fn show_svg(app: &mut AnyVectorApp, ctx: &egui::Context) {
 }
 
 fn run_svg(app: &mut AnyVectorApp, st: &SvgState) {
-    let Some(d) = app.doc() else { return };
+    let Some((d, selected)) = app.finished_doc() else { return };
     let (doc, pages) = if st.selection {
-        match crate::exec::selection_document(&d.doc, &d.selection) {
+        match crate::exec::selection_document(&d, &selected) {
             Some(sd) => (sd, vec![0]),
             None => return,
         }
     } else {
-        (d.doc.clone(), st.pages.clone())
+        (d, st.pages.clone())
     };
     let opts = vector_io::svg_export::SvgOptions { raster_dpi: st.dpi, unit: SVG_UNITS[st.unit.min(3)], text_as_text: st.text_as_text, ..Default::default() };
     let res: Result<(), String> = pages.iter().try_for_each(|p| vector_io::svg_export::export(&doc, *p, &numbered(&st.path, *p, pages.len()), &opts).map_err(|e| e.to_string()));
@@ -990,14 +1032,14 @@ fn run_svg(app: &mut AnyVectorApp, st: &SvgState) {
 
 /// EMF export: an EMF+ dual metafile per page (curves, transparency and text as curves).
 fn run_emf(app: &mut AnyVectorApp, path: &Path, pages: &[usize], selection: bool) {
-    let Some(d) = app.doc() else { return };
+    let Some((d, selected)) = app.finished_doc() else { return };
     let (doc, pages) = if selection {
-        match crate::exec::selection_document(&d.doc, &d.selection) {
+        match crate::exec::selection_document(&d, &selected) {
             Some(sd) => (sd, vec![0]),
             None => return,
         }
     } else {
-        (d.doc.clone(), pages.to_vec())
+        (d, pages.to_vec())
     };
     let opts = vector_io::emf::EmfOptions::default();
     let res: Result<(), String> = pages.iter().try_for_each(|p| vector_io::emf::export(&doc, *p, &numbered(path, *p, pages.len()), &opts).map_err(|e| e.to_string()));
@@ -1065,7 +1107,8 @@ impl BitmapState {
         let (area, page) = app
             .doc()
             .map(|d| {
-                let r = if selection { d.doc.selection_bounds(&d.selection).unwrap_or_else(|| d.page_ref().rect()) } else { d.doc.pages[pages.first().copied().unwrap_or(d.page)].rect() };
+                let of_selection = || app.finished_doc().and_then(|(doc, ids)| doc.selection_bounds(&ids));
+                let r = if selection { of_selection().unwrap_or_else(|| d.page_ref().rect()) } else { d.doc.pages[pages.first().copied().unwrap_or(d.page)].rect() };
                 (r, d.page)
             })
             .unwrap_or((kurbo::Rect::new(0.0, 0.0, 612.0, 792.0), 0));
@@ -1121,11 +1164,11 @@ impl BitmapState {
     }
 
     fn source(&self, app: &AnyVectorApp) -> Option<Document> {
-        let d = app.doc()?;
+        let (d, selected) = app.finished_doc()?;
         if self.selection {
-            crate::exec::selection_document(&d.doc, &d.selection)
+            crate::exec::selection_document(&d, &selected)
         } else {
-            Some(d.doc.clone())
+            Some(d)
         }
     }
 
@@ -1199,19 +1242,17 @@ pub fn show_bitmap(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let ((), dismissed) = window(ctx, "bitmap_export", &title, vec2(820.0, 560.0), |ui| {
         ui.add_space(8.0);
         ui.horizontal_top(|ui| {
-            // preview
+            // preview, in an area of a fixed size: a justified layout took the whole width, and the settings, OK and
+            // Cancel fell off the window (#196)
             egui::Frame::new().fill(theme::FAINT()).stroke(egui::Stroke::new(1.0, theme::SEP())).show(ui, |ui| {
-                ui.set_min_size(vec2(440.0, 440.0));
-                ui.centered_and_justified(|ui| {
-                    if let Some(t) = &st.tex {
-                        let sz = t.size_vec2();
-                        let (r, _) = ui.allocate_exact_size(sz, egui::Sense::hover());
-                        if st.transparent {
-                            checker(ui, r);
-                        }
-                        ui.painter().image(t.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                let (area, _) = ui.allocate_exact_size(vec2(440.0, 440.0), egui::Sense::hover());
+                if let Some(t) = &st.tex {
+                    let r = egui::Rect::from_center_size(area.center(), t.size_vec2());
+                    if st.transparent {
+                        checker(ui, r);
                     }
-                });
+                    ui.painter().image(t.id(), r, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                }
             });
             ui.add_space(10.0);
             ui.vertical(|ui| {

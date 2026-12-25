@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	選擇您的雲端同步資
 The file {} no longer exists.	檔案 {} 已不存在。
 the cloud folder	雲端資料夾
 Templates	範本
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW 範本 (*.cdrt;*.cdt)
 Template saved	已儲存範本
 Save As Template	另存為範本
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	不支援 TWAIN 來源。請選擇「選取 WIA 來源」：附有 WIA 驅動程式的掃描器和相機會透過 Windows 影像擷取來取得影像。
@@ -2879,7 +2878,6 @@ Get Started	開始使用
 What's New	新增功能
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	功能表、右鍵功能表、工具列、工具箱及所有屬性列都遵循參考版面配置
 The Welcome Screen with Get Started, Workspace and What's New	包含「開始使用」、「工作區」和「新增功能」的歡迎畫面
-CDR drawing format (.cdr); the older .vct format still opens	CDR 繪圖格式 (.cdr)；仍可開啟舊版 .vct 格式
 PDF, SVG and bitmap export	PDF、SVG 與點陣圖匯出
 PowerTRACE bitmap tracing	PowerTRACE 點陣圖描圖
 Scripting with recording	可錄製的指令碼
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	從物件拖曳以使其立體化
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	按一下物件，然後在屬性列上選擇透明度類型；拖曳以設定漸層透明度
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	按一下以取樣色彩；然後按一下物件以套用 (Shift+按一下會套用至外框)
 Click an object to copy its properties, then click other objects to apply them	按一下物件以複製其屬性，然後按一下其他物件以套用
-Click an object to select it; drag to set a gradient fill	按一下物件以選取；拖曳以設定漸層填色
 Click an object to create a mesh; click a patch and choose a color from the palette	按一下物件以建立網狀；按一下區塊並從調色盤選擇色彩
 Click inside an enclosed area to create a filled object	在封閉區域內按一下以建立已填色的物件
 Drag to paint with realistic brush strokes	拖曳以使用逼真的筆刷筆觸繪畫
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	不是 CorelDRAW 繪圖
 the CorelDRAW drawing is empty or damaged	CorelDRAW 繪圖是空的或已損毀
 the CorelDRAW drawing has no pages	CorelDRAW 繪圖沒有頁面
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW 範本 (*.cdt;*.cdrt)
 {} came in with these differences from the original:	開啟 {} 時與原始檔案有以下差異：
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	已略過：{} 個 AnyVector 尚無法讀取之類型的物件 (類型 {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	材質「{}」不在 CorelDRAW 的材質庫中，因此以一般材質顯示 ({} 個填色)
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - 與 CorelDRAW 相容的複本 (*.c
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format，複本 (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics，複本 (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile，複本 (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector 的 .cdr 檔案會在 AnyVector 中開啟。若要在 CorelDRAW 中開啟，請另存為 CMX、PDF、SVG 或 EMF。
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	若要用於 CorelDRAW，請選擇其版本（新功能：請在 CorelDRAW 中檢查檔案），或另存為 CMX、PDF、SVG 或 EMF。
 Saves a copy for other programs. The drawing keeps its own file.	為其他程式儲存一份複本。繪圖仍保留在自己的檔案中。
 Saving a .cdr drawing that CorelDRAW cannot open	儲存 CorelDRAW 無法開啟的 .cdr 繪圖
 Remind me that CorelDRAW cannot open AnyVector .cdr files	提醒我 CorelDRAW 無法開啟 AnyVector 的 .cdr 檔案
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW 無法開啟此檔案：AnyVector 的 .cdr 檔案會在 AnyVector 中開啟。
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	若要在 CorelDRAW 中開啟此繪圖，請使用 檔案 ▸ 另存新檔，然後選擇 CMX（與 CorelDRAW 相容）、PDF、SVG 或 EMF。
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	此提示只會顯示一次。可在 工具 ▸ 選項 ▸ AnyVector ▸ 儲存 中重新開啟。
 {} was saved with these differences from the drawing:	{} 已儲存，與繪圖有以下差異：
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} 不是由 AnyVector 或 CorelDRAW 寫入的，或者已損毀。
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	如果它來自其他程式，請改為開啟它的 PDF、SVG 或 EPS 複本。
@@ -5752,3 +5745,167 @@ Click a node of the start object	按一下起始物件的一個節點
 Click the matching node of the end object	按一下結束物件的對應節點
 Child {}{} on {}	子物件:{}{} 位於 {}
 Tracing the bitmap... {}%	正在描圖點陣圖... {}%
+Not available yet	尚未提供
+Asked for the first time it is needed	首次需要時詢問
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	資料夾「{}」遺失或無法開啟。在它恢復之前，AnyVector 會使用 {}。
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	資料夾「{}」遺失或無法開啟。AnyVector 會在需要時詢問資料夾。
+The settings could not be saved: what you change lasts until AnyVector closes.	無法儲存設定：您所做的變更僅在 AnyVector 關閉之前有效。
+The name of this folder can't be kept in the settings. Choose another folder.	無法在設定中儲存此資料夾的名稱。請選擇其他資料夾。
+More items	更多項目
+Nothing would be left, so nothing was changed	操作後不會剩下任何內容，因此未做任何變更
+The parts of a blend can't be shaped on their own: break the blend apart first	調和的組成部分無法單獨造形：請先打散該調和
+The object clicked isn't in the same group as the selected one	按到的物件與選取的物件不在同一個群組中
+&Break Contour Apart	打散輪廓圖(&B)
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector 以自有的 .cdr 格式儲存繪圖，CorelDRAW 無法開啟這種格式。
+For CorelDRAW, save a CMX copy next to the drawing.	若要用於 CorelDRAW，請在繪圖旁邊儲存一份 CMX 複本。
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	如果收件者使用 CorelDRAW，請傳送 CMX 複本。
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	複本包含所有頁面及其形狀、色彩和外框。文字會變為曲線；不包含點陣圖和透明度。
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} 是由 CorelDRAW 儲存的。如果 AnyVector 取代它，CorelDRAW 將無法再開啟它。
+Don't show this again	不要再顯示
+Save CMX Copy	儲存 CMX 複本
+Send CMX Copy	傳送 CMX 複本
+Send Drawing	傳送繪圖
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector 或 CorelDRAW 繪圖 (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector 或 CorelDRAW 範本 (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector 範本 (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	AnyVector 自有的繪圖格式 (.cdr)，以及 CorelDRAW 可以開啟的 CMX 複本
+Effects were converted to curves.	效果已轉換為曲線。
+Elliptical, conical and rectangular fountain fills may look different.	橢圓形、圓錐形和矩形漸層填色看起來可能不同。
+Painterly brush strokes were replaced by plain outlines.	繪畫筆刷筆觸已取代為一般外框。
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	在物件上拖曳以設定漸層填色；在線條上按兩下可新增色彩節點，在節點上按兩下可將其移除；按住 Ctrl 可限制角度
+The first and the last color of a fountain fill can't be removed.	漸層填色的第一個和最後一個色彩無法移除。
+Rotate Guideline	旋轉導線
+{} guidelines selected	已選取 {} 條導線
+2 Points	2 點
+Angle and 1 Point	角度和 1 點
+Guideline color:	導線色彩：
+Preset guideline color:	預設導線色彩：
+One inch margins	一英吋邊界
+Bleed area	出血區域
+Page borders	頁面邊框
+Printable area	可列印區域
+Three column newsletter	三欄電子報
+Basic grid	基本格點
+Upper left grid	左上格點
+(Perspective)	(透視)
+Perspectives:	透視：
+Edit Perspective	編輯透視
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	段落文字、表格、符號、調和、尺度線和連接器無法套用透視。
+Drawing Scale	繪圖比例
+Drawing Scale/Resolution	繪圖比例/解析度
+Drawing scale/resolution	繪圖比例/解析度
+Pixels have no drawing scale: choose another drawing unit to use one.	像素沒有繪圖比例：若要使用繪圖比例，請選擇其他繪圖單位。
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	選擇比例，或輸入自己的比例（頁面在前）：1:75、5 cm = 1 m 或 1/4" = 1'。
+No matching fonts	沒有相符的字型
+Send to Cutter...	傳送到割字機...
+Send to Cutter	傳送到割字機
+Send the lines of the drawing to a vinyl cutter or plotter	將繪圖的線條傳送到割字機或繪圖機
+Cutter	割字機
+Cutter:	割字機：
+Job	工作
+Connection	連線
+Connection:	連線：
+Cut:	切割：
+Cut contour lines	切割輪廓線
+Fill type:	填色類型：
+Outlines only	僅外框
+Filled objects as outlines	填色物件作為外框
+Gap:	間隙：
+Text is cut as curves. Bitmaps are left out.	文字以曲線切割。點陣圖不切割。
+Blade offset:	刀刃位移：
+Overcut:	過切：
+Cut inner shapes first	先切割內部形狀
+Speed:	速度：
+Force:	刀壓：
+Plotter default	裝置預設值
+Curve resolution:	曲線解析度：
+Plotter units:	繪圖機單位：
+per inch	/英吋
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	刀子會越過轉角一個刀刃位移的距離，並在那裡轉向。如果割字機會自行處理，請將位移保持為 0。
+(no printer)	(無印表機)
+The cutter gets the job as it is, not through its printer driver.	工作會原樣傳送到割字機，不經過其印表機驅動程式。
+Port:	連接埠：
+Baud rate:	鮑率：
+Parity:	同位檢查：
+Handshake:	流量控制：
+No parity	無同位
+Even parity	偶同位
+Odd parity	奇同位
+Hardware (RTS/CTS)	硬體 (RTS/CTS)
+Software (XON/XOFF)	軟體 (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 個資料位元，1 個停止位元。割字機必須設定為相同的值。
+Address:	位址：
+Device file:	裝置檔案：
+Device file	裝置檔案
+Printer	印表機
+Serial port	序列埠
+Network	網路
+Plotter file (*.plt)	繪圖機檔案 (*.plt)
+You choose the file each time you send.	每次傳送時選擇檔案。
+(none found)	(找不到)
+There is nothing to cut.	沒有可切割的內容。
+Cut length:	切割長度：
+Without cutting:	空走長度：
+Stop	停止
+Set up the connection of the cutter first.	請先設定割字機的連線。
+Stopping...	正在停止...
+Waiting for "{}"...	正在等候 "{}"...
+Sending to "{}"...	正在傳送到 "{}"...
+Sent to "{}".	已傳送到 "{}"。
+Stopped sending to "{}".	已停止傳送到 "{}"。
+Delete the settings of "{}"?	要刪除 "{}" 的設定嗎？
+The job could not be sent.	無法傳送工作。
+The connection to the cutter was lost:	與割字機的連線已中斷：
+The file could not be written:	無法寫入檔案：
+There is no "{}" in the network:	網路中沒有 "{}"：
+No answer from "{}". Is the cutter switched on and in the same network?	"{}" 沒有回應。割字機是否已開啟，且位於同一個網路？
+There is no "{}" on this computer. Is the cutter connected and switched on?	這台電腦上沒有 "{}"。割字機是否已連接並開啟？
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	您沒有使用 "{}" 的權限。請將您的使用者加入 "{}" 群組，然後登出再重新登入。
+"{}" could not be opened:	無法開啟 "{}"：
+Another program is using "{}".	另一個程式正在使用 "{}"。
+Toggle View	切換檢視
+Quick Dimensions	快速尺度
+Divide Rectangle	分割矩形
+The spacing leaves no room for the rectangles.	此間距沒有為矩形留下空間。
+Area:	面積：
+Outline length:	外框長度：
+Distribute Left	靠左分佈
+Distribute Centers Horizontally	水平置中分佈
+Distribute Right	靠右分佈
+Distribute Spacing Horizontally	水平間距分佈
+Distribute Top	靠上分佈
+Distribute Centers Vertically	垂直置中分佈
+Distribute Bottom	靠下分佈
+Distribute Spacing Vertically	垂直間距分佈
+Gift Voucher Card	對摺禮券
+Folded Card	對摺卡片
+4 Gift Vouchers	4 張禮券
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	四個 A5 版面，附標題以及填寫金額、姓名和日期的橫線。雙面列印在一張 A4 紙上，沿短邊翻轉，然後對摺。
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	四個空白 A5 版面。雙面列印在一張 A4 紙上，沿短邊翻轉，然後對摺。
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	一張 A4 紙上有四張 A6 禮券，附裁切標記，只需裁切兩次。
+Back and Front	封底與封面
+Inside Pages	內頁
+Gift Voucher	禮券
+Value:\nTo:\nFrom:\nValid until:	金額：\n贈予：\n贈送人：\n有效期限：
+Opening {}...	正在開啟 {}...
+the file is damaged	該檔案已損毀
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector 無法在這部電腦上開啟視窗。安裝較新的顯示卡驅動程式可能會有幫助。
+&Break Extrude Group Apart	打散立體化群組(&B)
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	從物件拖曳以使其立體化；拖曳 x 可移動消失點，拖曳滑桿可變更深度；再按一下物件可旋轉立體化
+Open File	開啟檔案
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} 可能包含程式。只有在您信任此繪圖的作者時才開啟它。
+Do you want to open it?	您要開啟它嗎？
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 及更新版本（實驗性）
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW 顯示的 {} 與繪圖有以下差異：
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	無法建立供 CorelDRAW 使用的部分：CorelDRAW 將無法開啟此檔案。
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	以下內容已轉換為點陣圖：陰影和內陰影、透鏡、斜角、點陣圖效果、筆刷筆觸、圖樣和網狀填色、部分漸層填色和透明度。
+Merge modes were left out.	未包含合併模式。
+Hidden objects were left out.	未包含隱藏的物件。
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} 是由 CorelDRAW 儲存的。如果 AnyVector 取代它，其中的文字在 CorelDRAW 中將變為曲線，效果將變為點陣圖，AnyVector 不認識的內容將會遺失。
+Master layers became layers of each page.	主圖層已變為各頁的圖層。
+Spot colors became plain colors.	特別色已變為一般顏色。
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	未包含連結、註解、物件資料、頁面名稱，以及哪些單一物件已鎖定或不列印。
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	AnyVector 儲存之後，CorelDRAW 又儲存了此繪圖。為 CorelDRAW 轉換的內容（文字轉為曲線、效果轉為點陣圖）將維持不變，未包含的內容（隱藏的物件、連結、註解、物件資料、頁面名稱）已遺失。
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	{} 在此處開啟之後又由 CorelDRAW 儲存過。如果 AnyVector 取代它，CorelDRAW 儲存的內容將會遺失。
+CorelDRAW will not open the new file.	CorelDRAW 將無法開啟新檔案。
+{} is outside the Scripts folder. Do you want to run it?	{} 位於 Scripts 資料夾之外。是否執行?

@@ -1,15 +1,20 @@
 //! Toolbox (left column): the reference Toolbox bar, one button per item in its order. A tool
 //! flyout shows the tool last used from it and opens from its corner triangle or on
 //! press-and-hold; Quick Customize (+) shows and hides items, and Alt+drag moves them
-//! (`crate::customize`).
+//! (`crate::customize`). In a short window a "»" opens the tools that don't fit
+//! (`crate::overflow`).
 
 use crate::app::AnyVectorApp;
 use crate::icons::Tone;
+use crate::overflow::{self, Cell, MORE};
 use crate::theme;
 use crate::tools::ToolId;
 use crate::ui::{self, Item, Kind, EXCLUDED, NO_SUB};
 use egui::{pos2, vec2, Color32, Popup, PopupCloseBehavior, Rect, Sense, Stroke, Ui};
 use std::collections::HashMap;
+
+/// How long a button with a flyout is held down before the flyout opens.
+const HOLD_SECONDS: f64 = 0.45;
 
 /// What each toolbox slot shows, and the kind each reference tool that stands for several AnyVector
 /// tools (Connector, Shadow) was last used as.
@@ -111,27 +116,74 @@ pub fn toolbox(app: &mut AnyVectorApp, ui: &mut Ui) {
     let Some(bar) = toolbox_bar() else { return };
     // the user's order (Alt+drag), or the reference one
     let items = crate::customize::items_of(&app.settings, bar.id);
-    let mut rec = crate::customize::Recorder::new(app, ui, bar.id, items.len(), ui.max_rect().intersect(ui.clip_rect()), true, true);
-    // a separator shows only between visible buttons
-    let (mut any, mut sep) = (false, None);
+    // what shows: (place in the bar's list, the tool); a separator shows only between visible buttons
+    let mut slots: Vec<(usize, Option<&'static Item>)> = vec![];
+    let mut sep = None;
     for (i, slot) in items.iter().copied().enumerate() {
         if slot.kind == Kind::Separator {
-            sep = any.then_some(i);
+            sep = (!slots.is_empty()).then_some(i);
             continue;
         }
         let Some(cur) = current(app, slot) else { continue };
-        if let Some(si) = sep.take() {
-            let (r, _) = ui.allocate_exact_size(vec2(w, 9.0), Sense::hover());
-            ui.painter().line_segment([pos2(r.left() + 4.0, r.center().y), pos2(r.right() - 4.0, r.center().y)], Stroke::new(1.0, theme::SEP()));
-            rec.item(ui.ctx(), si, r, "");
-        }
-        any = true;
-        let r = slot_button(app, ui, slot, cur, doc, w);
-        rec.item(ui.ctx(), i, r, slot.id);
+        slots.extend(sep.take().map(|si| (si, None)));
+        slots.push((i, Some(cur)));
+    }
+    // the rest goes behind a "»" when the window is too short; in one with no room for both, the
+    // "+" goes there too
+    let area = ui.max_rect().intersect(ui.clip_rect());
+    let cells: Vec<Cell> = slots.iter().map(|(_, cur)| Cell { len: if cur.is_some() { 31.0 } else { 10.0 }, across: w, blank: cur.is_none() }).collect();
+    let room = area.bottom() - ui.cursor().top();
+    let plus = 4.0 + 26.0;
+    let plus_shows = room >= plus + MORE + 1.0;
+    let shown = overflow::fit(&cells, room - if plus_shows { plus } else { 0.0 }, MORE + 1.0);
+    let mut rec = crate::customize::Recorder::new(app, ui, bar.id, items.len(), area, true, true);
+    for (i, cur) in slots.iter().copied().take(shown) {
+        let r = match cur {
+            Some(cur) => slot_button(app, ui, items[i], cur, doc, w),
+            None => {
+                let (r, _) = ui.allocate_exact_size(vec2(w, 9.0), Sense::hover());
+                ui.painter().line_segment([pos2(r.left() + 4.0, r.center().y), pos2(r.right() - 4.0, r.center().y)], Stroke::new(1.0, theme::SEP()));
+                r
+            }
+        };
+        rec.item(ui.ctx(), i, r, if cur.is_some() { items[i].id } else { "" });
     }
     rec.finish(ui.ctx());
-    ui.add_space(4.0);
-    // Quick Customize
+    if shown == slots.len() {
+        overflow::close(ui.ctx(), "toolbox");
+    } else {
+        ui.add_space((area.bottom() - if plus_shows { plus } else { 0.0 } - MORE - 1.0 - ui.cursor().top()).max(0.0));
+        let in_use = doc && slots[shown..].iter().any(|(_, cur)| cur.is_some_and(|c| crate::tools::item_tools(c.id).contains(&app.tool)));
+        let (rect, open) = overflow::more_button(ui, "toolbox", 0, vec2(w, MORE), in_use);
+        if open {
+            let ctx = ui.ctx().clone();
+            let foot: Option<overflow::Foot> = (!plus_shows).then_some((26.0, |app, ui| quick_customize_button(app, ui, 30.0)));
+            overflow::flyout(app, &ctx, "toolbox", rect, true, foot, |app, ui| {
+                let before = app.pending.len();
+                let mut rec = crate::customize::Recorder::new(app, ui, bar.id, items.len(), ui.clip_rect(), false, true);
+                let row: Vec<Cell> = cells.iter().map(|c| Cell { len: if c.blank { 10.0 } else { w + 1.0 }, across: 30.0, ..*c }).collect();
+                overflow::draw_rows(ui, &row, shown, 1.0, 6.0 * (w + 1.0) + 10.0, |ui, k| {
+                    let (i, cur) = slots[k];
+                    let r = match cur {
+                        Some(cur) => slot_button(app, ui, items[i], cur, doc, w),
+                        None => ui.scope(crate::widgets::vsep).response.rect,
+                    };
+                    rec.item(ui.ctx(), i, r, if cur.is_some() { items[i].id } else { "" });
+                });
+                rec.finish(ui.ctx());
+                // choosing a tool closes the flyout
+                app.pending.len() > before
+            });
+        }
+    }
+    if plus_shows {
+        ui.add_space(4.0);
+        quick_customize_button(app, ui, w);
+    }
+}
+
+/// The "+" that opens Quick Customize.
+fn quick_customize_button(app: &mut AnyVectorApp, ui: &mut Ui, w: f32) {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 26.0), Sense::click());
     if resp.hovered() {
         ui.painter().rect_filled(rect.shrink(1.0), 2.0, theme::HOVER());
@@ -192,8 +244,16 @@ fn slot_button(app: &mut AnyVectorApp, ui: &mut Ui, slot: &'static Item, cur: &'
             crate::cmdbar::run(app, cur);
         }
     }
-    if has_flyout && !busy && (resp.drag_started() || (resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.press_start_time().is_some_and(|t| i.time - t > 0.45)))) {
-        open = true;
+    if has_flyout && !busy {
+        // the seconds the button has been held down
+        let held = ui.input(|i| i.pointer.press_start_time().map(|t| i.time - t)).filter(|_| resp.is_pointer_button_down_on());
+        match held {
+            _ if resp.drag_started() => open = true,
+            Some(t) if t >= HOLD_SECONDS => open = true,
+            // a pointer held still sends nothing: look again when the time is up
+            Some(t) => ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(HOLD_SECONDS - t)),
+            None => {}
+        }
     }
     let hidden: Vec<String> = ui::bar(slot.sub).map(|b| b.items.iter().filter(|i| !shown(app, i)).map(|i| key8(i.id)).collect()).unwrap_or_default();
     // a menu next to the button, its first row level with the button

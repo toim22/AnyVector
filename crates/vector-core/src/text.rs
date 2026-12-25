@@ -1,7 +1,9 @@
 //! Text objects, the system font database and text layout (shaping with rustybuzz,
 //! glyph outlines through ttf-parser).
 
+use crate::cjkfonts::EastAsian;
 use crate::color::Color;
+use crate::fontsample::{glyph_index, symbol_code};
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -36,8 +38,18 @@ pub struct CharFormat {
     /// Baseline shift in points (positive = up).
     #[serde(default)]
     pub baseline_shift: f64,
+    /// Horizontal Character Offset, in points (positive = right). It moves the character alone: the
+    /// ones after it stay where they are.
+    #[serde(default)]
+    pub char_shift: f64,
+    /// Character Angle, in degrees counterclockwise, about the character's start on the baseline.
+    #[serde(default)]
+    pub char_angle: f64,
     #[serde(default)]
     pub caps: bool,
+    /// Small Capitals: lowercase letters show as capitals smaller than the others.
+    #[serde(default)]
+    pub small_caps: bool,
     /// Text ▸ Writing Tools ▸ Language: the language the text is tagged with (a BCP 47 tag; empty = the
     /// default language).
     #[serde(default)]
@@ -60,10 +72,62 @@ impl Default for CharFormat {
             color: None,
             tracking: 0.0,
             baseline_shift: 0.0,
+            char_shift: 0.0,
+            char_angle: 0.0,
             caps: false,
+            small_caps: false,
             lang: String::new(),
             variations: vec![],
         }
+    }
+}
+
+/// The size of small capitals, as a share of the font size.
+pub const SMALL_CAPS: f64 = 0.8;
+
+impl CharFormat {
+    /// Another font size: the character's shifts stay the same share of it.
+    pub fn resize(&mut self, size: f64) {
+        if self.size > 0.0 {
+            self.baseline_shift *= size / self.size;
+            self.char_shift *= size / self.size;
+        }
+        self.size = size;
+    }
+
+    /// The character shown for `c`, and its size as a share of the font size.
+    pub fn shown(&self, c: char) -> (char, f64) {
+        let capital = || {
+            let mut u = c.to_uppercase();
+            u.next().filter(|_| u.next().is_none()).unwrap_or(c)
+        };
+        match (self.caps, self.small_caps) {
+            (true, _) => (capital(), 1.0),
+            (_, true) if c.is_lowercase() && capital() != c => (capital(), SMALL_CAPS),
+            _ => (c, 1.0),
+        }
+    }
+
+    /// The same but for where the characters are put: they are shaped together, so that a letter
+    /// moved keeps its distance to the others (kerning).
+    fn same_letters(&self, o: &CharFormat) -> bool {
+        let CharFormat { font, size, bold, italic, underline, strike, overline, color, tracking, baseline_shift: _, char_shift: _, char_angle: _, caps, small_caps, lang, variations } = o;
+        let marks = (self.underline, self.strike, self.overline) == (*underline, *strike, *overline);
+        let case = (self.caps, self.small_caps) == (*caps, *small_caps);
+        self.font == *font && self.size == *size && (self.bold, self.italic) == (*bold, *italic) && marks && self.color == *color && self.tracking == *tracking && case && self.lang == *lang && self.variations == *variations
+    }
+
+    fn same_place(&self, o: &CharFormat) -> bool {
+        (self.baseline_shift, self.char_shift, self.char_angle) == (o.baseline_shift, o.char_shift, o.char_angle)
+    }
+
+    /// Where the character's own shifts and angle take what is drawn for it with the pen at `pen`.
+    fn own_place(&self, pen: Point) -> Affine {
+        let moved = Affine::translate((self.char_shift, -self.baseline_shift));
+        if self.char_angle == 0.0 {
+            return moved;
+        }
+        Affine::rotate_about(-self.char_angle.to_radians(), moved * pen) * moved
     }
 }
 
@@ -519,6 +583,25 @@ impl TextObj {
         &self.format
     }
 
+    /// The formats of the characters from `a` up to `b`, one for each run of them; the text's own
+    /// when there are none.
+    pub fn formats_in(&self, a: usize, b: usize) -> Vec<&CharFormat> {
+        let mut spans: Vec<&Span> = self.spans.iter().filter(|s| s.end > a && s.start < b && s.end > s.start).collect();
+        spans.sort_by_key(|s| s.start);
+        let (mut out, mut at) = (vec![], a);
+        for s in spans {
+            if s.start > at {
+                out.push(&self.format);
+            }
+            out.push(&s.format);
+            at = at.max(s.end);
+        }
+        if at < b || out.is_empty() {
+            out.push(&self.format);
+        }
+        out
+    }
+
     /// Apply a format change to a char range.
     pub fn apply_format(&mut self, start: usize, end: usize, f: impl Fn(&mut CharFormat)) {
         if start >= end {
@@ -608,11 +691,13 @@ pub struct FontDb {
     glyph_cache: HashMap<(fontdb::ID, u16, u64), Arc<BezPath>>,
     /// Faces that came embedded in drawings (see `add_embedded`).
     embedded: HashMap<fontdb::ID, EmbeddedFace>,
-    /// The face that shows a character its own font lacks, by (character, bold, italic); see
-    /// `fallback_face`.
-    fallback: HashMap<(char, bool, bool), Option<fontdb::ID>>,
+    /// The face that shows a character its own font lacks, by (character, bold, italic, the kind
+    /// of East Asian font); see `fallback_face_like`.
+    fallback: HashMap<(char, bool, bool, Option<EastAsian>), Option<fontdb::ID>>,
     /// Windows fonts that aren't installed show in their open equivalents (see `with_equivalents`).
     equivalents: bool,
+    /// The layouts of the texts in use (see `layout_shared`), by `text_key`.
+    layouts: crate::recent::Recent<u64, (TextObj, Arc<TextLayout>)>,
 }
 
 /// A face read from a font embedded in a drawing: kept in memory for the session, never
@@ -632,6 +717,24 @@ struct Legacy {
     names: Vec<LegacyName>,
     /// Index into `names` by the name's lowercase form.
     by_lower: HashMap<String, usize>,
+    /// The name (a family's or one of `names`) written like this but for spaces, punctuation and
+    /// full-width letters (`fontsub::squeeze`).
+    by_key: HashMap<String, String>,
+    /// See `FontDb::font_list`.
+    listed: Arc<Vec<ListedFont>>,
+}
+
+/// Faces of the font database (see `FontDb::loaded`).
+pub type Faces = std::collections::HashSet<fontdb::ID>;
+
+/// A font as the font lists offer it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedFont {
+    /// Its name, in English when it has one: the family's, or the one Windows lists for a weight
+    /// or width of it ("Arial Narrow").
+    pub name: String,
+    /// The same name in other languages ("思源宋体 CN"), to find it by.
+    pub also: Vec<String>,
 }
 
 /// A name some faces of an installed family go by in other programs.
@@ -672,7 +775,7 @@ pub fn fonts() -> &'static Mutex<FontDb> {
         #[cfg(windows)]
         let db = {
             let mut db = fontdb::Database::new();
-            db.load_system_fonts();
+            crate::sysfonts::load(&mut db);
             db
         };
         #[cfg(not(windows))]
@@ -739,11 +842,39 @@ pub fn register_embedded_fonts(files: Vec<(String, Arc<Vec<u8>>)>) -> Vec<String
     fonts().lock().add_embedded(files)
 }
 
-/// Start loading the font database on a background thread.
+/// Start loading the font database on a background thread, with every name the faces go by, so
+/// that the first drawing that names a font in another language doesn't wait for them.
 pub fn preload_fonts() {
     std::thread::spawn(|| {
-        let _ = fonts();
+        fonts().lock().legacy();
     });
+}
+
+/// Counts the changes of the fonts text is laid out with: those of an opened drawing added, the
+/// installed ones read again. What is kept of a layout is only good for the same number.
+static FONTS_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// See `FONTS_VERSION`.
+pub fn fonts_version() -> u64 {
+    FONTS_VERSION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn fonts_changed() {
+    FONTS_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Read the installed fonts again: those installed or removed since the program started. The fonts
+/// embedded in the drawings opened meanwhile stay. Takes as long as at the start, so call it on a
+/// thread of its own.
+pub fn reload_fonts() {
+    let mut db = fontdb::Database::new();
+    crate::sysfonts::load(&mut db);
+    let new = FontDb::new(db);
+    let mut fonts = fonts().lock();
+    let embedded = fonts.embedded_files();
+    *fonts = new;
+    fonts.add_embedded(embedded);
+    fonts_changed();
 }
 
 impl FontDb {
@@ -757,7 +888,7 @@ impl FontDb {
     /// open font made to its metrics, or its look-alike (`fontsub::EQUIVALENTS`: Liberation Sans
     /// for Arial), as where the installed fonts are Linux's; off on Windows, which has its fonts.
     pub fn with_equivalents(db: fontdb::Database, equivalents: bool) -> FontDb {
-        let mut fdb = FontDb { db, families: vec![], by_lower: HashMap::new(), resolved: Default::default(), legacy: Default::default(), face_cache: HashMap::new(), glyph_cache: HashMap::new(), embedded: HashMap::new(), fallback: HashMap::new(), equivalents };
+        let mut fdb = FontDb { db, families: vec![], by_lower: HashMap::new(), resolved: Default::default(), legacy: Default::default(), face_cache: HashMap::new(), glyph_cache: HashMap::new(), embedded: HashMap::new(), fallback: HashMap::new(), equivalents, layouts: crate::recent::Recent::new(LAYOUT_ROOM) };
         fdb.index();
         fdb
     }
@@ -778,6 +909,8 @@ impl FontDb {
         }
         self.families = fam;
         self.by_lower = by_lower;
+        // texts may show in other faces now
+        self.layouts.clear();
     }
 
     pub fn families(&self) -> &[String] {
@@ -816,10 +949,30 @@ impl FontDb {
             // the other names faces go by are read again when needed
             self.legacy = Default::default();
             self.fallback.clear();
+            fonts_changed();
         }
         added.sort();
         added.dedup();
         added
+    }
+
+    /// The font files `add_embedded` added faces of, as it takes them.
+    fn embedded_files(&self) -> Vec<(String, Arc<Vec<u8>>)> {
+        let mut out: Vec<(String, Arc<Vec<u8>>)> = vec![];
+        for (id, e) in &self.embedded {
+            let Some(data) = self.db.with_face_data(*id, |d, _| d.to_vec()) else { continue };
+            if !out.iter().any(|(_, d)| **d == data) {
+                out.push((e.file.clone(), Arc::new(data)));
+            }
+        }
+        out
+    }
+
+    /// The fonts for a font list, by name: every family, and the names Windows lists for its other
+    /// weights and widths ("Arial Narrow", "Segoe UI Semibold"), which drawings use too. Not those
+    /// embedded in a drawing for preview and print only.
+    pub fn font_list(&self) -> Arc<Vec<ListedFont>> {
+        self.legacy().listed.clone()
     }
 
     /// The installed family that shows `family`: the family itself (ignoring case), else a
@@ -859,35 +1012,22 @@ impl FontDb {
     /// Read once, the first time a name isn't a family.
     fn legacy(&self) -> &Legacy {
         self.legacy.get_or_init(|| {
-            use ttf_parser::name_id::{FAMILY, FULL_NAME, POST_SCRIPT_NAME};
+            use crate::fontnames::{face_names, Kind};
             let mut out = Legacy::default();
+            let mut listed: std::collections::BTreeMap<String, ListedFont> = Default::default();
             for f in self.db.faces() {
-                let names = self
-                    .db
-                    .with_face_data(f.id, |data, index| {
-                        // only the name table: this reads every installed face
-                        let raw = ttf_parser::RawFace::parse(data, index).ok()?;
-                        let table = ttf_parser::name::Table::parse(raw.table(ttf_parser::Tag::from_bytes(b"name"))?)?;
-                        let names: Vec<(String, u8, bool)> = table
-                            .names
-                            .into_iter()
-                            .filter(|n| n.is_unicode())
-                            .filter_map(|n| {
-                                let kind = match n.name_id {
-                                    FAMILY => 0,
-                                    FULL_NAME => 1,
-                                    POST_SCRIPT_NAME => 2,
-                                    _ => return None,
-                                };
-                                Some((n.to_string()?, kind, n.language_id == 0x0409))
-                            })
-                            .collect();
-                        Some(names)
-                    })
-                    .flatten()
-                    .unwrap_or_default();
-                for (name, kind, english) in names {
-                    let name = crate::fontsub::undecorated(&name).to_string();
+                // only the name table: this reads every installed face
+                let names = self.db.with_face_data(f.id, face_names).unwrap_or_default();
+                if self.embedded.get(&f.id).is_none_or(|e| e.editable) {
+                    list_face(&mut listed, f, &names);
+                }
+                for n in names {
+                    let (name, english) = (n.text.clone(), n.english());
+                    let kind = match n.kind {
+                        Kind::Typographic | Kind::Family => 0,
+                        Kind::Full => 1,
+                        Kind::PostScript => 2,
+                    };
                     let lower = name.to_lowercase();
                     // a family's own name is found as a family
                     if name.is_empty() || self.by_lower.contains_key(&lower) {
@@ -925,8 +1065,27 @@ impl FontDb {
                     l.weight = f.weight;
                 }
             }
+            // a family's name comes before the names of its faces
+            let mut by_key: HashMap<String, String> = HashMap::new();
+            for (n, _) in self.db.faces().flat_map(|f| &f.families) {
+                by_key.entry(crate::fontsub::squeeze(n)).or_insert_with(|| n.clone());
+            }
+            for kind in 0..=2 {
+                for l in out.names.iter().filter(|l| l.kind == kind) {
+                    by_key.entry(crate::fontsub::squeeze(&l.name)).or_insert_with(|| l.name.clone());
+                }
+            }
+            by_key.remove("");
+            out.by_key = by_key;
+            out.listed = Arc::new(listed.into_values().collect());
             out
         })
+    }
+
+    /// The installed font whose name is `family` but for spaces, punctuation and full-width
+    /// letters ("思源宋体CN" is "思源宋体 CN").
+    fn loosely_installed(&self, family: &str) -> Option<crate::fontsub::Resolved> {
+        self.installed(self.legacy().by_key.get(&crate::fontsub::squeeze(family))?)
     }
 
     /// The face of a name from `legacy` for bold and italic: one of the faces that go by the
@@ -970,7 +1129,8 @@ impl FontDb {
         // the name as Windows has it: without spaces or NULs around it, the "@" of a vertical
         // East Asian font, or the script an old font list adds ("Arial Cyr", "Times New Roman CE")
         let plain = crate::fontsub::undecorated(family);
-        if let Some(r) = [plain, crate::fontsub::without_script(plain)].into_iter().filter(|n| *n != family && !n.is_empty()).find_map(|n| self.installed(n)) {
+        let plain = [plain, crate::fontsub::without_script(plain)];
+        if let Some(r) = plain.into_iter().filter(|n| *n != family && !n.is_empty()).find_map(|n| self.installed(n)).or_else(|| plain.into_iter().find_map(|n| self.loosely_installed(n))) {
             return r;
         }
         let with = |r: Resolved, how| Resolved { how, ..r };
@@ -981,6 +1141,14 @@ impl FontDb {
         let alias = aliases(family);
         if let Some(r) = alias.iter().find_map(|a| self.installed(a).or_else(|| self.equivalent(a))) {
             return with(r, How::Alias);
+        }
+        // the same family made for another region ("Source Han Serif SC" for "... CN"), else a
+        // font with the letters a Chinese, Japanese or Korean font's name says it has
+        if let Some(r) = crate::cjkfonts::other_regions(plain[0]).iter().find_map(|n| self.installed(n)) {
+            return with(r, How::Alias);
+        }
+        if let Some(r) = crate::cjkfonts::east_asian(plain[0]).and_then(|e| crate::cjkfonts::stand_ins(e).find_map(|n| self.installed(n))) {
+            return with(r, How::Letters);
         }
         // the width the name asks for, or the width of the look-alike that isn't installed
         let want = match width_hint(family) {
@@ -1056,13 +1224,21 @@ impl FontDb {
     /// the text keeps its font. The faces usual for the character's script are tried first, then
     /// faces with a wide repertoire. `None` when none of them has the character.
     pub fn fallback_face(&mut self, c: char, bold: bool, italic: bool) -> Option<fontdb::ID> {
-        if let Some(r) = self.fallback.get(&(c, bold, italic)) {
+        self.fallback_face_like(c, bold, italic, None)
+    }
+
+    /// [`FontDb::fallback_face`] for text in an East Asian font of the kind `like`: the fonts of
+    /// its kind come first, so a character a Chinese serif font lacks shows in another one.
+    fn fallback_face_like(&mut self, c: char, bold: bool, italic: bool, like: Option<EastAsian>) -> Option<fontdb::ID> {
+        let like = like.filter(|_| is_east_asian(c));
+        if let Some(r) = self.fallback.get(&(c, bold, italic, like)) {
             return *r;
         }
         // where Windows' fonts aren't installed, the fonts Linux has after them
         let (script, free) = fallback_families(c);
         let (free, free_any): (&[&str], &[&str]) = if cfg!(windows) { (&[], &[]) } else { (free, FREE_FALLBACK_ANY) };
-        let found = script.iter().chain(free).chain(FALLBACK_ANY).chain(free_any).find_map(|family| {
+        let kind = like.into_iter().flat_map(crate::cjkfonts::stand_ins);
+        let found = kind.chain(script.iter().chain(free).chain(FALLBACK_ANY).chain(free_any).copied()).find_map(|family| {
             let fams = [fontdb::Family::Name(family)];
             let q = fontdb::Query {
                 families: &fams,
@@ -1074,7 +1250,7 @@ impl FontDb {
             let face = self.face(id)?;
             face_has_glyph(&face, c).then_some(id)
         });
-        self.fallback.insert((c, bold, italic), found);
+        self.fallback.insert((c, bold, italic, like), found);
         found
     }
 
@@ -1101,6 +1277,24 @@ impl FontDb {
         let fd = Arc::new(fd);
         self.face_cache.insert(id, fd.clone());
         Some(fd)
+    }
+
+    /// The installed face that shows `family`, with where its file is: to draw a sample of it
+    /// (`fontsample`) without `face`, which keeps every font it is asked for in memory.
+    pub fn face_info(&self, family: &str) -> Option<fontdb::FaceInfo> {
+        self.query(family, false, false).and_then(|id| self.db.face(id)).cloned()
+    }
+
+    /// The faces kept in memory: those text was laid out with (see `unload_all_but`).
+    pub fn loaded(&self) -> Faces {
+        self.face_cache.keys().copied().collect()
+    }
+
+    /// Let go of the faces loaded since `loaded` gave `keep`: text shown in one font after
+    /// another, to choose one, would leave them all in memory. One still needed is read again.
+    pub fn unload_all_but(&mut self, keep: &Faces) {
+        self.face_cache.retain(|id, _| keep.contains(id));
+        self.glyph_cache.retain(|(id, ..), _| keep.contains(id));
     }
 
     fn glyph(&mut self, id: fontdb::ID, face: &FaceData, gid: u16, vars: &[(String, f32)]) -> Arc<BezPath> {
@@ -1149,7 +1343,30 @@ impl FontDb {
     }
 }
 
-struct OutlineBuilder(BezPath);
+/// Add a face to the font list (see `FontDb::font_list`): under its family, and under the name
+/// Windows lists it by when that is another one.
+fn list_face(list: &mut std::collections::BTreeMap<String, ListedFont>, face: &fontdb::FaceInfo, names: &[crate::fontnames::FaceName]) {
+    use crate::fontnames::Kind;
+    let mut add = |name: &str, also: &[&str]| {
+        let e = list.entry(name.to_lowercase()).or_insert_with(|| ListedFont { name: name.to_string(), also: vec![] });
+        for a in also {
+            if !a.eq_ignore_ascii_case(&e.name) && !e.also.iter().any(|x| x == a) {
+                e.also.push(a.to_string());
+            }
+        }
+    };
+    let Some((family, _)) = face.families.first() else { return };
+    let of = |kind: Kind| names.iter().filter(move |n| n.kind == kind);
+    let mut all: Vec<&str> = face.families.iter().map(|(n, _)| n.as_str()).chain(of(Kind::Typographic).map(|n| n.text.as_str())).collect();
+    let windows: Vec<&str> = of(Kind::Family).map(|n| n.text.as_str()).collect();
+    match of(Kind::Family).find(|n| n.english()).map(|n| n.text.as_str()).or(windows.first().copied()) {
+        Some(name) if !windows.iter().any(|w| all.iter().any(|a| a.eq_ignore_ascii_case(w))) => add(name, &windows),
+        _ => all.extend(windows),
+    }
+    add(family, &all);
+}
+
+pub(crate) struct OutlineBuilder(pub(crate) BezPath);
 
 impl ttf_parser::OutlineBuilder for OutlineBuilder {
     fn move_to(&mut self, x: f32, y: f32) {
@@ -1210,8 +1427,14 @@ pub struct TextLayout {
     /// Decorations (underline/strike) as filled rectangles with their colors.
     pub decorations: Vec<(Rect, Option<Color>)>,
     pub bounds: Rect,
-    /// Char index -> caret position (x, baseline, line).
+    /// Char index -> caret position (x, baseline, line): where the pen is, without the characters'
+    /// own shifts and angles.
     pub carets: Vec<(f64, f64, usize)>,
+    /// Char index -> where the character starts as shown, on the baseline, and the way it runs
+    /// there (radians, clockwise): with its own shifts and angle, along the path of text on one.
+    pub shown: Vec<(Point, f64)>,
+    /// The text follows a path.
+    pub on_path: bool,
     pub overflow: bool,
     /// The first character that does not fit in the frame (the text length when all of it fits).
     pub fit_end: usize,
@@ -1249,12 +1472,38 @@ impl TextLayout {
         groups
     }
 
+    /// The place of character `i` as shown (its start on the baseline is the origin) and its width.
+    pub fn cell(&self, i: usize) -> Option<(Affine, f64)> {
+        let ((x, _, line), next) = (*self.carets.get(i)?, self.carets.get(i + 1)?);
+        let (p, angle) = *self.shown.get(i)?;
+        let end = if next.2 == line { next.0 } else { self.lines.get(line)?.x1 };
+        Some((Affine::translate(p.to_vec2()) * Affine::rotate(angle), (end - x).max(0.0)))
+    }
+
+    /// Whether character `i` is shown away from where the pen put it.
+    fn moved(&self, i: usize) -> bool {
+        matches!((self.carets.get(i), self.shown.get(i)), (Some(c), Some((p, angle))) if (p.x - c.0).abs() + (p.y - c.1).abs() + angle.abs() > 1e-9)
+    }
+
     /// Char index nearest to a local point.
     pub fn hit(&self, p: Point) -> usize {
         if self.carets.is_empty() {
             return 0;
         }
         let any_visible = self.lines.iter().any(|l| !l.hidden);
+        let seen = |i: usize| self.lines.get(self.carets[i].2).is_none_or(|l| !l.hidden || !any_visible);
+        // a character moved or turned on its own: before it, or after it
+        for i in (0..self.carets.len().saturating_sub(1)).filter(|&i| self.moved(i) && seen(i)) {
+            let (Some((place, w)), Some(l)) = (self.cell(i), self.lines.get(self.carets[i].2)) else { continue };
+            let q = place.inverse() * p;
+            if w > 0.0 && (0.0..=w).contains(&q.x) && (-l.ascent..=l.descent).contains(&q.y) {
+                return if q.x < w / 2.0 { i } else { i + 1 };
+            }
+        }
+        if self.on_path {
+            let far = |i: usize| self.shown.get(i).map_or(f64::INFINITY, |s| (s.0 - p).hypot2());
+            return (0..self.carets.len()).filter(|&i| seen(i)).min_by(|&a, &b| far(a).total_cmp(&far(b))).unwrap_or(0);
+        }
         let mut best = 0;
         let mut bd = f64::INFINITY;
         // choose line by baseline proximity first
@@ -1291,6 +1540,8 @@ impl TextLayout {
 struct ShapedChar {
     ch: char,
     glyphs: Vec<(u16, f64, f64, f64)>, // gid, x_advance, x_offset, y_offset (pt)
+    /// The size of the glyphs (small capitals are smaller than the font size).
+    size: f64,
     advance: f64,
     face_id: fontdb::ID,
     face: Arc<FaceData>,
@@ -1298,8 +1549,50 @@ struct ShapedChar {
 }
 
 pub fn layout(t: &TextObj) -> TextLayout {
+    (*layout_shared(t)).clone()
+}
+
+/// How many characters of text keep their layouts (in each half of a `Recent`): a layout takes
+/// about 150 bytes a character.
+const LAYOUT_ROOM: usize = 100_000;
+
+/// The layout of `t`, made once for all who ask for the same text: drawing, culling, the overlay
+/// and picking need the layouts of the texts on the page in every frame, and making one takes
+/// far longer than finding it (#174). A text that changed in any way gets a new one.
+pub fn layout_shared(t: &TextObj) -> Arc<TextLayout> {
+    let key = text_key(t);
     let mut db = fonts().lock();
-    layout_with(&mut db, t)
+    if let Some((_, l)) = db.layouts.get(&key).filter(|(of, _)| of == t) {
+        return l.clone();
+    }
+    let l = Arc::new(layout_with(&mut db, t));
+    // some room for the texts themselves, also for empty ones
+    db.layouts.put(key, (t.clone(), l.clone()), l.carets.len() + 20);
+    l
+}
+
+/// A hash of what texts differ in most (`layout_shared` compares the texts themselves).
+fn text_key(t: &TextObj) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let format = |f: &CharFormat, h: &mut std::collections::hash_map::DefaultHasher| {
+        (&f.font, f.size.to_bits(), f.bold, f.italic, f.underline, f.strike, f.color, f.tracking.to_bits()).hash(h);
+        (f.baseline_shift.to_bits(), f.char_shift.to_bits(), f.char_angle.to_bits(), f.caps, f.small_caps).hash(h);
+        vars_key(&f.variations).hash(h);
+    };
+    t.content.hash(&mut h);
+    format(&t.format, &mut h);
+    for s in &t.spans {
+        (s.start, s.end).hash(&mut h);
+        format(&s.format, &mut h);
+    }
+    if let TextKind::Paragraph { width, height } = t.kind {
+        (width.to_bits(), height.to_bits()).hash(&mut h);
+    }
+    (t.align as u8, t.line_spacing.to_bits(), t.para_spacing.to_bits(), t.columns, t.paragraphs.len(), t.wrap_obstacles.len()).hash(&mut h);
+    (t.flow.start, t.flow.para_index, t.grid.map(|g| (g.0.to_bits(), g.1.to_bits()))).hash(&mut h);
+    t.on_path.as_ref().map(|p| (p.offset.to_bits(), p.distance.to_bits(), p.flip)).hash(&mut h);
+    h.finish()
 }
 
 /// Shape one run of text in one face: glyphs per character.
@@ -1317,7 +1610,8 @@ fn vars_key(vars: &[(String, f32)]) -> u64 {
     h.finish() | 1
 }
 
-fn shape_run(face: &FaceData, run: &str, scale: f64, n: usize, vars: &[(String, f32)]) -> Vec<Vec<(u16, f64, f64, f64)>> {
+/// The characters `apart` are not joined to the one before (no ligature), but keep their kerning.
+fn shape_run(face: &FaceData, run: &str, scale: f64, n: usize, vars: &[(String, f32)], apart: &[usize]) -> Vec<Vec<(u16, f64, f64, f64)>> {
     let mut per_char: Vec<Vec<(u16, f64, f64, f64)>> = vec![vec![]; n];
     if n == 0 {
         return per_char;
@@ -1327,14 +1621,27 @@ fn shape_run(face: &FaceData, run: &str, scale: f64, n: usize, vars: &[(String, 
             let v: Vec<rustybuzz::Variation> = vars.iter().map(|(t, v)| rustybuzz::Variation { tag: ttf_parser::Tag::from_bytes_lossy(t.as_bytes()), value: *v }).collect();
             rb.set_variations(&v);
         }
-        let mut buf = rustybuzz::UnicodeBuffer::new();
-        buf.push_str(run);
-        let gb = rustybuzz::shape(&rb, &[], buf);
-        // cluster = byte offset in run
-        let mut byte_to_char = vec![0; run.len() + 1];
-        for (ci, (b, _)) in run.char_indices().enumerate() {
-            byte_to_char[b] = ci;
+        // a symbol font (Wingdings) has its pictures away from the characters typed for them
+        let symbols: String;
+        let run = if rb.tables().cmap.is_some_and(|c| c.subtables.into_iter().any(|s| s.is_unicode())) {
+            run
+        } else {
+            symbols = run.chars().map(|c| if rb.glyph_index(c).is_none() { symbol_code(c).and_then(char::from_u32).unwrap_or(c) } else { c }).collect();
+            &symbols
+        };
+        // cluster = byte offset in `shaped`: the run, with a non-joiner before the characters apart
+        let mut shaped = String::with_capacity(run.len() + 3 * apart.len());
+        let mut byte_to_char = vec![];
+        for (ci, c) in run.chars().enumerate() {
+            if apart.contains(&ci) {
+                shaped.push('\u{200C}');
+            }
+            shaped.push(c);
+            byte_to_char.resize(shaped.len(), ci);
         }
+        let mut buf = rustybuzz::UnicodeBuffer::new();
+        buf.push_str(&shaped);
+        let gb = rustybuzz::shape(&rb, &[], buf);
         for (info, pos) in gb.glyph_infos().iter().zip(gb.glyph_positions()) {
             let ci = byte_to_char.get(info.cluster as usize).copied().unwrap_or(0).min(n - 1);
             per_char[ci].push((info.glyph_id as u16, pos.x_advance as f64 * scale, pos.x_offset as f64 * scale, pos.y_offset as f64 * scale));
@@ -1375,6 +1682,11 @@ fn fallback_families(c: char) -> (&'static [&'static str], &'static [&'static st
     }
 }
 
+/// A letter or mark of Chinese, Japanese or Korean.
+fn is_east_asian(c: char) -> bool {
+    matches!(c as u32, 0x1100..=0x11FF | 0x2E80..=0x9FFF | 0xA960..=0xA97F | 0xAC00..=0xD7FF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
+}
+
 /// Faces with a wide repertoire, tried after the script's own.
 const FALLBACK_ANY: &[&str] = &["Segoe UI", "Arial Unicode MS", "Segoe UI Symbol", "Segoe UI Historic", "Nirmala UI", "Ebrima", "Gadugi", "Leelawadee UI", "Yu Gothic", "Microsoft YaHei", "Malgun Gothic", "Segoe UI Emoji", "Noto Sans", "DejaVu Sans", "Lucida Grande"];
 
@@ -1390,7 +1702,7 @@ const FREE_FALLBACK_ANY: &[&str] = &[
 ];
 
 fn face_has_glyph(face: &FaceData, c: char) -> bool {
-    ttf_parser::Face::parse(&face.data, face.index).ok().and_then(|f| f.glyph_index(c)).is_some_and(|g| g.0 != 0)
+    ttf_parser::Face::parse(&face.data, face.index).ok().and_then(|f| glyph_index(&f, c)).is_some()
 }
 
 /// A character that needs no glyph of its own (spaces, controls, joiners and selectors): never a
@@ -1403,12 +1715,14 @@ fn needs_no_glyph(c: char) -> bool {
 /// fallback face that has it (see `FontDb::fallback_face`).
 fn faces_for_run(db: &mut FontDb, chars: &[char], fid: fontdb::ID, face: &Arc<FaceData>, fmt: &CharFormat) -> Vec<(fontdb::ID, Arc<FaceData>)> {
     let own = ttf_parser::Face::parse(&face.data, face.index).ok();
+    let mut like = None;
     chars
         .iter()
         .map(|&c| {
-            let covered = needs_no_glyph(c) || own.as_ref().is_none_or(|f| f.glyph_index(c).is_some_and(|g| g.0 != 0));
+            let covered = needs_no_glyph(c) || own.as_ref().is_none_or(|f| glyph_index(f, c).is_some());
             if !covered {
-                if let Some(id) = db.fallback_face(c, fmt.bold, fmt.italic).filter(|id| *id != fid) {
+                let like = *like.get_or_insert_with(|| crate::cjkfonts::east_asian(&fmt.font));
+                if let Some(id) = db.fallback_face_like(c, fmt.bold, fmt.italic, like).filter(|id| *id != fid) {
                     if let Some(f) = db.face(id) {
                         return (id, f);
                     }
@@ -1426,7 +1740,7 @@ fn shape_text(db: &mut FontDb, t: &TextObj, chars: &[char], fallback: (fontdb::I
         let fmt = t.format_at(i).clone();
         let mut j = i + 1;
         if !is_special(chars[i]) {
-            while j < chars.len() && t.format_at(j) == &fmt && !is_special(chars[j]) {
+            while j < chars.len() && t.format_at(j).same_letters(&fmt) && !is_special(chars[j]) && fmt.shown(chars[j]).1 == fmt.shown(chars[i]).1 {
                 j += 1;
             }
         }
@@ -1452,22 +1766,13 @@ fn shape_text(db: &mut FontDb, t: &TextObj, chars: &[char], fallback: (fontdb::I
     shaped
 }
 
-/// Shape `chars[i..j]` (one format, one face) onto `shaped`.
+/// Shape `chars[i..j]` (one format but for their places, one size, one face) onto `shaped`.
 #[allow(clippy::too_many_arguments)]
 fn shape_piece(shaped: &mut Vec<ShapedChar>, t: &TextObj, chars: &[char], i: usize, j: usize, fmt: &CharFormat, fid: fontdb::ID, face: Arc<FaceData>) {
-    let scale = fmt.size / face.units_per_em;
-    let run: String = chars[i..j]
-        .iter()
-        .map(|c| {
-            let c = if *c == NB_HYPHEN { '-' } else { *c };
-            if fmt.caps {
-                c.to_uppercase().next().unwrap_or(c)
-            } else {
-                c
-            }
-        })
-        .collect();
-    let per_char = shape_run(&face, &run, scale, j - i, &fmt.variations);
+    let size = fmt.size * chars.get(i).map_or(1.0, |c| fmt.shown(*c).1);
+    let run: String = chars[i..j].iter().map(|c| if *c == NB_HYPHEN { '-' } else { fmt.shown(*c).0 }).collect();
+    let apart: Vec<usize> = (i + 1..j).filter(|&c| !t.format_at(c).same_place(t.format_at(c - 1))).map(|c| c - i).collect();
+    let per_char = shape_run(&face, &run, size / face.units_per_em, j - i, &fmt.variations, &apart);
     for (k, ci) in (i..j).enumerate() {
         let c = chars[ci];
         let space_w = fmt.size * 0.25;
@@ -1496,7 +1801,7 @@ fn shape_piece(shaped: &mut Vec<ShapedChar>, t: &TextObj, chars: &[char], i: usi
         if !matches!(c, '\n' | '\t' | COLUMN_BREAK | SOFT_HYPHEN) {
             adv += fmt.tracking / 100.0 * space_w;
         }
-        shaped.push(ShapedChar { ch: c, glyphs, advance: adv, face_id: fid, face: face.clone(), fmt: fmt.clone() });
+        shaped.push(ShapedChar { ch: c, glyphs, size, advance: adv, face_id: fid, face: face.clone(), fmt: t.format_at(ci).clone() });
     }
 }
 
@@ -1513,7 +1818,7 @@ fn shape_str(db: &mut FontDb, font: &str, bold: bool, italic: bool, size: f64, s
     let fid = db.query(font, bold, italic)?;
     let face = db.face(fid)?;
     let n = s.chars().count();
-    let glyphs: Vec<(u16, f64, f64, f64)> = shape_run(&face, s, size / face.units_per_em, n, &[]).into_iter().flatten().collect();
+    let glyphs: Vec<(u16, f64, f64, f64)> = shape_run(&face, s, size / face.units_per_em, n, &[], &[]).into_iter().flatten().collect();
     let width = glyphs.iter().map(|g| g.1).sum();
     Some(ShapedStr { glyphs, width, face_id: fid, face, size })
 }
@@ -1911,6 +2216,7 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
     let mut out = TextLayout { fit_end: n, ..Default::default() };
     let Some(base) = db.query(&t.format.font, t.format.bold, t.format.italic).and_then(|id| db.face(id).map(|f| (id, f))) else {
         out.carets = vec![(0.0, 0.0, 0); n + 1];
+        out.shown = vec![(Point::ZERO, 0.0); n + 1];
         out.bounds = Rect::new(0.0, -t.format.size * 0.8, 1.0, t.format.size * 0.2);
         return out;
     };
@@ -1932,6 +2238,7 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
     let drop_cap = t.drop_cap.filter(|d| paragraph && d.lines >= 1);
 
     let mut carets: Vec<(f64, f64, usize)> = vec![(0.0, 0.0, 0); n + 1];
+    let mut shown: Vec<(Point, f64)> = vec![(Point::ZERO, 0.0); n + 1];
     let mut have = vec![false; n + 1];
     let mut k = 0usize;
     let mut li = 0usize;
@@ -1965,7 +2272,7 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
                 let sc = &shaped[k];
                 let cap = sc.face.cap_height / sc.face.units_per_em;
                 let target = (dc.lines - 1) as f64 * base_line_h + sc.fmt.size * cap;
-                let kk = (target / cap / sc.fmt.size).max(1.0);
+                let kk = (target / cap / sc.size).max(1.0);
                 let width = sc.advance * kk;
                 adv[k] = 0.0;
                 drop = Some(Drop { ci: k, k: kk, width });
@@ -2101,30 +2408,39 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
             carets[ci] = (x, by, li);
             have[ci] = true;
             let sc = &shaped[ci];
+            let turn = -sc.fmt.char_angle.to_radians();
             if let Some(d) = drop.as_ref().filter(|d| d.ci == ci && para_line == 0) {
                 // the drop cap, in the space before the first lines
                 let dx = span_x + left - dc_indent;
                 carets[ci] = (dx, by, li);
+                let base_y = by + (drop_cap.map(|d| d.lines).unwrap_or(1) - 1) as f64 * line_h;
+                let pen = Point::new(dx, base_y);
+                let own = sc.fmt.own_place(pen);
+                shown[ci] = (own * pen, turn);
                 if !hidden {
-                    let base_y = by + (drop_cap.map(|d| d.lines).unwrap_or(1) - 1) as f64 * line_h;
-                    let ss = ShapedStr { glyphs: sc.glyphs.clone(), width: d.width, face_id: sc.face_id, face: sc.face.clone(), size: sc.fmt.size };
+                    let ss = ShapedStr { glyphs: sc.glyphs.clone(), width: d.width, face_id: sc.face_id, face: sc.face.clone(), size: sc.size };
+                    let first = out.glyphs.len();
                     db.emit(&mut out.glyphs, &ss, dx, base_y, d.k, ci, sc.fmt.color, li);
+                    for g in &mut out.glyphs[first..] {
+                        g.transform = own * g.transform;
+                    }
                 }
                 continue;
             }
             let a = adv[ci] + if sc.ch == ' ' { extra_per_space } else { 0.0 };
+            let own = sc.fmt.own_place(Point::new(x, by));
+            shown[ci] = (own * Point::new(x, by), turn);
             if !hidden {
                 let mut gx = x;
-                let shift = sc.fmt.baseline_shift;
                 for &(gid, gadv, xo, yo) in &sc.glyphs {
                     let gpath = db.glyph(sc.face_id, &sc.face, gid, &sc.fmt.variations);
-                    let sc_scale = sc.fmt.size / sc.face.units_per_em;
-                    let mut tr = Affine::translate((gx + xo, by - yo - shift)) * Affine::scale(sc_scale);
+                    let sc_scale = sc.size / sc.face.units_per_em;
+                    let mut tr = own * Affine::translate((gx + xo, by - yo)) * Affine::scale(sc_scale);
                     if sc.fmt.italic && !is_italic_face(db, sc.face_id) {
-                        tr = Affine::translate((gx + xo, by - yo - shift)) * Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) * Affine::scale(sc_scale);
+                        tr = own * Affine::translate((gx + xo, by - yo)) * Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) * Affine::scale(sc_scale);
                     }
                     if !gpath.elements().is_empty() {
-                        out.glyphs.push(LaidGlyph { char_index: ci, origin: Point::new(gx, by), advance: gadv, size: sc.fmt.size, path: gpath, transform: tr, color: sc.fmt.color, line: li });
+                        out.glyphs.push(LaidGlyph { char_index: ci, origin: Point::new(gx + sc.fmt.char_shift, by), advance: gadv, size: sc.size, path: gpath, transform: tr, color: sc.fmt.color, line: li });
                     }
                     gx += gadv;
                 }
@@ -2170,6 +2486,14 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
         let end_ci = e.min(n);
         if !have[end_ci] || matches!(br.kind, BreakKind::ParaEnd | BreakKind::ColBreak) {
             carets[end_ci] = (x, by, li);
+            // past the last character, wherever that one is
+            shown[end_ci] = match end_ci.checked_sub(1).filter(|&c| c >= k && have[c]) {
+                Some(c) => {
+                    let (p, turn) = shown[c];
+                    (p + kurbo::Vec2::from_angle(turn) * (x - carets[c].0), turn)
+                }
+                None => (Point::new(x, by), 0.0),
+            };
             have[end_ci] = true;
         }
         out.lines.push(LaidLine { baseline: by, ascent: asc, descent: desc, x0: line_x0, x1: x, first_char: k.min(n), end_char: end_ci, hidden, column: col });
@@ -2206,9 +2530,9 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
     for i in 1..carets.len() {
         if !have[i] {
             carets[i] = carets[i - 1];
+            shown[i] = shown[i - 1];
         }
     }
-    out.carets = carets;
 
     // text on path: remap glyphs along the path
     if let Some(top) = &t.on_path {
@@ -2254,22 +2578,46 @@ pub fn layout_with(db: &mut FontDb, t: &TextObj) -> TextLayout {
                 let f = if b.0 > a.0 { (m - a.0) / (b.0 - a.0) } else { 0.0 };
                 Some(a.1 + (b.1 - a.1) * f)
             };
+            // what is drawn `w` wide at `pen` moves to the path, its middle on it; past the ends of
+            // the path nothing is drawn (`None`)
+            let place = |pen: Point, w: f64| -> Option<(Affine, f64)> {
+                let u = to_u(pen.x + w / 2.0 + top.offset).filter(|u| (0.0..=total).contains(u))?;
+                let (q, ang) = at(u)?;
+                Some((Affine::translate(q.to_vec2()) * Affine::rotate(ang) * Affine::translate((-pen.x - w / 2.0, -pen.y)), ang))
+            };
+            // the characters' starts, with the same middles as their glyphs; those past an end of the
+            // path go straight on from there
+            let pen_at = |i: usize| Point::new(carets[i].0 + shaped.get(i).map_or(0.0, |s| s.fmt.char_shift), carets[i].1);
+            let mut width: Vec<Option<f64>> = vec![None; n + 1];
+            for g in &out.glyphs {
+                if (g.origin.x - pen_at(g.char_index).x).abs() < 1e-6 {
+                    width[g.char_index].get_or_insert(g.advance);
+                }
+            }
+            let len = steps.last().map_or(total, |s| s.0);
+            for i in 0..=n {
+                let pen = pen_at(i);
+                let w = width[i].or_else(|| carets.get(i + 1).filter(|c| c.2 == carets[i].2).map(|c| c.0 - carets[i].0)).unwrap_or(0.0);
+                let end = Point::new((pen.x + top.offset).clamp(1e-6, len.max(2e-6) - 1e-6) - top.offset, pen.y);
+                if let Some((p, ang)) = place(pen, w).or_else(|| place(end, 0.0)) {
+                    shown[i] = (p * shown[i].0, shown[i].1 + ang);
+                }
+            }
             let mut remapped = vec![];
             for g in out.glyphs.drain(..) {
-                let mid = g.origin.x + g.advance / 2.0 + top.offset;
-                let Some(u) = to_u(mid).filter(|u| (0.0..=total).contains(u)) else { continue };
-                if let Some((q, ang)) = at(u) {
-                    let local = Affine::translate((-g.origin.x - g.advance / 2.0, -g.origin.y));
-                    let place = Affine::translate(q.to_vec2()) * Affine::rotate(ang);
+                if let Some((p, _)) = place(g.origin, g.advance) {
                     let mut g2 = g.clone();
-                    g2.transform = place * local * g.transform;
+                    g2.transform = p * g.transform;
                     remapped.push(g2);
                 }
             }
             out.glyphs = remapped;
             out.decorations.clear();
+            out.on_path = true;
         }
     }
+    out.carets = carets;
+    out.shown = shown;
 
     // bounds
     let mut b: Option<Rect> = None;
@@ -2315,7 +2663,7 @@ pub fn glyph_info(family: &str, c: char) -> Option<(u16, Option<String>)> {
     let id = db.query(family, false, false)?;
     let face = db.face(id)?;
     let f = ttf_parser::Face::parse(&face.data, face.index).ok()?;
-    let g = f.glyph_index(c)?;
+    let g = glyph_index(&f, c)?;
     Some((g.0, f.glyph_name(g).map(|s| s.to_string())))
 }
 
@@ -2344,6 +2692,10 @@ pub fn font_chars(family: &str, bold: bool, italic: bool, max: usize) -> Vec<cha
                 }
             }
         }
+    }
+    if out.is_empty() {
+        // a symbol font: the characters typed for its pictures
+        out = (0x20..=0xFF).filter_map(|b| encoding_rs::WINDOWS_1252.decode_without_bom_handling(&[b]).0.chars().next()).filter(|c| !c.is_control() && glyph_index(&f, *c).is_some()).take(max).collect();
     }
     out
 }

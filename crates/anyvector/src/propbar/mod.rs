@@ -6,7 +6,11 @@
 
 mod extra;
 pub(crate) use extra::{choose_brush, paint_apply, BRUSHES};
+mod dimension_font;
+pub(crate) mod drawing_scale;
 pub(crate) mod fields;
+mod fountain;
+mod guide;
 pub(crate) mod text;
 
 pub use extra::{mesh_palette_color, node_align_dialog, painterly_profile};
@@ -34,9 +38,22 @@ pub(crate) fn btn(app: &mut AnyVectorApp, ui: &mut Ui, icon: &str, tip: &str, en
     icon_button_sized(&mut app.icons, ui, icon, tip, enabled, checked, 30.0, 20.0)
 }
 
-/// Modify every selected object as one undo step. A change from a slider being dragged joins the
-/// step the drag started (issue 107: one undo step per drag, not one per frame).
+/// Modify every selected object as one undo step: its effects, its transparency, the settings of
+/// its shape. Those of a PowerClip are its frame's, so its contents stay as they are (#188).
 pub fn edit_sel(app: &mut AnyVectorApp, label: &str, mut f: impl FnMut(&mut Object)) {
+    edit_whole(app, label, |o| o.edit_shown(&mut f));
+}
+
+/// Modify the fill or the outline of the selection as one undo step: of the objects of a group
+/// and of a PowerClip's frame, whose own styles are the ones seen.
+pub fn edit_look(app: &mut AnyVectorApp, label: &str, mut f: impl FnMut(&mut Object)) {
+    edit_whole(app, label, |o| o.each_styled(&mut f));
+}
+
+/// Modify the selected objects themselves (a PowerClip, not its frame) as one undo step. A change
+/// from a slider being dragged joins the step the drag started (issue 107: one undo step per
+/// drag, not one per frame).
+pub fn edit_whole(app: &mut AnyVectorApp, label: &str, mut f: impl FnMut(&mut Object)) {
     let live = app.ts.live_slider.take();
     let Some(d) = app.doc_mut() else { return };
     if d.selection.is_empty() {
@@ -62,28 +79,33 @@ pub fn transform_sel(app: &mut AnyVectorApp, label: &str, m: Affine) {
     }
 }
 
-/// The one selected object's kind, mapped by `f`.
+/// The one selected object's kind (a PowerClip's frame's), mapped by `f`.
 pub(crate) fn selected_kind<T>(app: &AnyVectorApp, f: impl Fn(&ObjKind) -> Option<T>) -> Option<T> {
     let d = app.doc()?;
     if d.selection.len() != 1 {
         return None;
     }
-    f(&d.doc.find(d.selection[0])?.kind)
+    f(&d.doc.find(d.selection[0])?.shown().kind)
 }
 
-/// The first selected object.
+/// The first selected object, for its effects, transparency and shape settings (what
+/// [`edit_sel`] changes).
 fn first<T>(app: &AnyVectorApp, f: impl Fn(&Object) -> T) -> Option<T> {
     let d = app.doc()?;
-    d.doc.find(*d.selection.first()?).map(f)
+    d.doc.find(*d.selection.first()?).map(|o| f(&o.shown()))
 }
 
-fn unit_dpi(app: &AnyVectorApp) -> (Unit, f64) {
-    app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0))
+/// The object whose fill and outline the first selected one is seen with (what [`edit_look`]
+/// changes).
+pub(crate) fn first_look<T>(app: &AnyVectorApp, f: impl Fn(&Object) -> T) -> Option<T> {
+    let d = app.doc()?;
+    d.doc.find(*d.selection.first()?).map(|o| f(o.look()))
 }
 
+/// How the lengths of the drawing are shown and typed.
 fn len(app: &AnyVectorApp) -> Fmt {
-    let (u, dpi) = unit_dpi(app);
-    Fmt::Len(u, dpi)
+    let (u, m) = crate::lengths::world(app);
+    Fmt::Len(u, m)
 }
 
 fn pid(ui: &Ui, k: &str) -> Id {
@@ -115,7 +137,7 @@ fn bar_key(prefix: &str) -> Option<u16> {
 
 /// The id of the reference property bar for the tool in use and the selection (each one checked
 /// against the reference captures of every tool and selection).
-fn bar_id(app: &AnyVectorApp) -> &'static str {
+pub(crate) fn bar_id(app: &AnyVectorApp) -> &'static str {
     use ToolId::*;
     if !app.has_doc() {
         return "232a3ed2";
@@ -124,6 +146,8 @@ fn bar_id(app: &AnyVectorApp) -> &'static str {
     match app.tool {
         Pick | FreehandPick => selection_bar(app),
         FreeTransform => "e05e3796",
+        // the characters of a text (#187)
+        Shape if first(app, |o| matches!(o.kind, ObjKind::Text(_))) == Some(true) => "bc2fe774",
         Shape => "2acb551e",
         Smooth => "83b47e8a",
         Smear => "e11b3b11",
@@ -185,7 +209,7 @@ fn bar_id(app: &AnyVectorApp) -> &'static str {
         },
         ColorEyedropper => "7ba65308",
         AttributesEyedropper => "23f810c3",
-        InteractiveFill => match first(app, |o| o.style.fill.clone()) {
+        InteractiveFill => match first_look(app, |o| o.style.fill.clone()) {
             Some(Fill::Solid(_)) => "0eaa695a",
             Some(Fill::Gradient(_)) => "7f4de96f",
             Some(Fill::Pattern(_)) => "83ecaa5f",
@@ -205,6 +229,7 @@ const TRANSPARENCY_KEYS: [&str; 6] = ["3827d44e", "311d886a", "40815553", "b70d6
 fn selection_bar(app: &AnyVectorApp) -> &'static str {
     let Some(d) = app.doc() else { return "232a3ed2" };
     match d.selection.len() {
+        0 if !crate::guides::selected(d).is_empty() => return guide::BAR,
         0 => return "232a3ed2",
         1 => {}
         _ => return "4568875c",
@@ -262,10 +287,10 @@ pub fn property_bar(app: &mut AnyVectorApp, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(4.0);
         if let Some(b) = bar_for(app) {
-            crate::cmdbar::strip(app, ui, b);
-        }
-        if bar_id(app) == SHAPING_BAR {
-            shaping_leave(app, ui);
+            let last: Option<fn(&mut AnyVectorApp, &mut Ui)> = if bar_id(app) == SHAPING_BAR { Some(shaping_leave) } else { None };
+            // room for the separator and the "+" after the bar, which always show; the "+" has 5
+            // points of blank on each side
+            crate::cmdbar::docked(app, ui, "propbar", b, last, (9.0 + 2.0 + 30.0, 5.0));
         }
         crate::widgets::vsep(ui);
         let r = btn(app, ui, "plus", "Quick Customize", true, false);
@@ -277,10 +302,9 @@ pub fn property_bar(app: &mut AnyVectorApp, ui: &mut Ui) {
 pub const SHAPING_BAR: &str = "4568875c";
 
 /// The shaping toggles next to Weld, Trim, Intersect…: keep the source objects, keep the target's
-/// original (#118). They set `ToolState::leave_source` / `leave_target`, which every shaping
-/// button of the bar uses.
+/// original (#118). They set `ToolState::leave_source` / `leave_target`, which Trim and Intersect
+/// use (Weld only the target's); Front/Back Minus always leave one object (#177).
 fn shaping_leave(app: &mut AnyVectorApp, ui: &mut Ui) {
-    crate::widgets::vsep(ui);
     let (ls, lt) = (app.ts.leave_source, app.ts.leave_target);
     for (icon, tip, on) in [("leave_source", "Leave original source object", ls), ("leave_target", "Leave original target object", lt)] {
         let r = btn(app, ui, icon, tip, true, on);
@@ -352,6 +376,13 @@ pub fn placeholder(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
 /// Draw the field `it` if AnyVector has it; false leaves it to the caller.
 pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
     let k = key8(it.id);
+    if guide::control(app, ui, it, &k) || fountain::control(app, ui, it, &k) {
+        return true;
+    }
+    if it.id == "vector:drawing-scale" {
+        drawing_scale::control(app, ui, it);
+        return true;
+    }
     match k.as_str() {
         // the page (No Selection)
         "c2fa4323" => paper(app, ui, it),
@@ -378,9 +409,10 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
         // Internet toolbar: Active Rollover State
         "bc13bc0e" => {
             let cur = crate::dialogs::object::active_state(app);
-            let text = cur.map(|s| format!("[{}]", crate::dialogs::object::ROLLOVER_STATES[s as usize % 3].to_uppercase())).unwrap_or_else(|| "[NORMAL]".into());
+            let names = crate::dialogs::object::ROLLOVER_STATES.map(|s| format!("[{}]", crate::i18n::t(s).to_uppercase()));
+            let names = names.each_ref().map(|n| n.as_str());
             let mut pick = None;
-            fields::combo(app, ui, Lead::None, &text, 82.0, cur.is_some(), &tip(it), |_, ui| {
+            fields::combo(app, ui, Lead::None, names[cur.unwrap_or(0) as usize % 3], (82.0, &names), cur.is_some(), &tip(it), |_, ui| {
                 for (i, n) in crate::dialogs::object::ROLLOVER_STATES.iter().enumerate() {
                     if ui.selectable_label(cur == Some(i as u8), *n).clicked() {
                         pick = Some(i as u8);
@@ -398,7 +430,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             fields::caption(ui, if recognition { "Shape Recognition Level:" } else { "Smart Smoothing Level:" }, true);
             let cur = if recognition { app.settings.smart_recognition } else { app.settings.smart_smoothing }.min(5) as usize;
             let mut pick = None;
-            fields::combo(app, ui, Lead::None, names[cur], 76.0, true, &tip(it), |_, ui| {
+            fields::combo(app, ui, Lead::None, names[cur], (76.0, &names), true, &tip(it), |_, ui| {
                 for (i, n) in names.iter().enumerate() {
                     if ui.selectable_label(i == cur, *n).clicked() {
                         pick = Some(i as u8);
@@ -415,7 +447,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
         }
         // shapes
         "f7ba8f56" => {
-            fields::combo(app, ui, Lead::None, "Rectangular", 96.0, false, &tip(it), |_, _| {});
+            fields::combo(app, ui, Lead::None, "Rectangular", (96.0, &["Rectangular"]), false, &tip(it), |_, _| {});
         }
         "11a5ff09" | "4c1b898d" => corner_radius(app, ui, it, k == "11a5ff09"),
         "ef600b16" => ellipse_angles(app, ui, it),
@@ -447,7 +479,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             let names = crate::tools::COMMON_SHAPES;
             let cur = app.ts.common_shape.min(names.len() - 1);
             let mut pick = None;
-            fields::combo(app, ui, Lead::None, names[cur], 120.0, true, &tip(it), |_, ui| {
+            fields::combo(app, ui, Lead::None, names[cur], (120.0, names), true, &tip(it), |_, ui| {
                 for (i, n) in names.iter().enumerate() {
                     if ui.selectable_label(i == cur, *n).clicked() {
                         pick = Some(i);
@@ -474,7 +506,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             let names = ["Taper", "Taper end", "Taper start"];
             let cur = app.ts.media_kind.min(2);
             let mut pick = None;
-            fields::combo(app, ui, Lead::None, names[cur], 110.0, true, &tip(it), |_, ui| {
+            fields::combo(app, ui, Lead::None, names[cur], (110.0, &names), true, &tip(it), |_, ui| {
                 for (i, n) in names.iter().enumerate() {
                     if ui.selectable_label(i == cur, *n).clicked() {
                         pick = Some(i);
@@ -503,9 +535,12 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
                 app.settings.eraser_thickness = v.max(0.1);
             }
         }
+        // the value of dimensions
+        "586a5b77" | "4ecf9fb2" if dimension_font::on_bar() => dimension_font::field(app, ui, it, k == "4ecf9fb2"),
         // text
         "586a5b77" => text::font_list(app, ui, Lead::None, 170.0, &tip(it)),
         "4ecf9fb2" => text::font_size(app, ui, Lead::None, &tip(it)),
+        "6c424d40" | "12c95c15" | "4ac1bf22" => text::character_place(app, ui, pid(ui, &k), &k, lead(it), &tip(it)),
         // dimensions
         "f7a6809b" | "6d34d885" | "d131a8b8" => dimension_list(app, ui, it, &k),
         "7385bb6e" | "ce2dd235" => dimension_text(app, ui, it, k == "7385bb6e"),
@@ -527,13 +562,10 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
         "a869281c" | "f46d4cfe" => blend(app, ui, it, &k),
         "03c0c841" | "28f1dce2" | "fca9d3fd" | "d09509c4" | "474fcebf" => distort(app, ui, it, &k),
         "bb7f7a77" => {
-            let e = first(app, |o| o.effects.extrude.clone()).flatten();
-            if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), e.as_ref().map(|e| e.steps as f64), Fmt::Num(0, ""), 44.0, "", e.is_some(), &tip(it)) {
-                edit_sel(app, "Extrude", |o| {
-                    if let Some(e) = &mut o.effects.extrude {
-                        e.steps = v.clamp(1.0, 200.0) as u32;
-                    }
-                });
+            // (a parallel extrusion has none)
+            let depth = first(app, |o| o.effects.extrude.as_ref().and_then(|e| e.percent())).flatten();
+            if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), depth, Fmt::Num(0, ""), 44.0, "", depth.is_some(), &tip(it)) {
+                edit_sel(app, "Extrude", |o| vector_core::extrude::edit(o, |e, bb| e.set_percent(bb, v)));
             }
         }
         "8fb33834" | "4239c3f3" | "e3e40f28" => block_shadow(app, ui, it, &k),
@@ -589,7 +621,7 @@ fn paper(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
         .map(|(pw, ph)| presets.iter().find(|(_, w, h)| ((w - pw).abs() < 0.5 && (h - ph).abs() < 0.5) || ((w - ph).abs() < 0.5 && (h - pw).abs() < 0.5)).map(|p| p.0).unwrap_or("Custom"))
         .unwrap_or("");
     let mut pick = None;
-    fields::combo(app, ui, Lead::None, current, 150.0, wh.is_some(), &tip(it), |_, ui| {
+    fields::combo(app, ui, Lead::None, current, (150.0, &presets.iter().map(|p| p.0).chain(["Custom"]).collect::<Vec<_>>()[..]), wh.is_some(), &tip(it), |_, ui| {
         for (name, w, h) in &presets {
             if ui.selectable_label(*name == current, *name).clicked() {
                 pick = Some((*w, *h));
@@ -604,7 +636,9 @@ fn paper(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
 
 fn page_size(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     let wh = page_wh(app);
-    let f = len(app);
+    // the paper has its own size, whatever the drawing scale
+    let (u, m) = crate::lengths::paper(app);
+    let f = Fmt::Len(u, m);
     let r = fields::stacked(app, ui, pid(ui, "page_size"), [Lead::Icon("page_width"), Lead::Icon("page_height")], [wh.map(|w| w.0), wh.map(|w| w.1)], f, 84.0, "", false, true, wh.is_some(), &tip(it));
     if let Some((pw, ph)) = wh {
         if let Some(w) = r[0] {
@@ -618,10 +652,10 @@ fn page_size(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
 
 fn units(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     let doc = app.has_doc();
-    let unit = unit_dpi(app).0;
+    let unit = crate::lengths::world(app).0;
     fields::caption(ui, "Units:", doc);
     let mut pick = None;
-    fields::combo(app, ui, Lead::None, if doc { unit.name() } else { "" }, 100.0, doc, &tip(it), |_, ui| {
+    fields::combo(app, ui, Lead::None, if doc { unit.name() } else { "" }, (100.0, &Unit::ALL.map(|u| u.name())), doc, &tip(it), |_, ui| {
         for u in Unit::ALL {
             if ui.selectable_label(u == unit, u.name()).clicked() {
                 pick = Some(u);
@@ -631,6 +665,9 @@ fn units(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     if let Some(u) = pick {
         if let Some(d) = app.doc_mut() {
             d.doc.settings.unit = u;
+            // pixels have no drawing scale (#180)
+            d.doc.update_dimensions();
+            d.cache.key = 0;
         }
         app.settings.default_unit = u;
     }
@@ -725,8 +762,7 @@ fn angle(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     // turns around the rotation center, where it was moved to (rotate mode)
     let center = app.doc().and_then(|d| d.rotation_center());
     let cur = app.doc().filter(|d| d.selection.len() == 1).and_then(|d| d.doc.find(d.selection[0])).map(|o| vector_core::geom::rotation_deg(o.transform)).unwrap_or(0.0);
-    if let Some(a) = fields::spin(app, ui, pid(ui, "angle"), Lead::Icon("rotate"), center.map(|_| cur), Fmt::Num(1, ""), 52.0, "°", center.is_some(), &tip(it)) {
-        let c = center.unwrap();
+    if let Some((a, c)) = fields::spin(app, ui, pid(ui, "angle"), Lead::Icon("rotate"), center.map(|_| cur), Fmt::Num(1, ""), 52.0, "°", center.is_some(), &tip(it)).zip(center) {
         let m = Affine::translate(c.to_vec2()) * Affine::rotate(-(a - cur).to_radians()) * Affine::translate(-c.to_vec2());
         transform_sel(app, "Rotate", m);
     }
@@ -756,7 +792,7 @@ fn crop_marquee(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, pos: bool) {
 /// The outline shown: the first selected object's, else the outline of new objects.
 fn outline_now(app: &AnyVectorApp) -> vector_core::style::Outline {
     if app.has_selection() {
-        first(app, |o| o.style.outline.clone()).unwrap_or_default()
+        first_look(app, |o| o.style.outline.clone()).unwrap_or_default()
     } else {
         app.ts.default_outline.clone()
     }
@@ -771,7 +807,7 @@ fn outline_width(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     let doc = app.has_doc();
     let lead = if it.icon.is_empty() { Lead::Icon("outline_icon") } else { lead(it) };
     let mut pick: Option<Option<f64>> = None;
-    fields::combo(app, ui, lead, &text, 78.0, doc, &tip(it), |_, ui| {
+    fields::combo(app, ui, lead, &text, (78.0, &["None", "Hairline"]), doc, &tip(it), |_, ui| {
         if ui.selectable_label(w.is_none(), "None").clicked() {
             pick = Some(None);
         }
@@ -794,8 +830,8 @@ pub fn set_outline_width(app: &mut AnyVectorApp, w: Option<f64>) {
     let color = app.ts.default_outline.color.unwrap_or(Color::BLACK);
     if app.has_selection() {
         match w {
-            None => edit_sel(app, "Outline", |o| o.style.outline.color = None),
-            Some(w) => edit_sel(app, "Outline Width", |o| {
+            None => edit_look(app, "Outline", |o| o.style.outline.color = None),
+            Some(w) => edit_look(app, "Outline Width", |o| {
                 o.style.outline.width = w;
                 if o.style.outline.color.is_none() {
                     o.style.outline.color = Some(color);
@@ -816,7 +852,7 @@ pub fn set_outline_width(app: &mut AnyVectorApp, w: Option<f64>) {
 }
 
 fn outline_style(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
-    let dash = first(app, |o| o.style.outline.dash.clone()).unwrap_or_default();
+    let dash = first_look(app, |o| o.style.outline.dash.clone()).unwrap_or_default();
     let on = app.has_selection();
     let presets = vector_core::style::dash_presets();
     let mut pick = None;
@@ -829,7 +865,7 @@ fn outline_style(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     });
     paint_dash(ui, r.rect, &dash, app.has_doc());
     if let Some(d) = pick.filter(|_| on) {
-        edit_sel(app, "Outline Style", |o| o.style.outline.dash = d.clone());
+        edit_look(app, "Outline Style", |o| o.style.outline.dash = d.clone());
     }
 }
 
@@ -855,17 +891,27 @@ fn paint_dash(ui: &Ui, rect: egui::Rect, dash: &[f64], enabled: bool) {
     }
 }
 
+/// An arrowhead list shows the arrowhead, as the reference does; its name is in the tooltip.
+fn arrow_tip(app: &AnyVectorApp, it: &Item, a: Option<vector_core::style::ArrowHead>) -> String {
+    match a {
+        Some(a) => format!("{}\n{}", tip(it), crate::dialogs::object::arrow_name(app, a)),
+        None => tip(it),
+    }
+}
+
+fn show_arrow(app: &AnyVectorApp, ui: &Ui, r: egui::Rect, a: Option<vector_core::style::ArrowHead>, start: bool, on: bool) {
+    let mut custom = app.settings.custom_arrowheads.clone();
+    custom.extend(app.doc().iter().flat_map(|d| d.doc.arrowheads.iter().cloned()));
+    fields::arrow(ui, r, a, &custom, start, on);
+}
+
 fn arrowhead(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, start: bool) {
     use vector_core::style::ArrowHead;
-    let cur = first(app, |o| if start { o.style.outline.start_arrow } else { o.style.outline.end_arrow }).flatten();
+    let cur = first_look(app, |o| if start { o.style.outline.start_arrow } else { o.style.outline.end_arrow }).flatten();
     let on = app.has_selection();
-    let text = match cur {
-        None => "—".to_string(),
-        Some(a) => crate::dialogs::object::arrow_name(app, a),
-    };
     let mut pick: Option<Option<ArrowHead>> = None;
     let choices = crate::dialogs::object::arrow_choices(app);
-    fields::combo(app, ui, Lead::None, &text, 48.0, on, &tip(it), |_, ui| {
+    let r = fields::combo(app, ui, Lead::None, "", 48.0, on, &arrow_tip(app, it, cur), |_, ui| {
         if ui.selectable_label(cur.is_none(), "None").clicked() {
             pick = Some(None);
         }
@@ -875,9 +921,10 @@ fn arrowhead(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, start: bool) {
             }
         }
     });
+    show_arrow(app, ui, r.rect, cur, start, on);
     if let Some(a) = pick {
         crate::dialogs::object::ensure_arrow(app, a);
-        edit_sel(app, "Arrowhead", |o| {
+        edit_look(app, "Arrowhead", |o| {
             if start {
                 o.style.outline.start_arrow = a;
             } else {
@@ -1095,7 +1142,7 @@ fn dimension_list(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
             let names = ["Decimal", "Fractional", "US Engineering", "US Architectural"];
             let cur = (app.settings.dim_style as usize).min(names.len() - 1);
             let mut pick = None;
-            fields::combo(app, ui, Lead::None, names[cur], 86.0, doc, &tip(it), |_, ui| {
+            fields::combo(app, ui, Lead::None, names[cur], (86.0, &names), doc, &tip(it), |_, ui| {
                 for (i, n) in names.iter().enumerate() {
                     if ui.selectable_label(i == cur, *n).clicked() {
                         pick = Some(i);
@@ -1129,9 +1176,9 @@ fn dimension_list(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
         }
         // units
         _ => {
-            let cur = dim.as_ref().map(|d| d.unit).unwrap_or(unit_dpi(app).0);
+            let cur = dim.as_ref().map(|d| d.unit).unwrap_or(crate::lengths::world(app).0);
             let mut pick = None;
-            fields::combo(app, ui, Lead::None, cur.suffix(), 56.0, doc, &tip(it), |_, ui| {
+            fields::combo(app, ui, Lead::None, cur.suffix(), (56.0, &Unit::ALL.map(|u| u.suffix())), doc, &tip(it), |_, ui| {
                 for u in Unit::ALL {
                     if ui.selectable_label(u == cur, u.suffix()).on_hover_text(u.name()).clicked() {
                         pick = Some(u);
@@ -1225,28 +1272,23 @@ fn shadow(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     }
 }
 
-fn contour_now(app: &AnyVectorApp) -> Option<vector_core::object::ContourEffect> {
-    first(app, |o| o.effects.contour.clone()).flatten()
-}
-
+/// The fields of the contour; without one, those of the next contour (#183).
 fn contour(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
-    let cur = contour_now(app);
-    let on = cur.is_some();
-    let mut c = cur.clone().unwrap_or_else(default_contour);
-    let mut ch = false;
+    let on = app.has_doc();
+    let c = crate::contour::shown(app);
     let id = pid(ui, k);
     match k {
         "fbe66f8d" => {
-            if let Some(v) = fields::spin(app, ui, id, lead(it), cur.as_ref().map(|c| c.steps as f64), Fmt::Num(0, ""), 44.0, "", on, &tip(it)) {
-                c.steps = v.clamp(1.0, 999.0) as u32;
-                ch = true;
+            // to the center there are as many as fit
+            let on = on && c.dir != ContourDir::ToCenter;
+            if let Some(v) = fields::spin(app, ui, id, lead(it), on.then_some(c.steps as f64), Fmt::Num(0, ""), 44.0, "", on, &tip(it)) {
+                crate::contour::edit(app, |c| c.steps = v.clamp(1.0, 999.0) as u32);
             }
         }
         "d7f2a0b0" => {
             let f = len(app);
-            if let Some(v) = fields::spin(app, ui, id, lead(it), cur.as_ref().map(|c| c.offset), f, 64.0, "", on, &tip(it)) {
-                c.offset = v.max(0.01);
-                ch = true;
+            if let Some(v) = fields::spin(app, ui, id, lead(it), on.then_some(c.offset), f, 64.0, "", on, &tip(it)) {
+                crate::contour::edit(app, |c| c.offset = v.max(0.01));
             }
         }
         _ => {
@@ -1254,22 +1296,10 @@ fn contour(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
             let col = if outline { c.end_outline } else { c.end_fill };
             if let Some(n) = fields::color_combo(ui, id, Some(col), 44.0, on, &tip(it)) {
                 let n = n.unwrap_or(Color::WHITE);
-                if outline {
-                    c.end_outline = n;
-                } else {
-                    c.end_fill = n;
-                }
-                ch = true;
+                crate::contour::edit(app, |c| *if outline { &mut c.end_outline } else { &mut c.end_fill } = n);
             }
         }
     }
-    if ch && on {
-        edit_sel(app, "Contour", |o| o.effects.contour = Some(c.clone()));
-    }
-}
-
-fn default_contour() -> vector_core::object::ContourEffect {
-    vector_core::object::ContourEffect { dir: ContourDir::Outside, steps: 3, offset: 6.0, end_fill: Color::WHITE, end_outline: Color::BLACK, ..Default::default() }
 }
 
 fn blend(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
@@ -1388,7 +1418,7 @@ fn block_shadow(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
 fn merge_mode(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     let cur = first(app, |o| o.style.merge);
     let mut pick = None;
-    fields::combo(app, ui, Lead::None, cur.map(|m| m.name()).unwrap_or(MergeMode::default().name()), 96.0, cur.is_some(), &tip(it), |_, ui| {
+    fields::combo(app, ui, Lead::None, cur.map(|m| m.name()).unwrap_or(MergeMode::default().name()), (96.0, &MergeMode::ALL.map(|m| m.name())), cur.is_some(), &tip(it), |_, ui| {
         for m in MergeMode::ALL {
             if ui.selectable_label(Some(m) == cur, m.name()).clicked() {
                 pick = Some(m);
@@ -1401,18 +1431,18 @@ fn merge_mode(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
 }
 
 fn fill_color(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
-    let fill = first(app, |o| o.style.fill.clone());
+    let fill = first_look(app, |o| o.style.fill.clone());
     let id = pid(ui, k);
     match (k, fill) {
         ("815f5d95", Some(Fill::Solid(c))) => {
             if let Some(n) = fields::color_combo(ui, id, Some(c), 52.0, true, &tip(it)) {
-                edit_sel(app, "Fill", |o| o.style.fill = n.map(Fill::Solid).unwrap_or(Fill::None));
+                edit_look(app, "Fill", |o| o.style.fill = n.map(Fill::Solid).unwrap_or(Fill::None));
             }
         }
         ("73149189" | "b54b6289", Some(Fill::Pattern(p))) => {
             let front = k == "73149189";
             if let Some(Some(n)) = fields::color_combo(ui, id, Some(if front { p.fg } else { p.bg }), 52.0, true, &tip(it)) {
-                edit_sel(app, "Pattern Fill", |o| {
+                edit_look(app, "Pattern Fill", |o| {
                     if let Fill::Pattern(p) = &mut o.style.fill {
                         if front {
                             p.fg = n;
@@ -1447,6 +1477,8 @@ pub const OPTIONS: &[&str] = &[
     "737e797f", "4fd43612", "8fff3439",
     // text: bold, italic, underline; alignment
     "bbf8b8dd", "a2e29751", "4e23866f", "6fca7424", "808ee536", "b8f147f2", "40a3ad42", "eed5a12c", "4edf17b6",
+    // characters: superscript, subscript, small capitals, all capitals
+    "4a39f90c", "fac40038", "fb439ed7", "4e8f6778",
     // connector kinds
     "07d6737c", "52514481", "e305fd14",
     // drop and inner shadow; clear shadow
@@ -1471,7 +1503,7 @@ pub const OPTIONS: &[&str] = &[
 
 /// Whether this id is one of [`OPTIONS`].
 pub fn handles(key: &str) -> bool {
-    OPTIONS.contains(&key) || extra::OPTIONS.contains(&key) || crate::blendpath::handles(key)
+    OPTIONS.contains(&key) || fountain::OPTIONS.contains(&key) || extra::OPTIONS.contains(&key) || crate::blendpath::handles(key) || crate::guides::handles_key(key)
 }
 
 fn tool_or_sel<T: PartialEq>(cur: T, want: T) -> (bool, bool) {
@@ -1480,6 +1512,9 @@ fn tool_or_sel<T: PartialEq>(cur: T, want: T) -> (bool, bool) {
 
 /// (enabled, checked) of a button of [`OPTIONS`].
 pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
+    if crate::guides::handles_key(key) {
+        return crate::guides::option_state(app, key);
+    }
     let doc = app.has_doc();
     let sel = app.has_selection();
     let s = &app.settings;
@@ -1527,6 +1562,15 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
                 _ => f.underline,
             })
         }
+        "4a39f90c" | "fac40038" | "fb439ed7" | "4e8f6778" => {
+            let f = text::format(app);
+            (doc, match key {
+                "4a39f90c" => text::shifted_up(&f, text::SUPERSCRIPT),
+                "fac40038" => text::shifted_up(&f, text::SUBSCRIPT),
+                "fb439ed7" => f.small_caps && !f.caps,
+                _ => f.caps,
+            })
+        }
         "6fca7424" => (false, false),
         "808ee536" | "b8f147f2" | "40a3ad42" | "eed5a12c" | "4edf17b6" => (doc, Some(text::align(app)) == text_align(key)),
         "07d6737c" | "52514481" | "e305fd14" => {
@@ -1544,19 +1588,10 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
             let inner = inner_shadow_bar(app);
             (first(app, |o| if inner { o.effects.inner_shadow.is_some() } else { o.effects.drop_shadow.is_some() }).unwrap_or(false), false)
         }
-        "e9c835fd" | "fb15a6d6" | "c746acef" => {
-            let c = contour_now(app);
-            (sel, c.is_some_and(|c| c.dir == contour_dir(key)))
-        }
-        "60382072" => (contour_now(app).is_some(), false),
-        "f7ab2ae8" | "4a1ca155" | "bf4b403b" => {
-            let c = contour_now(app);
-            (c.is_some(), c.is_some_and(|c| c.corner == contour_corner(key)))
-        }
-        "a363314b" | "244ade21" | "662a3127" => {
-            let c = contour_now(app);
-            (c.is_some(), c.is_some_and(|c| c.color_dir == contour_colors(key)))
-        }
+        "e9c835fd" | "fb15a6d6" | "c746acef" => (doc, doc && crate::contour::shown(app).dir == contour_dir(key)),
+        "60382072" => (crate::contour::of_selection(app).is_some(), false),
+        "f7ab2ae8" | "4a1ca155" | "bf4b403b" => (doc, doc && crate::contour::shown(app).corner == contour_corner(key)),
+        "a363314b" | "244ade21" | "662a3127" => (doc, doc && crate::contour::shown(app).color_dir == contour_colors(key)),
         // steps or fixed spacing; the spacing is for a blend along a path (#145)
         "5cefe9f1" | "46327bd4" => match crate::blendpath::target(app) {
             Some((_, b)) => (key == "5cefe9f1" || b.path.is_some(), (key == "46327bd4") == (b.spacing.is_some() && b.path.is_some())),
@@ -1568,7 +1603,7 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
         "ace700df" => (first(app, |o| o.effects.envelope.is_some()).unwrap_or(false), false),
         "08a395fc" => (first(app, |o| o.effects.extrude.is_some()).unwrap_or(false), false),
         "53bbc973" => (first(app, |o| o.effects.block_shadow.is_some()).unwrap_or(false), false),
-        "1db49c5e" => (first(app, |o| matches!(o.style.fill, Fill::Mesh(_))).unwrap_or(false), false),
+        "1db49c5e" => (first_look(app, |o| matches!(o.style.fill, Fill::Mesh(_))).unwrap_or(false), false),
         "3827d44e" | "311d886a" | "40815553" => {
             let t = first(app, |o| TRANSPARENCY_KEYS[crate::dockers::props::transparency_kind(&o.style.transparency) as usize]);
             (sel, t == Some(key))
@@ -1580,7 +1615,7 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
         // texture transparency: not in AnyVector yet
         "ab90096d" => (false, false),
         "9818dc53" | "6eba3892" | "57d25bb7" | "d64625f1" => {
-            let f = first(app, |o| match o.style.fill {
+            let f = first_look(app, |o| match o.style.fill {
                 Fill::None => "9818dc53",
                 Fill::Solid(_) => "6eba3892",
                 Fill::Gradient(_) => "57d25bb7",
@@ -1592,7 +1627,7 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
         // vector, bitmap, hatch, texture and PostScript fills: not in AnyVector yet
         "d7f3e609" | "067ed1ff" | "4b50ea12" | "8fbbe9a2" | "c4be6b56" => (false, false),
         "31a78776" | "9189e1d9" | "b04466f3" | "8cabadd3" => {
-            let g = first(app, |o| if let Fill::Gradient(g) = &o.style.fill { Some(g.kind) } else { None }).flatten();
+            let g = first_look(app, |o| if let Fill::Gradient(g) = &o.style.fill { Some(g.kind) } else { None }).flatten();
             (g.is_some(), g == Some(gradient_kind(key)))
         }
         "aebd9625" => (doc, app.ts.media_kind <= 2),
@@ -1600,7 +1635,7 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
         "e8aed305" => (doc, app.ts.media_kind == 4),
         // brush and sprayer strokes: not in AnyVector yet
         "f7db3861" | "caf8cf4f" => (false, false),
-        _ => return extra::option_state(app, key),
+        _ => return fountain::option_state(app, key).or_else(|| extra::option_state(app, key)),
     })
 }
 
@@ -1681,6 +1716,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
         return;
     }
     match key {
+        _ if crate::guides::handles_key(key) => crate::guides::press_option(app, key),
         "c5aee741" => app.run(Cmd::Landscape(false)),
         "e4dbd507" => app.run(Cmd::Landscape(true)),
         "d02a1f91" | "bf372cd8" => {
@@ -1729,6 +1765,16 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
             let v = !text::format(app).underline;
             text::apply(app, "Underline", &move |c| c.underline = v);
         }
+        "4a39f90c" | "fac40038" => {
+            let share = if key == "4a39f90c" { text::SUPERSCRIPT } else { text::SUBSCRIPT };
+            let share = if text::shifted_up(&text::format(app), share) { 0.0 } else { share };
+            text::apply(app, "Position", &move |c| c.baseline_shift = c.size * share);
+        }
+        "fb439ed7" | "4e8f6778" => {
+            let (f, all) = (text::format(app), key == "4e8f6778");
+            let v = if all { !f.caps } else { f.caps || !f.small_caps };
+            text::apply(app, "Caps", &move |c| (c.caps, c.small_caps) = (v && all, v && !all));
+        }
         "808ee536" | "b8f147f2" | "40a3ad42" | "eed5a12c" | "4edf17b6" => {
             if let Some(a) = text_align(key) {
                 text::set_align(app, a);
@@ -1760,22 +1806,10 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             });
         }
-        "e9c835fd" | "fb15a6d6" | "c746acef" => {
-            let mut c = contour_now(app).unwrap_or_else(default_contour);
-            c.dir = contour_dir(key);
-            edit_sel(app, "Contour", |o| o.effects.contour = Some(c.clone()));
-        }
+        "e9c835fd" | "fb15a6d6" | "c746acef" => crate::contour::direct(app, contour_dir(key)),
         "60382072" => edit_sel(app, "Clear Contour", |o| o.effects.contour = None),
-        "f7ab2ae8" | "4a1ca155" | "bf4b403b" | "a363314b" | "244ade21" | "662a3127" => {
-            if let Some(mut c) = contour_now(app) {
-                if matches!(key, "f7ab2ae8" | "4a1ca155" | "bf4b403b") {
-                    c.corner = contour_corner(key);
-                } else {
-                    c.color_dir = contour_colors(key);
-                }
-                edit_sel(app, "Contour", |o| o.effects.contour = Some(c.clone()));
-            }
-        }
+        "f7ab2ae8" | "4a1ca155" | "bf4b403b" => crate::contour::edit(app, |c| c.corner = contour_corner(key)),
+        "a363314b" | "244ade21" | "662a3127" => crate::contour::edit(app, |c| c.color_dir = contour_colors(key)),
         "f1eb59d2" => clear_blend(app),
         "5cefe9f1" | "46327bd4" => {
             let spacing = crate::blendpath::target(app).and_then(|(_, b)| if key == "46327bd4" { crate::blendpath::spacing_now(&b) } else { None });
@@ -1801,7 +1835,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
         "ace700df" => edit_sel(app, "Clear Envelope", |o| o.effects.envelope = None),
         "08a395fc" => edit_sel(app, "Clear Extrude", |o| o.effects.extrude = None),
         "53bbc973" => edit_sel(app, "Clear Block Shadow", |o| o.effects.block_shadow = None),
-        "1db49c5e" => edit_sel(app, "Clear Mesh", |o| {
+        "1db49c5e" => edit_look(app, "Clear Mesh", |o| {
             if matches!(o.style.fill, Fill::Mesh(_)) {
                 o.style.fill = o.style.fill.main_color().map(Fill::Solid).unwrap_or(Fill::None);
             }
@@ -1812,56 +1846,54 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
             edit_sel(app, "Transparency", move |o| o.style.transparency = t.clone());
         }
         "9818dc53" | "6eba3892" | "57d25bb7" | "d64625f1" => {
-            let base = first(app, |o| o.style.fill.main_color()).flatten().unwrap_or(app.default_fill);
+            let base = first_look(app, |o| o.style.fill.main_color()).flatten().unwrap_or(app.default_fill);
             let f = match key {
                 "9818dc53" => Fill::None,
                 "6eba3892" => Fill::Solid(base),
-                "57d25bb7" => Fill::Gradient(vector_core::style::Gradient::linear(base, Color::WHITE)),
+                "57d25bb7" => Fill::Gradient(crate::fountain::new_fill(app.ts.fill_kind, base)),
                 _ => Fill::Pattern(vector_core::style::PatternFill { kind: vector_core::style::PatternKind::ALL[0], fg: base, bg: Color::WHITE, tile: 18.0, angle: 0.0, image: None, transform_with_object: true, vector: false, mirror: 0, source: None }),
             };
-            edit_sel(app, "Fill", move |o| o.style.fill = f.clone());
+            let fountain = matches!(f, Fill::Gradient(_));
+            edit_look(app, "Fill", move |o| {
+                // the type an object has already: its fountain fill keeps its colors
+                if !(fountain && matches!(o.style.fill, Fill::Gradient(_))) {
+                    o.style.fill = f.clone();
+                }
+            });
+            // the last color of a new fountain fill is ready to be changed
+            if let Some(id) = app.doc().and_then(|d| d.selection.first().copied()).filter(|_| fountain) {
+                crate::fountain::select(app, id, usize::MAX);
+            }
         }
         "31a78776" | "9189e1d9" | "b04466f3" | "8cabadd3" => {
             let k = gradient_kind(key);
-            edit_sel(app, "Fountain Fill", |o| {
+            // new fountain fills are of this kind too
+            app.ts.fill_kind = k;
+            edit_look(app, "Fountain Fill", |o| {
                 if let Fill::Gradient(g) = &mut o.style.fill {
-                    g.kind = k;
+                    g.set_kind(k);
                 }
             });
         }
         "aebd9625" => app.ts.media_kind = 0,
         "6a38bf24" => app.ts.media_kind = 3,
         "e8aed305" => app.ts.media_kind = 4,
+        k if fountain::OPTIONS.contains(&k) => fountain::press(app, k),
         _ => extra::press(app, key),
     }
 }
 
-/// Clear Blend: the blend gives way to its start and end objects.
-fn clear_blend(app: &mut AnyVectorApp) {
+/// Clear Blend: the blend gives way to its start and end objects, the split ones between them and
+/// the path under them (#145).
+pub(crate) fn clear_blend(app: &mut AnyVectorApp) {
     let Some(d) = app.doc_mut() else { return };
     let sel = d.selection.clone();
     d.modify("Clear Blend", |doc, selection| {
         let mut out = vec![];
         for id in sel {
-            let Some((p, l, i)) = doc.locate(id) else { continue };
-            let objs = &mut doc.pages[p].layers[l].objects;
-            let ObjKind::Blend(b) = objs[i].kind.clone() else {
-                out.push(id);
-                continue;
-            };
-            objs.remove(i);
-            out.push(b.end.id);
-            out.push(b.start.id);
-            objs.insert(i, *b.end);
-            objs.insert(i, *b.start);
-            // the split objects between them, the path under them (#145)
-            for s in b.splits.into_iter().rev() {
-                out.push(s.obj.id);
-                objs.insert(i + 1, *s.obj);
-            }
-            if let Some(p) = b.path {
-                out.push(p.obj.id);
-                objs.insert(i, *p.obj);
+            match vector_core::ops::clear_blend(doc, id) {
+                ids if ids.is_empty() => out.push(id),
+                ids => out.extend(ids),
             }
         }
         *selection = out;

@@ -18,7 +18,7 @@ const STYLE_TYPES: [&str; 8] = ["Bitmap Effects", "Character", "Fill", "Frame", 
 const OBJECT_TYPES: [&str; 14] = ["Artistic Text", "Bitmap", "Callout", "Connector", "Curve", "Dimension", "Ellipse", "Group", "Paragraph Text", "Polygon", "PowerClip", "Rectangle", "Symbol", "Table"];
 const FILLS: [&str; 8] = ["No Fill", "Uniform Fill", "Fountain Fill", "Vector Pattern", "Bitmap Pattern", "Two-color Pattern", "Mesh Fill", "Fill with RGB color"];
 const OUTLINES: [&str; 5] = ["No Outline", "Outline", "Overprinted Outline", "Scale with image off", "Pantone outline"];
-const EFFECTS: [&str; 12] = ["Bevel", "Bitmap Effects", "Blend", "Block Shadow", "Contour", "Distortion", "Drop Shadow", "Envelope", "Extrude", "Inner Shadow", "Lens", "Transparency"];
+const EFFECTS: [&str; 13] = ["Bevel", "Bitmap Effects", "Blend", "Block Shadow", "Contour", "Distortion", "Drop Shadow", "Envelope", "Extrude", "Inner Shadow", "Lens", "Perspective", "Transparency"];
 
 /// A query of Find Objects: an object type, a fill, an outline and a special effect; None is
 /// "Undefined" (anything).
@@ -182,6 +182,7 @@ fn effect_of(o: &Object, name: &str) -> bool {
         "Extrude" => e.extrude.is_some(),
         "Inner Shadow" => e.inner_shadow.is_some(),
         "Lens" => e.lens.is_some(),
+        "Perspective" => e.perspective.is_some(),
         "Transparency" => !matches!(o.style.transparency, Transparency::None),
         _ => false,
     }
@@ -431,9 +432,8 @@ fn replace_objects(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut FrUi) {
             opt_value(ui, "Outline width: replace", &mut st.ol_rep, 1.0, " pt");
         }
         3 => {
-            let fonts: Vec<String> = vector_core::text::fonts().lock().families().to_vec();
-            opt_font(ui, "fr_font_find", "Font: find", &mut st.font_find, &fonts);
-            opt_font(ui, "fr_font_rep", "Font: replace", &mut st.font_rep, &fonts);
+            opt_font(ui, "fr_font_find", "Font: find", &mut st.font_find);
+            opt_font(ui, "fr_font_rep", "Font: replace", &mut st.font_rep);
             opt_value(ui, "Size: find", &mut st.size_find, 12.0, " pt");
             opt_value(ui, "Size: replace", &mut st.size_rep, 12.0, " pt");
         }
@@ -456,7 +456,7 @@ fn opt_value(ui: &mut Ui, label: &str, v: &mut Option<f64>, default: f64, suffix
     });
 }
 
-fn opt_font(ui: &mut Ui, id: &str, label: &str, v: &mut Option<String>, fonts: &[String]) {
+fn opt_font(ui: &mut Ui, id: &'static str, label: &str, v: &mut Option<String>) {
     ui.horizontal(|ui| {
         let mut on = v.is_some();
         if ui.checkbox(&mut on, label).changed() {
@@ -464,11 +464,9 @@ fn opt_font(ui: &mut Ui, id: &str, label: &str, v: &mut Option<String>, fonts: &
         }
         if let Some(f) = v.as_mut() {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::ComboBox::from_id_salt(id).width(130.0).selected_text(f.clone()).show_ui(ui, |ui| {
-                    for n in fonts {
-                        ui.selectable_value(f, n.clone(), n);
-                    }
-                });
+                if let Some(n) = crate::fontlist::show(ui, egui::Id::unique(id), f, &[], 138.0, true, "").chosen {
+                    *f = n;
+                }
             });
         }
     });
@@ -646,9 +644,9 @@ fn replace_in(o: &mut Object, st: &FrUi) {
                     }
                 }
                 if let Some(z) = st.size_rep {
-                    t.format.size = z;
+                    t.format.resize(z);
                     for s in t.spans.iter_mut() {
-                        s.format.size = z;
+                        s.format.resize(z);
                     }
                 }
             }

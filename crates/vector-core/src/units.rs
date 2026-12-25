@@ -25,6 +25,34 @@ impl Default for Unit {
     }
 }
 
+/// What a length kept in points reads as: the resolution pixels are counted at, and the drawing
+/// scale (#180). A resolution alone (an `f64`) reads the length on paper, as page sizes, text
+/// sizes and files need it; `DocSettings::measure` reads it at world size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Measure {
+    pub dpi: f64,
+    /// The world length of one length on the page: 2 in a 1:2 drawing. Pixels have no scale.
+    pub scale: f64,
+}
+
+impl From<f64> for Measure {
+    fn from(dpi: f64) -> Measure {
+        Measure { dpi, scale: 1.0 }
+    }
+}
+
+impl Measure {
+    /// The decimals to add when the drawing is larger than life: a millimeter on a 100:1 page
+    /// is 0.01 mm.
+    fn more_decimals(self, u: Unit) -> usize {
+        if u != Unit::Pixels && self.scale < 1.0 {
+            (-self.scale.log10()).ceil().min(9.0) as usize
+        } else {
+            0
+        }
+    }
+}
+
 impl Unit {
     pub const ALL: [Unit; 11] = [
         Unit::Inches,
@@ -41,20 +69,22 @@ impl Unit {
     ];
 
     /// Number of points in one of this unit (pixels use the document resolution, 96 dpi default).
-    pub fn points_per_unit(self, dpi: f64) -> f64 {
-        match self {
+    pub fn points_per_unit(self, m: impl Into<Measure>) -> f64 {
+        let m = m.into();
+        let paper = match self {
             Unit::Inches => 72.0,
             Unit::Millimeters => 72.0 / 25.4,
             Unit::Centimeters => 72.0 / 2.54,
             Unit::Meters => 72.0 / 0.0254,
             Unit::Points => 1.0,
             Unit::Picas => 12.0,
-            Unit::Pixels => 72.0 / dpi.max(1.0),
+            Unit::Pixels => return 72.0 / m.dpi.max(1.0),
             Unit::Feet => 72.0 * 12.0,
             Unit::Yards => 72.0 * 36.0,
             Unit::Ciceros => 12.7872,
             Unit::Didots => 1.0656,
-        }
+        };
+        paper / m.scale
     }
 
     pub fn name(self) -> &'static str {
@@ -99,34 +129,35 @@ impl Unit {
         }
     }
 
-    pub fn to_unit(self, pt: f64, dpi: f64) -> f64 {
-        pt / self.points_per_unit(dpi)
+    pub fn to_unit(self, pt: f64, m: impl Into<Measure>) -> f64 {
+        pt / self.points_per_unit(m)
     }
 
-    pub fn from_unit(self, v: f64, dpi: f64) -> f64 {
-        v * self.points_per_unit(dpi)
+    pub fn from_unit(self, v: f64, m: impl Into<Measure>) -> f64 {
+        v * self.points_per_unit(m)
     }
 
     /// `pt` in this unit with at most `decimals` decimals and no trailing zeros, then the suffix:
     /// "12 pt", "0.167 \"", "0.2 mm". The form every length field and summary shows.
-    pub fn format_trim(self, pt: f64, dpi: f64, decimals: usize) -> String {
-        format!("{} {}", trim_number(self.to_unit(pt, dpi), decimals), self.suffix())
+    pub fn format_trim(self, pt: f64, m: impl Into<Measure>, decimals: usize) -> String {
+        let m = m.into();
+        format!("{} {}", trim_number(self.to_unit(pt, m), decimals + m.more_decimals(self)), self.suffix())
     }
 
     /// The ruler of this unit at a zoom (screen px per point): the major step, its subdivisions,
     /// and whether the labels are inch fractions. Inches are divided in halves, quarters, eighths
     /// and so on (1/2", 1/4" ... 1/64"), as CorelDRAW's imperial rulers are; the other units in
     /// tenths, fifths and halves.
-    pub fn ruler(self, px_per_pt: f64, dpi: f64) -> RulerStep {
+    pub fn ruler(self, px_per_pt: f64, m: impl Into<Measure>) -> RulerStep {
+        let m = m.into();
         if self != Unit::Inches {
-            let (step, subdiv) = self.ruler_step(px_per_pt, dpi);
+            let (step, subdiv) = self.ruler_step(px_per_pt, m);
             return RulerStep { step, subdiv, fraction: false, binary: false };
         }
-        let ppu = self.points_per_unit(dpi) * px_per_pt; // pixels per inch
+        let ppu = self.points_per_unit(m) * px_per_pt; // pixels per inch
         // the labels stay at least 60 px apart; the ticks at least 5 px
         let binary = [1.0 / 64.0, 1.0 / 32.0, 1.0 / 16.0, 1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0];
-        let whole = [2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0];
-        let step = binary.iter().chain(whole.iter()).copied().find(|c| c * ppu >= 60.0).unwrap_or(20000.0);
+        let step = binary.into_iter().find(|c| c * ppu >= 60.0).unwrap_or_else(|| decimal_step(ppu));
         // the subdivisions: binary under a whole inch, decimal-like over it
         let subdivs: &[u32] = if step <= 1.0 {
             &[16, 8, 4, 2]
@@ -142,23 +173,14 @@ impl Unit {
     }
 
     /// Ruler tick spacing (major ticks) in this unit for a given zoom (screen px per point).
-    pub fn ruler_step(self, px_per_pt: f64, dpi: f64) -> (f64, u32) {
-        let ppu = self.points_per_unit(dpi) * px_per_pt; // pixels per unit
-        let candidates = [
-            0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0,
-            200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0,
-        ];
-        for c in candidates {
-            if c * ppu >= 60.0 {
-                let subdiv = if (c * ppu) > 160.0 { 10 } else { 5 };
-                return (c, subdiv);
-            }
-        }
-        (100000.0, 10)
+    pub fn ruler_step(self, px_per_pt: f64, m: impl Into<Measure>) -> (f64, u32) {
+        let ppu = self.points_per_unit(m) * px_per_pt; // pixels per unit
+        let step = decimal_step(ppu);
+        (step, if step * ppu > 160.0 { 10 } else { 5 })
     }
 
     /// Parse a user-entered value. Accepts an explicit unit suffix (`2 mm`, `1.5"`, `12pt`).
-    pub fn parse_value(text: &str, default_unit: Unit, dpi: f64) -> Option<f64> {
+    pub fn parse_value(text: &str, default_unit: Unit, m: impl Into<Measure>) -> Option<f64> {
         let t = text.trim().replace(',', ".");
         if t.is_empty() {
             return None;
@@ -186,12 +208,18 @@ impl Unit {
             "yd" => Unit::Yards,
             _ => default_unit,
         };
-        Some(unit.from_unit(num, dpi))
+        Some(unit.from_unit(num, m))
     }
 
-    pub fn format(self, pt: f64, dpi: f64) -> String {
-        let v = self.to_unit(pt, dpi);
-        let d = self.decimals();
+    /// A typed number without a unit, with a decimal point or a decimal comma.
+    pub fn parse_number(text: &str) -> Option<f64> {
+        text.trim().replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite())
+    }
+
+    pub fn format(self, pt: f64, m: impl Into<Measure>) -> String {
+        let m = m.into();
+        let v = self.to_unit(pt, m);
+        let d = self.decimals() + m.more_decimals(self);
         let mut s = format!("{:.*}", d, v);
         if s.contains('.') {
             while s.ends_with('0') {
@@ -206,6 +234,14 @@ impl Unit {
         }
         format!("{} {}", s, self.suffix())
     }
+}
+
+/// The smallest step of 0.001, 0.002, 0.005, 0.01... whose labels are at least 60 px apart, with
+/// `ppu` pixels to the unit. There is no largest one: a plan at 1:1000 can be kilometers wide and
+/// shown in millimeters (#180).
+fn decimal_step(ppu: f64) -> f64 {
+    let steps = (-3..30).flat_map(|e| [1.0, 2.0, 5.0].map(|k| if e < 0 { k / 10f64.powi(-e) } else { k * 10f64.powi(e) }));
+    steps.into_iter().find(|c| c * ppu >= 60.0).unwrap_or(1e30)
 }
 
 /// `v` with at most `decimals` decimals, without trailing zeros ("12", "0.5", "-0.25").
@@ -411,6 +447,53 @@ mod tests {
         assert_eq!(RulerStep { step: 0.5, subdiv: 5, fraction: false, binary: false }.label(1.5), "1.5");
         assert_eq!(RulerStep { step: 0.5, subdiv: 5, fraction: false, binary: false }.label(-0.0), "0.0");
         assert_eq!(RulerStep { step: 0.25, subdiv: 4, fraction: true, binary: true }.label(-0.0), "0");
+    }
+
+    #[test]
+    fn lengths_read_at_world_size_with_a_drawing_scale() {
+        // 1:100: 100 mm on the page are 10 m, and typing 10 m gives 100 mm on the page
+        let m = Measure { dpi: 300.0, scale: 100.0 };
+        let page = 100.0 * 72.0 / 25.4;
+        assert_eq!(Unit::Millimeters.format(page, m), "10000.0 mm");
+        assert_eq!(Unit::Meters.format(page, m), "10.0 m");
+        assert_eq!(Unit::Meters.format_trim(page, m, 3), "10 m");
+        assert!((Unit::parse_value("10", Unit::Meters, m).unwrap() - page).abs() < 1e-9);
+        assert!((Unit::parse_value("10 m", Unit::Millimeters, m).unwrap() - page).abs() < 1e-9);
+        // 10:1: the page is larger than the world, with the decimals to show it
+        let big = Measure { dpi: 300.0, scale: 0.1 };
+        assert_eq!(Unit::Millimeters.format(72.0 / 25.4 * 0.55, big), "0.055 mm");
+        // pixels are the page's, whatever the scale
+        assert_eq!(Unit::Pixels.format(72.0, m), "300 px");
+        assert_eq!(Unit::parse_value("300 px", Unit::Meters, m), Some(72.0));
+        // a resolution alone reads the paper
+        assert_eq!(Unit::Millimeters.format(page, 300.0), "100.0 mm");
+        for u in Unit::ALL {
+            let back = u.from_unit(u.to_unit(123.456, m), m);
+            assert!((back - 123.456).abs() < 1e-9, "{u:?}");
+            assert_eq!(u.points_per_unit(300.0), u.points_per_unit(Measure::from(300.0)));
+        }
+    }
+
+    #[test]
+    fn rulers_are_labelled_in_world_units() {
+        let at = |scale: f64| Measure { dpi: 300.0, scale };
+        // the clip of #180, at a zoom of 1%: 2 m, then 5 m, 10 m
+        let px = 0.01 * 96.0 / 72.0;
+        let steps = [1.0, 2.0, 4.0].map(|n| Unit::Meters.ruler(px, at(n)).step);
+        assert_eq!(steps, [2.0, 5.0, 10.0]);
+        // the labels keep their room on the screen, however large the scale is
+        for u in Unit::ALL {
+            for n in [0.01, 1.0, 100.0, 63_360.0, 1e6] {
+                for zoom in [0.002, 0.1, 1.0, 40.0] {
+                    let step = u.ruler(zoom, at(n)).step;
+                    assert!(step * u.points_per_unit(at(n)) * zoom >= 60.0, "{u:?} 1:{n} at {zoom}: {step}");
+                }
+            }
+        }
+        // 1" = 1': an inch on the page is twelve, divided as inches are
+        let s = Unit::Inches.ruler(96.0 / 72.0 * 4.0, at(12.0));
+        assert_eq!((s.step, s.binary), (2.0, false));
+        assert_eq!(s.label(24.0), "24");
     }
 
     #[test]

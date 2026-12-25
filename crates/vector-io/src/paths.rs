@@ -58,6 +58,32 @@ pub fn foreign_file_name(stored: &str) -> &str {
     foreign_components(stored).last().copied().unwrap_or("")
 }
 
+/// A name for a file that a drawing brings along as `stored`. A drawing can come from anyone: only the last part of a
+/// path counts, and what Windows doesn't take as a plain name (`a.txt:b`, `CON`, a dot at the end) or what shows it in
+/// another order (`gpj.exe` as `exe.jpg`) is replaced.
+pub fn safe_file_name(stored: &str) -> String {
+    let odd = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c) || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let name: String = foreign_file_name(stored).chars().map(|c| if odd(c) { '_' } else { c }).collect();
+    let name = name.trim_end_matches(['.', ' ']);
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_uppercase();
+    let port = |p: &str| stem.strip_prefix(p).is_some_and(|n| n.chars().count() == 1 && n.chars().all(char::is_numeric));
+    if matches!(stem.as_str(), "" | "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || port("COM") || port("LPT") {
+        return format!("_{name}");
+    }
+    name.to_string()
+}
+
+/// `name`, which can hold a `/` or be a whole path, as the name of one file: what a drawing, a page or an object is
+/// called can come from anyone. Linux takes everything but the `/`.
+pub fn name_for_file(name: &str) -> String {
+    let name = name.replace(std::path::is_separator, "_");
+    if cfg!(windows) || name.is_empty() {
+        safe_file_name(&name)
+    } else {
+        name
+    }
+}
+
 /// The entry of `dir` called `name`: the exact name when there is one, else one whose name
 /// differs only in case, as Windows finds it (the first in name order when there are several).
 pub fn find_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -170,6 +196,18 @@ impl crate::FileType {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_name_for_a_file_stays_in_its_folder() {
+        for (name, file) in [("Flyer 5/6", "Flyer 5_6"), ("Flyer v1.2", "Flyer v1.2"), ("Ação", "Ação")] {
+            assert_eq!(name_for_file(name), file);
+        }
+        for name in ["../../x", "..\\..\\x", "/x", "\\\\server\\x", "C:\\x", "C:x", "x:y", "CON", "..", ""] {
+            let path = Path::new("dir").join(format!("{}.cdr", name_for_file(name)));
+            assert_eq!(path.parent(), Some(Path::new("dir")), "{name}");
+            assert!(!cfg!(windows) || !path.display().to_string().contains(':') && path.file_stem().unwrap() != "CON", "{name}");
+        }
+    }
+
     /// A fresh empty folder under the system temp folder.
     fn temp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("anyvector-paths-{}-{tag}", std::process::id()));
@@ -192,6 +230,39 @@ mod tests {
         assert_eq!(strip_extension("cdr", &["cdr"]), "cdr");
         assert_eq!(strip_extension("Ça.CDR", &["cdr"]), "Ça");
         assert_eq!(strip_extension("日本.cdr", &["cdr"]), "日本");
+    }
+
+    #[test]
+    fn the_names_of_files_in_a_drawing_stay_in_their_folder() {
+        for (stored, name) in [
+            ("Prices 2026.xlsx", "Prices 2026.xlsx"),
+            ("Preço – 日本.v2.docx", "Preço – 日本.v2.docx"),
+            ("Command.docx", "Command.docx"),
+            (r"C:\Windows\System32\drivers\etc\hosts", "hosts"),
+            (r"..\..\Start Menu\Programs\Startup\a.bat", "a.bat"),
+            ("../../.config/autostart/a.desktop", "a.desktop"),
+            ("/home/ana/.bashrc", "_.bashrc"),
+            (r"\\server\share\a.exe", "a.exe"),
+            ("C:a.exe", "C_a.exe"),
+            ("a.docx:b.exe", "a.docx_b.exe"),
+            ("a.exe. . ", "a.exe"),
+            ("photo\u{202e}gpj.exe", "photo_gpj.exe"),
+            ("a\0b\n.txt", "a_b_.txt"),
+            ("CON", "_CON"),
+            ("nul.tar.gz", "_nul.tar.gz"),
+            ("Aux .txt", "_Aux .txt"),
+            ("com1.txt", "_com1.txt"),
+            ("LPT².txt", "_LPT².txt"),
+            ("", "_"),
+            ("..", "_"),
+            ("...", "_"),
+            ("a/..", "a"),
+            ("C:", "_"),
+            ("/", "_"),
+        ] {
+            assert_eq!(safe_file_name(stored), name, "{stored:?}");
+            assert_eq!(Path::new("dir").join(safe_file_name(stored)).parent(), Some(Path::new("dir")));
+        }
     }
 
     #[test]

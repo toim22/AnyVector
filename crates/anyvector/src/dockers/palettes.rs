@@ -170,9 +170,7 @@ const SVG_COLORS: &str = "aliceblue:f0f8ff antiquewhite:faebd7 aqua:00ffff aquam
 
 /// My Palettes: the folder of the user's palette files.
 pub fn my_palettes_dir() -> PathBuf {
-    let d = crate::settings::config_dir().join("Palettes");
-    let _ = std::fs::create_dir_all(&d);
-    d
+    crate::locations::dir(crate::locations::Place::Palettes)
 }
 
 fn read_palette(p: &Path) -> Option<Palette> {

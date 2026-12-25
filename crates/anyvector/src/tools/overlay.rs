@@ -7,7 +7,7 @@ use crate::theme;
 use egui::{pos2, Color32, Painter, Pos2, Rect as ERect, Shape as EShape, Stroke};
 use kurbo::{BezPath, Shape};
 use vector_core::geom;
-use vector_core::object::{dimension_path, ConnectorEnd, ConnectorKind, ConnectorObj, DimensionKind, DimensionObj};
+use vector_core::object::{dimension_path, ConnectorEnd, ConnectorKind, ConnectorObj};
 
 const PREVIEW: Color32 = Color32::from_rgb(0x1e, 0x90, 0xff);
 
@@ -54,7 +54,7 @@ fn dashed_rect(painter: &Painter, r: ERect, color: Color32) {
     painter.extend(EShape::dashed_line(&pts, Stroke::new(1.0, color), 4.0, 3.0));
 }
 
-fn handle(painter: &Painter, c: Pos2, size: f32, filled: bool) {
+pub(super) fn handle(painter: &Painter, c: Pos2, size: f32, filled: bool) {
     let r = ERect::from_center_size(c, egui::vec2(size, size));
     painter.rect_filled(r, 0.0, if filled { Color32::BLACK } else { Color32::WHITE });
     painter.rect_stroke(r, 0.0, Stroke::new(1.0, if filled { Color32::WHITE } else { Color32::BLACK }), egui::StrokeKind::Middle);
@@ -69,6 +69,13 @@ fn node_size(s: &Settings) -> f32 {
 }
 
 pub fn draw_overlay(app: &mut AnyVectorApp, painter: &Painter) {
+    // over the text as it is shown, in the font pointed at in a list (#187)
+    super::font_preview::swap(app);
+    draw(app, painter);
+    super::font_preview::swap(app);
+}
+
+fn draw(app: &mut AnyVectorApp, painter: &Painter) {
     let time = app.time();
     let tool = app.tool;
     let Some(ai) = app.active else { return };
@@ -78,7 +85,7 @@ pub fn draw_overlay(app: &mut AnyVectorApp, painter: &Painter) {
     draw_grid(painter, d);
     draw_pixel_grid(painter, d);
     draw_baseline_grid(painter, d);
-    draw_guides(painter, d, &ts.drag, s.guide_line_style);
+    crate::guides::draw(painter, d, ts, s);
     draw_text_frames(painter, d, s);
     if app.dockers.ui.comment_show {
         draw_comments(painter, d, app.dockers.ui.comment_resolved, app.dockers.ui.comment_sel);
@@ -87,12 +94,26 @@ pub fn draw_overlay(app: &mut AnyVectorApp, painter: &Painter) {
     crate::powerclip::draw_overlay(painter, d);
     crate::blendpath::draw_overlay(painter, d, ts.pick_target, tool == ToolId::Pick && !(matches!(ts.drag, Drag::Transform { .. }) && ts.moved));
 
+    // Options ▸ Display ▸ Highlight outline for selected objects
+    if s.highlight_selected && tool != ToolId::Shape {
+        for o in d.doc.find_all(&d.selection) {
+            stroke_bez(painter, d, &o.world_path(), Stroke::new(1.0, theme::SELECTION));
+        }
+    }
+
     let dragging_xform = matches!(ts.drag, Drag::Transform { .. });
     match tool {
         ToolId::Shape => draw_nodes(painter, d, s),
         ToolId::Text if d.text_edit.is_some() => {}
         ToolId::Envelope => draw_envelope(painter, d),
-        ToolId::InteractiveFill | ToolId::Transparency => draw_gradient_vector(painter, d, tool),
+        ToolId::InteractiveFill | ToolId::Transparency => {
+            draw_selection(painter, d, false);
+            crate::fountain::draw(painter, d, ts, tool);
+        }
+        ToolId::Extrude => {
+            draw_selection(painter, d, false);
+            super::extrude::draw(painter, d);
+        }
         ToolId::MeshFill => draw_mesh(painter, d, ts),
         ToolId::EditAnchor => draw_anchors(painter, d, ts),
         _ => {
@@ -265,93 +286,25 @@ fn draw_grid(painter: &Painter, d: &DocView) {
     }
 }
 
-fn draw_guides(painter: &Painter, d: &DocView, drag: &Drag, style: usize) {
-    if !d.doc.settings.show_guides {
-        return;
-    }
-    let cr = d.canvas_rect;
-    let moving = match drag {
-        Drag::Guide { index: Some(i), .. } => Some(*i),
-        _ => None,
-    };
-    let page = d.page_ref();
-    for (i, g) in page.guides.iter().enumerate().map(|(i, g)| (Some(i), g)).chain(d.doc.master_guides.iter().map(|g| (None, g))) {
-        if i.is_some() && i == moving {
-            continue;
-        }
-        // the selected guideline is red, as in CorelDRAW
-        let selected = i.is_some() && i == d.guide_sel.filter(|(p, _)| *p == d.page && d.selection.is_empty()).map(|(_, i)| i);
-        let col = if selected { Color32::from_rgb(0xff, 0x00, 0x00) } else { Color32::from_rgb(g.color.r, g.color.g, g.color.b) };
-        let stroke = Stroke::new(if selected { 1.5 } else { 1.0 }, col);
-        match g.kind {
-            vector_core::GuideKind::Horizontal => {
-                let y = d.to_screen(Point::new(0.0, g.pos.y)).y;
-                if g.locked {
-                    painter.extend(EShape::dashed_line(&[pos2(cr.left(), y), pos2(cr.right(), y)], stroke, 6.0, 3.0));
-                } else {
-                    crate::dockers::styled_line(painter, pos2(cr.left(), y), pos2(cr.right(), y), stroke, style);
-                }
-            }
-            vector_core::GuideKind::Vertical => {
-                let x = d.to_screen(Point::new(g.pos.x, 0.0)).x;
-                if g.locked {
-                    painter.extend(EShape::dashed_line(&[pos2(x, cr.top()), pos2(x, cr.bottom())], stroke, 6.0, 3.0));
-                } else {
-                    crate::dockers::styled_line(painter, pos2(x, cr.top()), pos2(x, cr.bottom()), stroke, style);
-                }
-            }
-            vector_core::GuideKind::Angled(deg) => {
-                let a = deg.to_radians();
-                let dir = Vec2::new(a.cos(), -a.sin()) * 1e5;
-                let p0 = d.to_screen(g.pos - dir);
-                let p1 = d.to_screen(g.pos + dir);
-                if g.locked {
-                    painter.extend(EShape::dashed_line(&[p0, p1], stroke, 6.0, 3.0));
-                } else {
-                    crate::dockers::styled_line(painter, p0, p1, stroke, style);
-                }
-            }
-        }
-    }
-}
+/// The spelling errors of texts by their content.
+type SpellErrors = vector_core::recent::Recent<String, std::rc::Rc<Vec<crate::spell::SpellError>>>;
 
 thread_local! {
-    /// Text layouts of the frames on screen (laid out again only when the text changes).
-    static TEXT_LAYOUTS: std::cell::RefCell<std::collections::HashMap<vector_core::ObjId, (vector_core::text::TextObj, std::rc::Rc<vector_core::text::TextLayout>)>> = Default::default();
-    /// Spelling errors per text (content and language).
-    static SPELL_ERRORS: std::cell::RefCell<std::collections::HashMap<(String, String), Vec<crate::spell::SpellError>>> = Default::default();
+    /// Spelling errors per language and text.
+    static SPELL_ERRORS: std::cell::RefCell<std::collections::HashMap<&'static str, SpellErrors>> = Default::default();
 }
 
-pub(super) fn cached_layout(id: vector_core::ObjId, t: &vector_core::text::TextObj) -> std::rc::Rc<vector_core::text::TextLayout> {
-    TEXT_LAYOUTS.with(|c| {
-        let mut c = c.borrow_mut();
-        if let Some((k, l)) = c.get(&id) {
-            if k == t {
-                return l.clone();
-            }
-        }
-        let l = std::rc::Rc::new(vector_core::text::layout(t));
-        if c.len() > 400 {
-            c.clear();
-        }
-        c.insert(id, (t.clone(), l.clone()));
-        l
-    })
-}
-
-fn spell_errors(t: &vector_core::text::TextObj) -> Vec<crate::spell::SpellError> {
-    let lang = crate::spell::lang_of(&t.format.lang).to_string();
+/// The spelling errors of `t`, checked once for each text in use (up to about 200000 characters).
+fn spell_errors(t: &vector_core::text::TextObj) -> std::rc::Rc<Vec<crate::spell::SpellError>> {
+    let lang = crate::spell::lang_of(&t.format.lang);
     SPELL_ERRORS.with(|c| {
         let mut c = c.borrow_mut();
-        let key = (t.content.clone(), lang.clone());
-        if let Some(e) = c.get(&key) {
+        let c = c.entry(lang).or_insert_with(|| SpellErrors::new(100_000));
+        if let Some(e) = c.get(t.content.as_str()) {
             return e.clone();
         }
-        let e = crate::spell::check(&t.content, &lang);
-        if c.len() > 400 {
-            c.clear();
-        }
-        c.insert(key, e.clone());
+        let e = std::rc::Rc::new(crate::spell::check(&t.content, lang));
+        c.put(t.content.clone(), e.clone(), t.content.len() + 20);
         e
     })
 }
@@ -362,29 +315,32 @@ fn spell_errors(t: &vector_core::text::TextObj) -> Vec<crate::spell::SpellError>
 fn draw_text_frames(painter: &Painter, d: &DocView, s: &Settings) {
     use vector_core::text::{self as vt, TextKind};
     let editing = d.text_edit.as_ref().map(|te| te.obj);
-    let mut texts: Vec<(vector_core::ObjId, Affine, &vector_core::text::TextObj)> = vec![];
+    let mut texts: Vec<(vector_core::ObjId, Affine, vector_core::perspective::Projective, &vector_core::text::TextObj)> = vec![];
     for l in d.page_ref().layers.iter().filter(|l| l.visible) {
         for o in &l.objects {
             o.walk(&mut |x| {
                 if let ObjKind::Text(t) = &x.kind {
-                    texts.push((x.id, x.transform, t));
+                    texts.push((x.id, x.transform, x.placement(), t));
                 }
             });
         }
     }
     let sa = screen_affine(d);
+    let cr = d.canvas_rect;
     let blue = Color32::from_rgb(0x1e, 0x88, 0xe5);
     let red = Color32::from_rgb(0xe0, 0x30, 0x30);
     let sel: std::collections::HashSet<vector_core::ObjId> = if texts.is_empty() { Default::default() } else { d.selection.iter().copied().collect() };
-    for (id, xf, t) in &texts {
+    for (id, xf, place, t) in &texts {
         let selected = sel.contains(id) || editing == Some(*id);
         let m = sa * *xf;
         let scale = m.determinant().abs().sqrt() as f32;
-        let to = |p: Point| {
-            let q = m * p;
-            Pos2::new(q.x as f32, q.y as f32)
-        };
-        let lay = if s.show_nonprinting || s.show_text_frames || selected || s.spell_check { Some(cached_layout(*id, t)) } else { None };
+        let to = |p: Point| d.to_screen(place.apply(p));
+        let lay = if s.show_nonprinting || s.show_text_frames || selected || s.spell_check { Some(vt::layout_shared(t)) } else { None };
+        // out of sight, with its marks (only the links of a selected frame reach farther)
+        let in_sight = |l: &vt::TextLayout| egui::Rect::from_points(&vector_core::perspective::corners(l.bounds).map(to)).expand(100.0).intersects(cr);
+        if !selected && !lay.as_ref().is_some_and(|l| in_sight(l)) {
+            continue;
+        }
         if let TextKind::Paragraph { width, height } = t.kind {
             if s.show_text_frames || selected {
                 let over = t.link_next.is_none() && lay.as_ref().is_some_and(|l| l.fit_end < t.char_count());
@@ -427,6 +383,11 @@ fn draw_text_frames(painter: &Painter, d: &DocView, s: &Settings) {
             }
         }
         let Some(lay) = lay else { continue };
+        let errors = if s.spell_check && (s.spell_errors_all || selected) && !t.content.is_empty() && t.on_path.is_none() { Some(spell_errors(t)) } else { None };
+        let errors = errors.as_deref().map_or(&[][..], |e| &e[..]);
+        if !s.show_nonprinting && errors.is_empty() {
+            continue;
+        }
         let chars: Vec<char> = t.content.chars().collect();
         let visible = |i: usize| lay.carets.get(i).and_then(|c| lay.lines.get(c.2)).is_some_and(|l| !l.hidden);
         let width_of = |i: usize| match (lay.carets.get(i), lay.carets.get(i + 1)) {
@@ -481,8 +442,8 @@ fn draw_text_frames(painter: &Painter, d: &DocView, s: &Settings) {
             }
         }
         // spelling: a red zigzag under the words that are not in the dictionary
-        if s.spell_check && (s.spell_errors_all || selected) && t.char_count() > 0 && t.on_path.is_none() {
-            for e in spell_errors(t).iter().filter(|e| !e.delete) {
+        if !errors.is_empty() {
+            for e in errors.iter().filter(|e| !e.delete) {
                 let mut i = e.start;
                 while i < (e.start + e.len).min(chars.len()) {
                     let Some(&(x0, base, line)) = lay.carets.get(i) else { break };
@@ -570,6 +531,9 @@ fn draw_selection_around(painter: &Painter, d: &DocView, bb: kurbo::Rect, rotate
 fn draw_nodes(painter: &Painter, d: &DocView, s: &Settings) {
     let ns = node_size(s);
     let main = Color32::from_rgb(s.node_main_color[0], s.node_main_color[1], s.node_main_color[2]);
+    // Options ▸ Nodes ▸ Show highlight: the node under the pointer, in the secondary color
+    let highlight = Color32::from_rgb(s.node_secondary_color[0], s.node_secondary_color[1], s.node_secondary_color[2]);
+    let pointer = painter.ctx().input(|i| i.pointer.hover_pos()).filter(|_| s.show_node_highlight);
     // the segment clicked (#122): drawn thicker, under the nodes
     if let Some((id, si, seg)) = selected_segment(d) {
         if let Some(o) = d.doc.find(id) {
@@ -599,6 +563,10 @@ fn draw_nodes(painter: &Painter, d: &DocView, s: &Settings) {
     }
     for id in &d.selection {
         let Some(o) = d.doc.find(*id) else { continue };
+        if o.perspective_map().is_some() {
+            super::perspective::draw(painter, d, o, ns);
+            continue;
+        }
         let t = o.transform;
         match &o.kind {
             ObjKind::Path(np) => {
@@ -620,7 +588,8 @@ fn draw_nodes(painter: &Painter, d: &DocView, s: &Settings) {
                         } else {
                             painter.rect_filled(r, 0.0, fill);
                         }
-                        painter.rect_stroke(r, 0.0, Stroke::new(1.0, main), egui::StrokeKind::Middle);
+                        let under = pointer.is_some_and(|p| r.expand(3.0).contains(p));
+                        painter.rect_stroke(r, 0.0, if under { Stroke::new(2.0, highlight) } else { Stroke::new(1.0, main) }, egui::StrokeKind::Middle);
                     }
                 }
                 if s.show_curve_direction {
@@ -665,6 +634,16 @@ fn draw_nodes(painter: &Painter, d: &DocView, s: &Settings) {
                 for (h, from) in text_spacing_handles(d, o).into_iter().flatten() {
                     spacing_arrow(painter, d.to_screen(h), (d.to_screen(h) - d.to_screen(from)).normalized(), main);
                 }
+                // the characters' nodes (#187), filled when picked
+                let picked: std::collections::HashSet<usize> = d.node_sel.iter().filter(|n| n.0 == *id).map(|n| n.2).collect();
+                let view = painter.clip_rect().expand(ns);
+                for (i, q) in super::letters::nodes(d, o) {
+                    let r = ERect::from_center_size(d.to_screen(q), egui::vec2(ns, ns));
+                    if view.intersects(r) {
+                        painter.rect_filled(r, 0.0, if picked.contains(&i) { main } else { Color32::WHITE });
+                        painter.rect_stroke(r, 0.0, Stroke::new(1.0, main), egui::StrokeKind::Middle);
+                    }
+                }
             }
             _ => {
                 stroke_bez(painter, d, &o.world_path(), Stroke::new(1.0, main));
@@ -688,13 +667,13 @@ fn spacing_arrow(painter: &Painter, c: Pos2, dir: egui::Vec2, color: Color32) {
 
 fn draw_envelope(painter: &Painter, d: &DocView) {
     for id in &d.selection {
-        let Some(o) = d.doc.find(*id) else { continue };
+        let Some(o) = d.doc.find(*id).map(|o| o.shown()) else { continue };
         let Some(env) = &o.effects.envelope else {
             draw_selection(painter, d, false);
             continue;
         };
-        let bb = warp_bbox(o);
-        let hp: Vec<Point> = (0..8).map(|i| envelope_handle(bb, env, i)).collect();
+        let bb = warp_bbox(&o);
+        let hp: Vec<Point> = (0..8).map(|i| super::interact::on_plane(&o, envelope_handle(bb, env, i))).collect();
         let mut bp = BezPath::new();
         bp.move_to(hp[0]);
         for i in 1..8 {
@@ -708,37 +687,14 @@ fn draw_envelope(painter: &Painter, d: &DocView) {
     }
 }
 
-fn draw_gradient_vector(painter: &Painter, d: &DocView, tool: ToolId) {
-    draw_selection(painter, d, false);
-    for id in &d.selection {
-        let Some(o) = d.doc.find(*id) else { continue };
-        let g = match (&o.style.fill, &o.style.transparency, tool) {
-            (Fill::Gradient(g), _, ToolId::InteractiveFill) => g,
-            (_, vector_core::style::Transparency::Gradient(g), ToolId::Transparency) => g,
-            _ => continue,
-        };
-        let space = vector_render::Renderer::fill_space(o, &o.world_path());
-        let a = d.to_screen(space * g.start);
-        let b = d.to_screen(space * g.end);
-        painter.line_segment([a, b], Stroke::new(3.0, Color32::WHITE));
-        painter.line_segment([a, b], Stroke::new(1.0, Color32::BLACK));
-        for (p, st) in [(a, g.stops.first()), (b, g.stops.last())] {
-            let r = ERect::from_center_size(p, egui::vec2(9.0, 9.0));
-            let c = st.map(|s| Color32::from_rgb(s.color.r, s.color.g, s.color.b)).unwrap_or(Color32::WHITE);
-            painter.rect_filled(r, 0.0, c);
-            painter.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::BLACK), egui::StrokeKind::Middle);
-        }
-    }
-}
-
 fn draw_mesh(painter: &Painter, d: &DocView, ts: &ToolState) {
     for id in &d.selection {
-        let Some(o) = d.doc.find(*id) else { continue };
+        let Some(o) = d.doc.find(*id).map(|o| o.shown()) else { continue };
         let Fill::Mesh(m) = &o.style.fill else {
             draw_selection(painter, d, false);
             continue;
         };
-        let space = vector_render::Renderer::fill_space(o, &o.world_path());
+        let space = vector_render::Renderer::fill_space(&o, &o.world_path());
         let st = Stroke::new(1.0, Color32::from_rgb(0x1e, 0x90, 0xff));
         for c in 0..=m.cols {
             let u = c as f64 / m.cols.max(1) as f64;
@@ -760,7 +716,7 @@ fn draw_mesh(painter: &Painter, d: &DocView, ts: &ToolState) {
 /// Variable Outline tool: the width nodes of the selected objects.
 fn draw_var_outline(painter: &Painter, d: &DocView, ts: &ToolState) {
     for id in &d.selection {
-        let Some(o) = d.doc.find(*id) else { continue };
+        let Some(o) = d.doc.find(*id).map(|o| o.shown()) else { continue };
         let Some(vector_core::style::WidthProfile::Variable { nodes, .. }) = &o.style.outline.profile else { continue };
         let wp = o.world_path();
         for (i, w) in nodes.iter().enumerate() {
@@ -787,7 +743,7 @@ fn draw_anchors(painter: &Painter, d: &DocView, ts: &ToolState) {
                 }
             }
             _ => {
-                let b = d.doc.bounds_of(o);
+                let b = d.doc.own_bounds(o);
                 for (i, a) in o.effects.anchor_list().iter().enumerate() {
                     let p = d.to_screen(Point::new(b.x0 + a.pos.x * b.width(), b.y0 + a.pos.y * b.height()));
                     let r = ERect::from_center_size(p, egui::vec2(7.0, 7.0));
@@ -943,7 +899,15 @@ fn draw_drag_preview(painter: &Painter, d: &DocView, ts: &ToolState, s: &Setting
                         if bp.elements().is_empty() {
                             bp = d.doc.bounds_of(o).to_path(0.1);
                         }
-                        stroke_bez(painter, d, &(a * bp), Stroke::new(1.0, PREVIEW));
+                        let mut bp = a * bp;
+                        if o.shown().effects.contour.is_some() {
+                            // stretched, the object fills what its contour leaves of the frame
+                            let mut t = o.clone();
+                            t.apply_transform(a);
+                            let p = t.world_path();
+                            bp = if p.elements().is_empty() { bp } else { p };
+                        }
+                        stroke_bez(painter, d, &bp, Stroke::new(1.0, PREVIEW));
                     }
                 }
                 let nb = a * bb.to_path(0.1);
@@ -990,18 +954,6 @@ fn draw_drag_preview(painter: &Painter, d: &DocView, ts: &ToolState, s: &Setting
                 }
             }
         }
-        Drag::Guide { vertical, .. } => {
-            let p = ts.hover_doc.unwrap_or(cur);
-            let cr = d.canvas_rect;
-            let st = Stroke::new(1.0, theme::GUIDE);
-            if *vertical {
-                let x = d.to_screen(p).x;
-                painter.line_segment([pos2(x, cr.top()), pos2(x, cr.bottom())], st);
-            } else {
-                let y = d.to_screen(p).y;
-                painter.line_segment([pos2(cr.left(), y), pos2(cr.right(), y)], st);
-            }
-        }
         Drag::Stroke { points, .. } => {
             let pts: Vec<Pos2> = points.iter().map(|p| d.to_screen(*p)).collect();
             if pts.len() >= 2 {
@@ -1022,13 +974,14 @@ fn draw_drag_preview(painter: &Painter, d: &DocView, ts: &ToolState, s: &Setting
             }
         }
         Drag::Effect { start, obj } => {
+            let cur = if matches!(tool, ToolId::InteractiveFill | ToolId::Transparency) { constrain_line(*start, cur, ts.mods, s.constrain_angle).1 } else { cur };
             let a = d.to_screen(*start);
             let b = d.to_screen(cur);
             if ts.moved {
                 if let Some(o) = d.doc.find(*obj) {
                     let dv = cur - *start;
-                    if matches!(tool, ToolId::DropShadow | ToolId::InnerShadow | ToolId::BlockShadow | ToolId::Extrude) {
-                        let bp = Affine::translate(dv) * o.world_path();
+                    if matches!(tool, ToolId::DropShadow | ToolId::InnerShadow | ToolId::BlockShadow) {
+                        let bp = Affine::translate(dv) * o.shown().world_path();
                         dashed_bez(painter, d, &bp, Color32::from_gray(200));
                     }
                 }
@@ -1122,35 +1075,13 @@ fn draw_in_progress(painter: &Painter, d: &DocView, ts: &ToolState, s: &Settings
                 }
             }
             ToolId::ParallelDim | ToolId::HvDim | ToolId::SegmentDim | ToolId::Callout | ToolId::AngularDim => {
-                let kind = match tool {
-                    ToolId::HvDim => DimensionKind::HorizontalVertical,
-                    ToolId::SegmentDim => DimensionKind::Segment,
-                    ToolId::Callout => DimensionKind::Callout,
-                    ToolId::AngularDim => DimensionKind::Angular,
-                    _ => DimensionKind::Parallel,
-                };
                 let mut pts = ts.stage.clone();
                 pts.push(cur);
-                if kind == DimensionKind::Angular && pts.len() < 4 {
+                if tool == ToolId::AngularDim && pts.len() < 4 {
                     let sp: Vec<Pos2> = pts.iter().map(|p| d.to_screen(*p)).collect();
                     painter.add(EShape::line(sp, Stroke::new(1.0, PREVIEW)));
                 } else {
-                    let dim = DimensionObj {
-                        kind,
-                        points: pts,
-                        text: String::new(),
-                        precision: s.dim_precision as usize,
-                        prefix: s.dim_prefix.clone(),
-                        suffix: s.dim_suffix.clone(),
-                        show_units: true,
-                        font_size: 12.0,
-                        unit: d.doc.settings.unit,
-                        placement: s.topts.dim_placement,
-                        text_centered: s.topts.dim_text_centered,
-                        horizontal_text: s.topts.dim_horizontal_text,
-                        boxed_text: s.topts.dim_boxed_text,
-                        ..Default::default()
-                    };
+                    let dim = super::dimension::drawn(d, s, tool, pts);
                     stroke_bez(painter, d, &dimension_path(&dim), Stroke::new(1.0, PREVIEW));
                     // the value where the text position options put it
                     let t = vector_core::object::dimension_text(&dim);
@@ -1216,7 +1147,7 @@ fn draw_composition(painter: &Painter, d: &DocView, ts: &ToolState) -> bool {
         }
     }
     for (_, on, x0, x1, y) in runs {
-        let (a, b) = (d.to_screen(tr * Point::new(x0, y)), d.to_screen(tr * Point::new(x1, y)));
+        let (a, b) = (d.to_screen(tr.apply(Point::new(x0, y))), d.to_screen(tr.apply(Point::new(x1, y))));
         // a small gap where one run meets the next, as Windows draws clauses
         let v = b - a;
         let inset = if v.length() > 4.0 { v.normalized() * 1.0 } else { egui::Vec2::ZERO };
@@ -1226,14 +1157,19 @@ fn draw_composition(painter: &Painter, d: &DocView, ts: &ToolState) -> bool {
         Some(r) if r.is_empty() => pv.start + r.start,
         _ => pv.start + pv.len,
     };
-    if let Some((top, bottom)) = super::ime::caret_line(&t, &lay.carets, tr, at) {
+    if let Some((top, bottom)) = super::ime::caret_line(&t, &lay.shown, tr, at) {
         painter.line_segment([d.to_screen(top), d.to_screen(bottom)], Stroke::new(1.5, Color32::BLACK));
     }
     true
 }
 
 fn draw_text_caret(painter: &Painter, d: &DocView, ts: &ToolState, time: f64) {
-    let blink_on = |since: f64| ((time - since) * 2.0).floor() as i64 % 2 == 0;
+    let blink_on = |since: f64| {
+        let t = (time - since) * 2.0;
+        // a frame for the next blink: nothing else draws one while the text rests
+        painter.ctx().request_repaint_after(std::time::Duration::from_secs_f64((t.floor() + 1.0 - t) / 2.0 + 0.01));
+        t.floor() as i64 % 2 == 0
+    };
     let composing = draw_composition(painter, d, ts);
     if let Some((p, frame)) = ts.pending_text {
         if let Some(r) = frame {
@@ -1256,24 +1192,22 @@ fn draw_text_caret(painter: &Painter, d: &DocView, ts: &ToolState, time: f64) {
     let Some(o) = d.doc.find(te.obj) else { return };
     let ObjKind::Text(t) = &o.kind else { return };
     let lay = vector_core::text::layout(t);
-    let tr = o.transform;
+    let tr = o.placement();
     // selection highlight
     let (a, b) = (te.caret.min(te.anchor), te.caret.max(te.anchor));
     if b > a {
         for i in a..b {
-            let (Some(c0), Some(c1)) = (lay.carets.get(i), lay.carets.get(i + 1)) else { continue };
-            if c0.2 != c1.2 {
-                continue;
-            }
+            // where the character is shown: moved or turned on its own, or along a path (#187)
+            let Some((place, w)) = lay.cell(i).filter(|c| c.1 > 0.0) else { continue };
             let size = t.format_at(i).size;
-            let q = [Point::new(c0.0, c0.1 - size * 0.8), Point::new(c1.0, c0.1 - size * 0.8), Point::new(c1.0, c0.1 + size * 0.2), Point::new(c0.0, c0.1 + size * 0.2)];
-            let pts: Vec<Pos2> = q.iter().map(|p| d.to_screen(tr * *p)).collect();
+            let q = [Point::new(0.0, -size * 0.8), Point::new(w, -size * 0.8), Point::new(w, size * 0.2), Point::new(0.0, size * 0.2)];
+            let pts: Vec<Pos2> = q.iter().map(|p| d.to_screen(tr.apply(place * *p))).collect();
             painter.add(EShape::convex_polygon(pts, Color32::from_rgba_unmultiplied(0x1e, 0x90, 0xff, 90), Stroke::NONE));
         }
     }
     if blink_on(te.blink) {
         // the same caret the input method's candidate window is placed at
-        if let Some((top, bottom)) = super::ime::caret_line(t, &lay.carets, tr, te.caret) {
+        if let Some((top, bottom)) = super::ime::caret_line(t, &lay.shown, tr, te.caret) {
             painter.line_segment([d.to_screen(top), d.to_screen(bottom)], Stroke::new(1.5, Color32::BLACK));
         }
     }

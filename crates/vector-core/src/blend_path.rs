@@ -24,8 +24,9 @@
 
 use crate::document::Document;
 use crate::geom;
-use crate::object::{accel, blend_color, blend_step_paths, BlendObj, BlendPart, BlendPath, BlendSplit, ObjId, ObjKind, Object};
-use kurbo::{Affine, BezPath, PathEl, Point};
+use crate::object::{accel, blend_color, blend_step, BlendObj, BlendPart, BlendPath, BlendSplit, ObjId, ObjKind, Object};
+use crate::pairing::{self, Pairing};
+use kurbo::{Affine, BezPath, Point};
 use std::f64::consts::PI;
 
 /// Flattening tolerance of the paths blends follow (points).
@@ -353,6 +354,8 @@ pub fn steps(b: &BlendObj, new_id: &mut dyn FnMut() -> ObjId) -> Vec<Object> {
             None => o.world_path(),
         })
         .collect();
+    // paired once for all the steps between two controls
+    let pairs: Vec<Pairing> = (0..last).map(|leg| Pairing::new(&outlines[leg], &outlines[leg + 1], (map_start.filter(|_| leg == 0), map_end.filter(|_| leg + 1 == last)))).collect();
     slots(b, stations.as_ref())
         .into_iter()
         .map(|slot| {
@@ -361,13 +364,13 @@ pub fn steps(b: &BlendObj, new_id: &mut dyn FnMut() -> ObjId) -> Vec<Object> {
                 Slot::Step { leg, t, s, u } => (leg, t, s, u),
             };
             let (a, z) = (ctrls[leg], ctrls[leg + 1]);
-            let map = (if leg == 0 { map_start } else { None }, if leg + 1 == last { map_end } else { None });
             let to = accel(t, b.acceleration);
             let tc = if b.link_accel { to } else { accel(t, b.color_accel) };
             let ts = if b.size_accel { to } else { t };
+            let outline = pairs[leg].at(ts);
             let mut o = match &stations {
                 Some((st, ss)) => {
-                    let mut o = blend_step_paths(a, z, &outlines[leg], &outlines[leg + 1], map, ts, new_id(), b.rotation);
+                    let mut o = blend_step(a, z, outline, ts, new_id(), b.rotation);
                     let s = fixed.unwrap_or(ss[leg] + (ss[leg + 1] - ss[leg]) * to);
                     let have = o.bounds().center();
                     let turn = if rotate { st.angle(s) } else { 0.0 };
@@ -375,7 +378,7 @@ pub fn steps(b: &BlendObj, new_id: &mut dyn FnMut() -> ObjId) -> Vec<Object> {
                     o
                 }
                 None => {
-                    let mut o = blend_step_paths(a, z, &outlines[leg], &outlines[leg + 1], map, ts, new_id(), if b.looped { 0.0 } else { b.rotation });
+                    let mut o = blend_step(a, z, outline, ts, new_id(), if b.looped { 0.0 } else { b.rotation });
                     // position follows the object acceleration
                     let want = cs[leg].lerp(cs[leg + 1], to);
                     let have = o.bounds().center();
@@ -781,14 +784,9 @@ pub fn delete_part(doc: &mut Document, blend: ObjId, part: BlendPart) -> Option<
             let b = blend_of(doc, blend)?.clone();
             let top = doc.top_level_of(blend)?;
             let (p, l, i) = doc.locate(top)?;
-            let keep = if part == BlendPart::Start { *b.end } else { *b.start };
-            let mut objs: Vec<Object> = vec![];
-            if let Some(path) = b.path {
-                objs.push(*path.obj);
-            }
-            objs.extend(b.splits.into_iter().map(|s| *s.obj));
-            let keep_id = keep.id;
-            objs.push(keep);
+            let keep_id = if part == BlendPart::Start { b.end.id } else { b.start.id };
+            // stacked as they were in the blend
+            let objs: Vec<Object> = b.parts().into_iter().filter(|q| *q != part).filter_map(|q| b.part(q).cloned()).collect();
             if top == blend {
                 let layer = &mut doc.pages[p].layers[l].objects;
                 layer.remove(i);
@@ -833,56 +831,7 @@ pub fn step_at(b: &BlendObj, p: Point, tol: f64) -> Option<usize> {
 /// The nodes of an object's outline that Map Nodes can match: (point, closed subpath, fraction of
 /// its length). Open subpaths have no node to match.
 pub fn map_candidates(o: &Object) -> Vec<(Point, usize, f64)> {
-    let wp = o.world_path();
-    let polys = geom::flatten_polylines(&wp, 0.2);
-    let mut nodes: Vec<(Point, usize)> = vec![];
-    let mut si: Option<usize> = None;
-    for el in wp.elements() {
-        let p = match *el {
-            PathEl::MoveTo(p) => {
-                si = Some(si.map_or(0, |s| s + 1));
-                Some(p)
-            }
-            PathEl::LineTo(p) | PathEl::QuadTo(_, p) | PathEl::CurveTo(_, _, p) => Some(p),
-            PathEl::ClosePath => None,
-        };
-        if let (Some(p), Some(s)) = (p, si) {
-            if !nodes.iter().any(|(q, k)| *k == s && (*q - p).hypot() < 1e-6) {
-                nodes.push((p, s));
-            }
-        }
-    }
-    nodes
-        .into_iter()
-        .filter_map(|(p, s)| {
-            let (pts, closed) = polys.get(s)?.clone();
-            if !closed {
-                return None;
-            }
-            // as `resample_from` reads it: the flattened subpath, back to its first point
-            let mut pts = pts;
-            pts.push(pts[0]);
-            let mut acc = vec![0.0];
-            for w in pts.windows(2) {
-                acc.push(acc[acc.len() - 1] + (w[1] - w[0]).hypot());
-            }
-            let total = acc[acc.len() - 1];
-            if total <= 1e-9 {
-                return None;
-            }
-            let mut best = (f64::INFINITY, 0.0);
-            for (i, w) in pts.windows(2).enumerate() {
-                let d = w[1] - w[0];
-                let l2 = d.hypot2();
-                let t = if l2 > 1e-24 { ((p - w[0]).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
-                let dist = (p - (w[0] + d * t)).hypot2();
-                if dist < best.0 {
-                    best = (dist, acc[i] + (acc[i + 1] - acc[i]) * t);
-                }
-            }
-            Some((p, s, (best.1 / total).rem_euclid(1.0)))
-        })
-        .collect()
+    pairing::nodes(&o.world_path())
 }
 
 /// The node of `o` nearest `p` within `tol` that Map Nodes can match: (closed subpath, fraction).
@@ -897,13 +846,9 @@ pub fn hit_steps(b: &BlendObj, p: Point, tol: f64) -> bool {
 
 /// The control of the blend `b` that a click picks (#149), where `hit(o, part)` tells whether
 /// the pointer is on the part `part` (object `o`). The controls are the objects the user grabs, so
-/// they win over the steps drawn on them; among themselves the one drawn on top wins: the end, the
-/// split objects (drawn with the steps), the start, then the path under it all. Hidden parts are
-/// left out. None when the pointer is on no control (on a step, or between them).
+/// they win over the steps drawn on them; among themselves the one drawn on top wins (see
+/// [`BlendObj::parts`]), the path under it all last. Hidden parts are left out. None when the
+/// pointer is on no control (on a step, or between them).
 pub fn control_at(b: &BlendObj, hit: impl Fn(&Object, BlendPart) -> bool) -> Option<BlendPart> {
-    let mut order = vec![BlendPart::End];
-    order.extend((0..b.splits.len()).rev().map(BlendPart::Split));
-    order.push(BlendPart::Start);
-    order.push(BlendPart::Path);
-    order.into_iter().find(|&part| b.part(part).is_some_and(|o| o.visible && hit(o, part)))
+    b.parts().into_iter().rev().find(|&part| b.part(part).is_some_and(|o| o.visible && hit(o, part)))
 }

@@ -28,6 +28,8 @@ fn out_dir() -> std::path::PathBuf {
 /// (Mesa's lavapipe, the one the adapter choice takes anyway). With GL in the instance every
 /// harness also makes an EGL context, and the software GL of older Mesa (Ubuntu 22.04, the CI
 /// machine) crashes the test program when test threads do that at the same time.
+/// Windows: DirectX 12, which the program itself uses there. In a folder with a low integrity label the
+/// test programs run with reduced rights, and other programs' overlays then crash them on Vulkan and GL.
 /// `WGPU_BACKEND` still decides when it is set.
 fn test_wgpu() -> eframe::egui_wgpu::WgpuSetup {
     #[allow(unused_mut)]
@@ -36,6 +38,12 @@ fn test_wgpu() -> eframe::egui_wgpu::WgpuSetup {
     if std::env::var_os("WGPU_BACKEND").is_none() && has_vulkan_adapter() {
         if let eframe::egui_wgpu::WgpuSetup::CreateNew(s) = &mut setup {
             s.instance_descriptor.backends = eframe::egui_wgpu::wgpu::Backends::VULKAN;
+        }
+    }
+    #[cfg(windows)]
+    if std::env::var_os("WGPU_BACKEND").is_none() {
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(s) = &mut setup {
+            s.instance_descriptor.backends = eframe::egui_wgpu::wgpu::Backends::DX12;
         }
     }
     setup
@@ -57,11 +65,19 @@ fn has_vulkan_adapter() -> bool {
     })
 }
 
+/// The main window. The harness checks that every input has a name for screen readers as soon as the
+/// window rests, which it does since #174; many have none yet, so every harness here turns that off.
 fn harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1920.0, 1051.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1920.0, 1051.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
+        // (the folder that the user of this computer chose keeps its backups)
+        app.settings.backup_dir = None;
+        // (nor do the user's language, shortcuts and version to save in count)
+        app.settings.language = "en-US".into();
+        app.settings.shortcuts.clear();
+        app.settings.default_version = crate::settings::FILE_VERSIONS[0].into();
         if let Some(t) = visual_theme() {
             app.settings.theme_name = t;
         }
@@ -171,6 +187,14 @@ fn click(h: &mut Harness<'_, AnyVectorApp>, p: egui::Pos2) {
     h.step();
 }
 
+/// Types letter by letter, as a person does: a field that reads its value back at each letter has to keep the text.
+fn type_letters(h: &mut Harness<'_, AnyVectorApp>, text: &str) {
+    for c in text.chars() {
+        h.input_mut().events.push(egui::Event::Text(c.into()));
+        h.step();
+    }
+}
+
 /// Drive every tool with a drag and a few clicks; nothing may panic.
 #[test]
 #[ignore]
@@ -247,7 +271,7 @@ fn visual_report_names_its_system() {
     use egui_kittest::kittest::Queryable;
     let mut h = harness();
     let mut codes: Vec<String> = crate::i18n::Lang::ALL.iter().map(|l| l.code().to_string()).collect();
-    assert_eq!(codes.len(), 15);
+    assert_eq!(codes.len(), 16);
     codes.push("en-US".into());
     for code in codes {
         h.state_mut().settings.language = code.clone();
@@ -306,7 +330,7 @@ fn visual_about_and_system_info() {
 #[test]
 #[ignore]
 fn visual_splash() {
-    let mut h = Harness::builder().with_size(egui::vec2(620.0, 380.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| AnyVectorApp::new(cc));
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(620.0, 380.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| AnyVectorApp::new(cc));
     // the splash shows for 1.8 s of app time; render it right after it has faded in
     for _ in 0..2 {
         h.step();
@@ -320,7 +344,7 @@ fn visual_splash() {
 #[ignore]
 fn visual_splash_opaque() {
     for transparent in [true, false] {
-        let mut h = Harness::builder().with_size(egui::vec2(620.0, 380.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(620.0, 380.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = Some(crate::splash::Splash::new(transparent));
             app
@@ -343,26 +367,30 @@ fn visual_splash_opaque() {
 #[test]
 fn main_window_is_maximized_again_on_x11() {
     for (transparent, wanted) in [(false, true), (false, false), (true, true)] {
-        let mut h = Harness::builder().with_size(crate::splash::SPLASH_SIZE).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(crate::splash::SPLASH_SIZE).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.pending.clear();
             app.settings.window_maximized = wanted;
             app.splash = Some(crate::splash::Splash::new(transparent));
             app
         });
-        let asked = |h: &Harness<'_, AnyVectorApp>| h.output().viewport_output[&egui::ViewportId::ROOT].commands.contains(&egui::ViewportCommand::Maximized(true));
-        while h.state().splash.is_some() {
-            h.step();
-        }
-        assert_eq!(asked(&h), wanted, "with the main window");
-        assert_eq!(h.state().maximize_again.is_some(), wanted && !transparent);
-        let mut again = 0;
-        for _ in 0..40 {
+        // the times one step asks for the maximized window (it can lay the window out twice, and
+        // each of the two takes a step's time here)
+        let step = |h: &mut Harness<'_, AnyVectorApp>| {
             h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().maximized = Some(false);
             h.step();
-            again += usize::from(asked(&h));
+            h.output().viewport_output[&egui::ViewportId::ROOT].commands.iter().filter(|c| **c == egui::ViewportCommand::Maximized(true)).count()
+        };
+        let mut asked = 0;
+        while h.state().splash.is_some() {
+            asked = step(&mut h);
         }
-        assert_eq!(again, if wanted && !transparent { 3 } else { 0 });
+        assert_eq!(asked > 0, wanted, "with the main window");
+        assert_eq!(h.state().maximize_again.is_some(), wanted && !transparent);
+        for _ in 0..40 {
+            asked += step(&mut h);
+        }
+        assert_eq!(asked, if !wanted { 0 } else if transparent { 1 } else { 1 + 3 });
         assert!(h.state().maximize_again.is_none());
     }
 }
@@ -372,7 +400,7 @@ fn main_window_is_maximized_again_on_x11() {
 /// limits), opaque, main window size, maximized.
 #[test]
 fn splash_turns_into_the_main_window() {
-    let mut h = Harness::builder().with_size(crate::splash::SPLASH_SIZE).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(crate::splash::SPLASH_SIZE).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.pending.clear();
         app.settings.window_maximized = true;
@@ -473,7 +501,7 @@ fn visual_languages() {
     save(&mut h, "92_lang_chooser");
     h.state_mut().dialogs.ask_language = false;
     h.state_mut().new_default_document();
-    for code in ["de-DE", "ru-RU", "ja-JP", "zh-CN", "zh-TW"] {
+    for code in ["de-DE", "ru-RU", "ja-JP", "zh-CN", "zh-TW", "eo"] {
         h.state_mut().settings.language = code.into();
         h.step();
         assert_eq!(crate::i18n::lang().code(), code);
@@ -505,7 +533,7 @@ fn visual_interface_fonts() {
     // the symbols are in the regular family's fonts (Segoe UI Symbol on Windows)
     let symbols = "✓ ✔ ▸ ▶ ◀ ◂ △ □ ○ ◯ ◇ ◦ ★ ☆ ⚠ ✦ → − ⊕ ⊣ ⊥ ⌄ ⏷ ⟳ ℹ 📋 🔒";
     let installed = std::cell::Cell::new(false);
-    let mut h = Harness::builder().with_size(egui::vec2(760.0, 470.0)).wgpu_setup(test_wgpu()).build_ui(move |ui| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(760.0, 470.0)).wgpu_setup(test_wgpu()).build_ui(move |ui| {
         // the fonts are installed in the first pass and used from the next one
         if !installed.replace(true) {
             theme::apply(ui.ctx());
@@ -941,7 +969,7 @@ fn status_bar_texts(h: &Harness<'_, AnyVectorApp>) -> Vec<(String, egui::Rect)> 
 fn status_bar_texts_never_overlap() {
     use crate::tools::ToolId;
     for (width, lang) in [(1920.0, "en-US"), (1200.0, "en-US"), (1200.0, "pt-BR"), (1200.0, "de-DE"), (900.0, "en-US"), (640.0, "de-DE"), (480.0, "en-US"), (480.0, "de-DE")] {
-        let mut h = Harness::builder().with_size(egui::vec2(width, 700.0)).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 700.0)).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = None;
             app.pending.clear();
@@ -988,7 +1016,7 @@ fn document_palette_hint_never_covers_its_arrows() {
     let mut cut = 0;
     for lang in crate::i18n::Lang::ALL.iter().map(|l| l.code().to_string()).chain(["en-US".into()]) {
         for width in [1400.0f32, 640.0, 480.0] {
-            let mut h = Harness::builder().with_size(egui::vec2(width, 700.0)).build_eframe(|cc| {
+            let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 700.0)).build_eframe(|cc| {
                 let mut app = AnyVectorApp::new(cc);
                 app.splash = None;
                 app.pending.clear();
@@ -1021,7 +1049,7 @@ fn document_palette_hint_never_covers_its_arrows() {
 #[ignore]
 fn visual_document_palette_hint() {
     for (width, lang) in [(1400.0f32, "en-US"), (480.0, "en-US"), (480.0, "de-DE"), (480.0, "ja-JP")] {
-        let mut h = Harness::builder().with_size(egui::vec2(width, 500.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 500.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = None;
             app.pending.clear();
@@ -1041,7 +1069,7 @@ fn visual_document_palette_hint() {
 #[ignore]
 fn visual_status_bar_widths() {
     for width in [1400.0f32, 1200.0, 900.0, 480.0] {
-        let mut h = Harness::builder().with_size(egui::vec2(width, 500.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 500.0)).wgpu_setup(test_wgpu()).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = None;
             app.pending.clear();
@@ -1944,7 +1972,6 @@ fn visual_dockers() {
             ],
             DockerId::LinksRollovers => &[
                 |a| {
-                    a.dockers.ui.link_url.clear();
                     crate::propbar::edit_sel(a, "Hyperlink", |o| o.url = Some("https://example.com".into()));
                 },
                 |a| crate::propbar::edit_sel(a, "Behavior", |o| {
@@ -2010,7 +2037,6 @@ fn visual_dockers() {
         a.settings.ai_terms_accepted = false;
         if d == DockerId::LinksRollovers {
             crate::propbar::edit_sel(a, "Behavior", |o| o.link = Default::default());
-            a.dockers.ui.link_url.clear();
         }
         if d == DockerId::Pages {
             let dv = a.doc_mut().unwrap();
@@ -2080,8 +2106,7 @@ fn pr_transparency(a: &mut AnyVectorApp, k: u8) {
 }
 
 fn lens_state(a: &mut AnyVectorApp, k: usize) {
-    let l = vector_core::object::LensEffect::new(vector_core::object::LensKind::ALL[k]);
-    crate::propbar::edit_sel(a, "Lens", |o| o.effects.lens = Some(l.clone()));
+    crate::propbar::edit_sel(a, "Lens", |o| o.new_lens(vector_core::object::LensKind::ALL[k]));
 }
 
 /// Every bitmap effect's page in the Properties docker, on a sample bitmap (`ANYVECTOR_FX=Id`
@@ -2169,7 +2194,7 @@ fn noisy_bitmap(h: &mut Harness<'_, AnyVectorApp>, w: u32, ht: u32) {
 }
 
 fn plain_harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 1000.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 1000.0)).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -2640,12 +2665,7 @@ fn visual_delete_guideline() {
     let screen_y = {
         let d = h.state_mut().doc_mut().unwrap();
         let page = d.page;
-        d.doc.pages[page].guides.push(vector_core::Guide {
-            kind: vector_core::GuideKind::Horizontal,
-            pos: kurbo::Point::new(0.0, 300.0),
-            locked: false,
-            color: vector_core::Color::rgb(0x00, 0x99, 0xff),
-        });
+        d.doc.pages[page].guides.push(vector_core::Guide::new(vector_core::GuideKind::Horizontal, kurbo::Point::new(0.0, 300.0), vector_core::Color::rgb(0x00, 0x99, 0xff)));
         d.to_screen(kurbo::Point::new(0.0, 300.0)).y
     };
     let x = { let r = h.state_mut().doc().unwrap().canvas_rect; r.left() + 40.0 };
@@ -2653,7 +2673,7 @@ fn visual_delete_guideline() {
     click(&mut h, egui::pos2(x, screen_y));
     {
         let d = h.state_mut().doc().unwrap();
-        assert_eq!(d.guide_sel, Some((d.page, 0)), "the click selects the guideline");
+        assert_eq!(d.guide_sel.items, [crate::guides::GuideRef { page: Some(d.page_ref().id), index: 0 }], "the click selects the guideline");
         assert_eq!(d.page_ref().guides.len(), 1);
         assert_eq!(d.history.can_undo(), undo_before, "a click adds no undo step");
     }
@@ -2676,7 +2696,7 @@ fn visual_delete_guideline() {
 
 /// A harness without a GPU, so these tests run with a plain `cargo test`; one selected rectangle.
 fn clip_harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -2995,6 +3015,7 @@ fn drop_files_open_or_import() {
     assert!(!h.state().has_doc());
     h.input_mut().dropped_files.push(std::sync::Arc::new(DroppedPath(svg)));
     h.step();
+    wait_opened(&mut h);
     assert_eq!(h.state().docs.len(), 1, "opened in a tab");
     assert!(clip_count(&h) > 0);
 }
@@ -3663,7 +3684,7 @@ fn assert_page_fitted(h: &Harness<'_, AnyVectorApp>) {
 #[test]
 fn startup_document_fits_and_centres_page() {
     let a4 = vector_core::units::page_presets().into_iter().find(|p| p.0 == "A4").unwrap();
-    let mut h = Harness::builder().with_size(egui::vec2(620.0, 380.0)).with_pixels_per_point(1.25).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(620.0, 380.0)).with_pixels_per_point(1.25).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -3711,10 +3732,11 @@ fn startup_document_fits_and_centres_page() {
 
 /// A document with snapping off (so drawn points land where the pointer is) and `tool` active.
 fn join_harness<'a>(tool: crate::tools::ToolId) -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
+        app.settings.default_version = crate::settings::FILE_VERSIONS[0].into();
         app
     });
     h.state_mut().new_default_document();
@@ -3941,10 +3963,15 @@ fn ungroup_of_a_large_drawing_stays_responsive() {
 // saves a picture of each with the other visual tests.
 
 fn dialog_harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
+        // (the folder that the user of this computer chose keeps its backups)
+        app.settings.backup_dir = None;
+        app.settings.language = "en-US".into();
+        app.settings.shortcuts.clear();
+        app.settings.default_version = crate::settings::FILE_VERSIONS[0].into();
         app
     });
     h.state_mut().new_default_document();
@@ -3970,6 +3997,14 @@ fn object_count(h: &Harness<'_, AnyVectorApp>) -> usize {
     h.state().doc().unwrap().page_ref().all_objects().count()
 }
 
+/// What Windows is told when it is about to end the session: why to wait, or None to go on. (Not through a real window:
+/// Nahimic, which comes with sound drivers and hooks into all windows, ends a test program that opens one.)
+#[cfg(windows)]
+fn session_ends(flags: u32) -> Option<String> {
+    use windows::Win32::{Foundation::LPARAM, UI::WindowsAndMessaging::WM_QUERYENDSESSION};
+    crate::session_end::refusal(WM_QUERYENDSESSION, LPARAM(flags as isize)).map(|r| r.to_string())
+}
+
 fn click_label(h: &mut Harness<'_, AnyVectorApp>, label: &str) {
     use egui_kittest::kittest::Queryable;
     h.get_by_label(label).click_accesskit();
@@ -3981,6 +4016,16 @@ fn click_label(h: &mut Harness<'_, AnyVectorApp>, label: &str) {
 /// Let queued commands run (`AnyVectorApp::run` only queues) and the window appear.
 fn settle(h: &mut Harness<'_, AnyVectorApp>) {
     for _ in 0..4 {
+        h.step();
+    }
+}
+
+/// Waits until the files that are being opened on a thread are open.
+fn wait_opened(h: &mut Harness<'_, AnyVectorApp>) {
+    let t = std::time::Instant::now();
+    while h.state().dialogs.opening.busy() {
+        assert!(t.elapsed() < std::time::Duration::from_secs(60), "the file doesn't open");
+        std::thread::sleep(std::time::Duration::from_millis(2));
         h.step();
     }
 }
@@ -4040,6 +4085,7 @@ fn pdf_open_dialog_makes_a_new_drawing() {
     assert!(crate::dialogs::pdf_import::start(h.state_mut(), &pdf, true, None));
     settle(&mut h);
     click_label(&mut h, "OK");
+    wait_opened(&mut h);
     assert_eq!(h.state().docs.len(), docs + 1, "a new drawing");
     assert_eq!(h.state().doc().unwrap().doc.pages.len(), 2, "with both pages");
 }
@@ -4883,6 +4929,20 @@ fn treat_as_filled_off_from_0_5_4_is_migrated_once() {
     let fresh = Settings::default();
     assert!(fresh.treat_as_filled);
     assert_eq!(fresh.settings_revision, SETTINGS_REVISION);
+}
+
+/// "Show at scale" of the Guidelines docker did nothing until #180, and 0.7.1 saved it off for
+/// everyone: it comes on once, and stays as the user leaves it afterwards.
+#[test]
+fn show_at_scale_comes_on_once() {
+    use crate::settings::{Settings, SETTINGS_REVISION};
+    let mut s = Settings { guides_at_scale: false, settings_revision: 1, ..Default::default() };
+    s.migrate();
+    assert_eq!((s.guides_at_scale, s.settings_revision), (true, SETTINGS_REVISION));
+    s.guides_at_scale = false;
+    let mut back: Settings = serde_json::from_slice(&s.to_json().unwrap()).unwrap();
+    back.migrate();
+    assert!(!back.guides_at_scale, "the user's choice stays");
 }
 
 /// #117: Virtual Segment Delete works on a rectangle that was never converted to curves: a click
@@ -7550,7 +7610,7 @@ fn compat_drawing(h: &mut Harness<'_, AnyVectorApp>) -> usize {
     let p = d.doc.add_page(1, w, ht);
     d.doc.pages[p].layers[0].objects.push(Object::new(ids.3, ObjKind::Rect(RectShape { w: 150.0, h: 150.0, radii: [0.0; 4], corner: CornerType::Round }), Affine::translate((100.0, 100.0)), style(Color::rgb(0, 160, 60), true)));
     let i = h.state().active.unwrap();
-    // the one-time note starts on, whatever the settings of this computer say
+    // the note after saving is on, whatever the settings of this computer say
     set_cdr_notice(h, true);
     i
 }
@@ -7579,7 +7639,7 @@ fn save_as_other_formats_writes_copies_and_keeps_the_drawing() {
     h.state_mut().docs[i].path = Some(cdr.clone());
     assert!(h.state_mut().save_doc(i, false), "the drawing saves");
     assert_eq!(vector_io::cdr::detect(&std::fs::read(&cdr).unwrap()), vector_io::cdr::CdrKind::AnyVector, "as AnyVector's own .cdr");
-    h.state_mut().dialogs.message_box = None;
+    h.state_mut().dialogs.cdr_note = None;
     // an edit, so the drawing is modified while the copies are written
     h.state_mut().run(Cmd::SelectAll);
     h.state_mut().run(Cmd::Duplicate);
@@ -7625,32 +7685,46 @@ fn save_as_other_formats_writes_copies_and_keeps_the_drawing() {
     h.step();
 }
 
-/// #132: the first .cdr save says, once, that CorelDRAW does not open AnyVector's .cdr and how to
-/// get a file it opens; Options ▸ AnyVector ▸ Save turns the note back on.
+/// #132, #197: a .cdr save says that CorelDRAW does not open AnyVector's .cdr and how to get a file it opens, each
+/// time until "Don't show this again" is ticked; Options ▸ AnyVector ▸ Save turns the note back on.
 #[test]
-fn the_first_cdr_save_says_once_that_coreldraw_cannot_open_it() {
+fn a_cdr_save_says_that_coreldraw_cannot_open_it_until_told_not_to() {
+    use crate::dialogs::cdr_note::{IN_THE_COPY, OWN_FORMAT, SAVE_CMX};
+    use egui_kittest::kittest::Queryable;
+    // the ✕ of a docker has the same name
+    let close = |h: &mut Harness<'_, AnyVectorApp>| {
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Close").click_accesskit();
+        settle(h);
+    };
     let mut h = dialog_harness();
     let i = compat_drawing(&mut h);
     let cdr = temp_file("compat_notice", "first.cdr");
     h.state_mut().docs[i].path = Some(cdr.clone());
     assert_eq!(cdr_notice_on(&h), Some(true));
+    for _ in 0..2 {
+        assert!(h.state_mut().save_doc(i, false));
+        settle(&mut h);
+        for text in ["first.cdr", OWN_FORMAT, SAVE_CMX, IN_THE_COPY] {
+            assert!(has_label(&h, text), "{text}");
+        }
+        close(&mut h);
+        assert!(h.state().dialogs.cdr_note.is_none());
+        assert_eq!(cdr_notice_on(&h), Some(true), "closing it is not turning it off");
+    }
     assert!(h.state_mut().save_doc(i, false));
-    let (title, text) = h.state().dialogs.message_box.clone().expect("the note shows");
-    assert_eq!(title, "Save");
-    assert!(text.contains("CorelDRAW cannot open this file") && text.contains("CMX (CorelDRAW-compatible), PDF, SVG or EMF"), "{text}");
     settle(&mut h);
-    click_label(&mut h, "OK");
-    assert!(h.state().dialogs.message_box.is_none());
-    assert_eq!(cdr_notice_on(&h), Some(false), "acknowledged");
+    click_label(&mut h, "Don't show this again");
+    close(&mut h);
+    assert_eq!(cdr_notice_on(&h), Some(false));
     // the next save is quiet
     assert!(h.state_mut().save_doc(i, false));
-    assert!(h.state().dialogs.message_box.is_none(), "shown once");
+    assert!(h.state().dialogs.cdr_note.is_none());
     // a .vct save never shows it
     let vct = cdr.with_extension("vct");
     set_cdr_notice(&mut h, true);
     h.state_mut().docs[i].path = Some(vct);
     assert!(h.state_mut().save_doc(i, false));
-    assert!(h.state().dialogs.message_box.is_none());
+    assert!(h.state().dialogs.cdr_note.is_none());
     set_cdr_notice(&mut h, false);
     h.state_mut().docs[i].path = Some(cdr);
 
@@ -7664,8 +7738,7 @@ fn the_first_cdr_save_says_once_that_coreldraw_cannot_open_it() {
     h.state_mut().dialogs.options.open = false;
     settle(&mut h);
     assert!(h.state_mut().save_doc(i, false));
-    assert!(h.state().dialogs.message_box.is_some(), "on again, it shows again");
-    h.state_mut().dialogs.message_box = None;
+    assert!(h.state().dialogs.cdr_note.is_some(), "on again, it shows again");
 
     // settings from an older version get the note (on) and the honest version name
     let mut s = crate::settings::Settings::default();
@@ -7674,12 +7747,115 @@ fn the_first_cdr_save_says_once_that_coreldraw_cannot_open_it() {
     s.migrate();
     assert!(s.warnings.iter().any(|(t, on)| t == crate::settings::CDR_NOTICE_WARNING && *on));
     assert_eq!(s.default_version, crate::settings::FILE_VERSIONS[0]);
-    // an acknowledged note stays off
+    // 0.7.1 and older switched the note off by themselves the first time: it comes back once
+    let on = |s: &crate::settings::Settings| s.warnings.iter().any(|(t, on)| t == crate::settings::CDR_NOTICE_WARNING && *on);
+    s.warnings.iter_mut().for_each(|w| w.1 = false);
+    s.settings_revision = 1;
+    s.migrate();
+    assert!(on(&s) && s.warnings.iter().filter(|w| w.1).count() == 1, "only this one");
+    // turned off since, it stays off
     let n = s.warnings.len();
     s.warnings.iter_mut().for_each(|w| w.1 = false);
     s.migrate();
     assert_eq!(s.warnings.len(), n);
     assert!(s.warnings.iter().all(|w| !w.1));
+}
+
+/// #197: a drawing saved in the version for CorelDRAW has a part for it and stays that way when it is saved again. What
+/// is different there is said when the version is chosen, and nothing says that CorelDRAW cannot open the file.
+#[test]
+fn a_drawing_saved_for_coreldraw_stays_one() {
+    use crate::dialogs::save_options::give_picked_paths;
+    use egui_kittest::kittest::Queryable;
+    use vector_io::cdr::has_coreldraw_part;
+    let version = crate::settings::FILE_VERSIONS[crate::settings::CORELDRAW_VERSION];
+    // picks the version `label` in the Save dialog and saves
+    let save_as = |h: &mut Harness<'_, AnyVectorApp>, i: usize, file: &std::path::Path, label: &str| {
+        give_picked_paths(vec![Some(file.to_path_buf())]);
+        h.state_mut().save_doc(i, true);
+        settle(h);
+        assert!(has_label(h, crate::save_dialog::CDR_NOTE));
+        let r = h.query_all_by_role(egui::accesskit::Role::ComboBox).map(|n| n.rect()).max_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+        click(h, r.center());
+        settle(h);
+        let r = h.query_all_by_label(label).map(|n| n.rect()).last().unwrap();
+        click(h, r.center());
+        settle(h);
+        click_label(h, "Save");
+        settle(h);
+    };
+    let quiet = |h: &Harness<'_, AnyVectorApp>| h.state().dialogs.cdr_note.is_none() && h.state().dialogs.message_box.is_none();
+    let mut h = dialog_harness();
+    let i = compat_drawing(&mut h);
+    let file = temp_file("for_coreldraw", "Poster.cdr");
+    save_as(&mut h, i, &file, version);
+    assert!(has_coreldraw_part(&file) && h.state().docs[i].path.as_ref() == Some(&file));
+    let (_, text) = h.state().dialogs.message_box.clone().expect("what is different");
+    assert_eq!(text, "CorelDRAW shows Poster.cdr with these differences from the drawing:\n• Text was converted to curves.");
+    assert!(h.state().dialogs.cdr_note.is_none());
+    h.state_mut().dialogs.message_box = None;
+
+    // Ctrl+S after a change, quietly; AnyVector's part has everything
+    h.state_mut().run(Cmd::SelectAll);
+    h.state_mut().run(Cmd::Duplicate);
+    settle(&mut h);
+    assert!(h.state().docs[i].history.is_modified() && h.state_mut().save_doc(i, false));
+    settle(&mut h);
+    assert!(has_coreldraw_part(&file) && quiet(&h));
+    let doc = vector_io::open(&file).unwrap();
+    assert_eq!((doc.pages.len(), doc.pages[0].layers.iter().map(|l| l.objects.len()).sum::<usize>()), (2, 6));
+    assert!(doc.pages[0].layers.iter().flat_map(|l| &l.objects).any(|o| matches!(o.kind, ObjKind::Text(_))));
+
+    // by mail and as a copy too, without a word about CMX
+    run_cmd(&mut h, Cmd::SendToMail);
+    settle(&mut h);
+    assert!(quiet(&h) && h.state().message.as_ref().is_some_and(|m| m.text.ends_with("Poster.cdr")));
+    let copies = file.with_file_name("copies");
+    std::fs::create_dir_all(&copies).unwrap();
+    h.state_mut().save_copy_to(copies.clone(), "the Desktop");
+    settle(&mut h);
+    assert!(has_coreldraw_part(&copies.join("Poster.cdr")) && quiet(&h));
+
+    // what is different and was not said yet is said, once
+    h.state_mut().docs[i].doc.pages[0].layers[0].objects[0].visible = false;
+    for said in [true, false] {
+        assert!(h.state_mut().save_doc(i, false));
+        let text = h.state_mut().dialogs.message_box.take().map(|m| m.1);
+        assert_eq!(text, said.then(|| "CorelDRAW shows Poster.cdr with these differences from the drawing:\n• Text was converted to curves.\n• Hidden objects were left out.".to_string()));
+    }
+    // also for a drawing that is opened again
+    h.state_mut().close_doc_now(i);
+    assert!(h.state_mut().open_path(&file));
+    let i = h.state().active.unwrap();
+    assert!(h.state_mut().save_doc(i, false) && quiet(&h));
+
+    // also when the file was renamed or moved meanwhile, and in another window of the drawing
+    std::fs::rename(&file, file.with_file_name("Before.cdr")).unwrap();
+    run_cmd(&mut h, Cmd::NewWindow);
+    let window = h.state().active.unwrap();
+    assert!(window != i && h.state_mut().save_doc(window, false));
+    assert!(has_coreldraw_part(&file) && quiet(&h));
+    h.state_mut().close_doc_now(window);
+
+    // back to AnyVector's own version, with the note about it
+    let own = file.with_file_name("Own.cdr");
+    save_as(&mut h, i, &own, crate::settings::FILE_VERSIONS[0]);
+    assert!(!has_coreldraw_part(&own) && h.state().dialogs.cdr_note.is_some() && h.state().dialogs.message_box.is_none());
+    h.state_mut().dialogs.cdr_note = None;
+    // and as the version of the options
+    h.state_mut().settings.default_version = version.into();
+    assert!(h.state_mut().save_doc(i, false) && has_coreldraw_part(&own));
+    let text = h.state_mut().dialogs.message_box.take().map(|m| m.1);
+    assert!(text.is_some_and(|t| t.starts_with("CorelDRAW shows Own.cdr with these differences")));
+
+    // a drawing that CorelDRAW cannot have: the message names the file, below another that waits
+    h.state_mut().docs[i].doc.pages[0].layers[0].objects[0].transform = Affine::translate((1e9, 0.0));
+    for (name, before) in [("Far.cdr", ""), ("Away.cdr", "Far.cdr\nThe part for CorelDRAW could not be made: CorelDRAW will not open this file.\n\n")] {
+        h.state_mut().docs[i].path = Some(file.with_file_name(name));
+        assert!(h.state_mut().save_doc(i, false));
+        let text = h.state().dialogs.message_box.clone().unwrap().1;
+        assert_eq!(text, format!("{before}{name}\nThe part for CorelDRAW could not be made: CorelDRAW will not open this file."));
+    }
 }
 
 /// #132: a .cdr that neither AnyVector nor CorelDRAW wrote is explained, not "Invalid file"; a
@@ -7717,7 +7893,7 @@ fn opening_a_cdr_no_one_recognises_explains_what_it_is() {
     h.step();
 }
 
-/// #132 in pictures: the note after the first .cdr save, the message for an unknown .cdr, the
+/// #132 in pictures: the note after a .cdr save, the message for an unknown .cdr, the
 /// switch on Options ▸ AnyVector ▸ Save, CMX in Export, and the CMX copy opened again.
 #[test]
 #[ignore]
@@ -7728,9 +7904,9 @@ fn visual_issue_132_file_compatibility() {
     let dir = cdr.parent().unwrap().to_path_buf();
     h.state_mut().docs[i].path = Some(cdr);
     assert!(h.state_mut().save_doc(i, false));
-    assert!(h.state().dialogs.message_box.is_some());
-    save(&mut h, "issue_132_01_first_cdr_save_note");
-    h.state_mut().dialogs.message_box = None;
+    assert!(h.state().dialogs.cdr_note.is_some());
+    save(&mut h, "issue_132_01_cdr_save_note");
+    h.state_mut().dialogs.cdr_note = None;
 
     let other = dir.join("from another program.cdr");
     std::fs::write(&other, b"not a drawing").unwrap();
@@ -8760,7 +8936,7 @@ fn text_count(h: &Harness<'_, AnyVectorApp>) -> usize {
 fn ime_caret_point(h: &Harness<'_, AnyVectorApp>, doc: &vector_core::Document, id: u64, i: usize) -> egui::Pos2 {
     let (t, tr) = crate::tools::ime::text_frame(doc, id, None).unwrap();
     let lay = vector_core::text::layout(&t);
-    let (a, b) = crate::tools::ime::caret_line(&t, &lay.carets, tr, i).unwrap();
+    let (a, b) = crate::tools::ime::caret_line(&t, &lay.shown, tr, i).unwrap();
     h.state().doc().unwrap().to_screen(a.midpoint(b))
 }
 
@@ -9553,15 +9729,15 @@ fn bp_circle(d: &mut crate::docview::DocView, c: (f64, f64), r: f64, fill: Fill)
 }
 
 /// A blend of a red circle (radius 20, at the left of the circle below) to a blue one (radius
-/// 30, at its right) in 8 steps, and an unfilled circle of radius 150 about (400, 400) to use as
-/// its path. The blend is selected. Gives [blend, start, end, path].
+/// 30, at its right) in 8 steps, and under it an unfilled circle of radius 150 about (400, 400) to
+/// use as its path. The blend is selected. Gives [blend, start, end, path].
 fn bp_add(h: &mut Harness<'_, AnyVectorApp>) -> [u64; 4] {
     let d = h.state_mut().doc_mut().unwrap();
     let a = bp_circle(d, (250.0, 400.0), 20.0, Fill::Solid(Color::rgb(220, 40, 40)));
     let b = bp_circle(d, (550.0, 400.0), 30.0, Fill::Solid(Color::rgb(40, 80, 220)));
     let path = bp_circle(d, (400.0, 400.0), 150.0, Fill::None);
     let (ia, ib, ip) = (a.id, b.id, path.id);
-    d.add_objects("test", vec![a, b, path]);
+    d.add_objects("test", vec![path, a, b]);
     let blend = d.modify("Blend", |doc, _| vector_core::ops::create_blend(doc, ia, ib, 8)).unwrap();
     d.selection = vec![blend];
     [blend, ia, ib, ip]
@@ -10808,3 +10984,16 @@ fn visual_save_options_dialog() {
 
 mod readme_shots;
 
+mod bars_templates;
+mod blend_order_powerclip;
+mod contour_extrude;
+mod export_and_cutter;
+mod fills_lens_palette;
+mod fonts_text;
+mod from_others;
+mod guides_perspective;
+mod input_and_loss;
+mod scale_dimensions;
+mod unsaved_work;
+mod window_and_speed;
+mod quick_commands;

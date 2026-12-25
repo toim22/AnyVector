@@ -32,7 +32,7 @@ menu	Object > Rollover	done	items, order and enabled states from the reference
 menu	Object > Copy Effect	done	items, order and enabled states from the reference
 menu	Object > Clone Effect	done	items, order and enabled states from the reference
 menu	Object > Align and Distribute	done	items, order and enabled states from the reference
-menu	Object > Order	done	items, order and enabled states from the reference
+menu	Object > Order	done	items and order from the reference; an item is on when it changes something, for parts of a group or a blend too
 menu	Object > Group	done	items, order and enabled states from the reference
 menu	Object > Hide	done	items, order and enabled states from the reference
 menu	Object > Lock	done	items, order and enabled states from the reference
@@ -120,24 +120,24 @@ tool	Impact tool	done	radial and parallel styles, line widths and spacings with 
 tool	Graph Paper	done	the tool and every property bar option work
 tool	Text	done	the tool and every property bar option work
 tool	Table	done	the tool and every property bar option work
-tool	Parallel Dimension	done	units, leading zero, dynamic dimensions, extension lines and successive dimensions
-tool	Horizontal or Vertical Dimension	done	units, leading zero, dynamic dimensions, extension lines and successive dimensions
-tool	Angular Dimension	done	the tool and every property bar option work
-tool	Segment Dimension	done	the tool and every property bar option work
+tool	Parallel Dimension	done	units, leading zero, dynamic dimensions, extension lines, successive dimensions, font and size; attached to the objects it measures
+tool	Horizontal or Vertical Dimension	done	units, leading zero, dynamic dimensions, extension lines, successive dimensions, font and size; attached to the objects it measures
+tool	Angular Dimension	done	the tool and every property bar option work; attached to the objects it measures
+tool	Segment Dimension	done	the tool and every property bar option work; attached to the object it measures
 tool	2-Leg Callout	done	callout shapes and gap
 tool	Connector	done	the tool and every property bar option work
 tool	Anchor Editing	done	add, move, delete and auto-place anchors; connectors follow
 tool	Shadow	done	the tool and every property bar option work
-tool	Contour	done	the tool and every property bar option work
+tool	Contour	done	the tool and every property bar option work; a new contour starts with the values used last
 tool	Blend	done	the tool and every property bar option work
 tool	Distort	done	the tool and every property bar option work
 tool	Envelope	done	straight, single-arc, double-arc and unconstrained modes; envelope from a shape; mapping modes
-tool	Extrude	done	the tool and every property bar option work
+tool	Extrude	partial	drag from an object; the vanishing point, the depth and (second click) the rotation are dragged on the canvas; the types and presets show pictures; VP Locked to Page does not hold the point when the object moves, Copy VP From copies the whole extrusion
 tool	Block Shadow	done	the tool and every property bar option work
 tool	Transparency	done	gradient handles drag after creation
 tool	Color Eyedropper	done	1x1, 2x2 or 5x5 sample; sample from the desktop
 tool	Attributes Eyedropper	done	properties, transformations and effects as the reference chooses them
-tool	Interactive Fill	done	gradient handles drag after creation
+tool	Interactive Fill	partial	fountain fills complete: color nodes, midpoints and the second axis on the canvas, the angle and every field of the bar; the vector, bitmap, hatch, texture and PostScript fills of the bar are missing
 tool	Smart Fill	done	the tool and every property bar option work
 tool	Mesh Fill	done	patch selection, palette colors and sampled colors go to the selected patch
 tool	Variable Outline	done	width nodes added, dragged and locked; widths interpolate along the outline
@@ -228,7 +228,7 @@ menu	Window > Color Palettes > <placeHolder 60be24a7>	partial	list filled at run
 menu	Window > Color Palettes > <placeHolder 866d09b5>	partial	list filled at run time
 menu	Window > Color Palettes > <placeHolder 78f112b4>	partial	list filled at run time
 menu	File > New...	done	Create a New Document dialog (Document Settings tab)
-menu	File > New from Template...	done	Create a New Document dialog on its Templates tab; templates from the Templates folder
+menu	File > New from Template...	done	Create a New Document dialog on its Templates tab; AnyVector's own templates and those from the Templates folder
 menu	File > Quick AI Generate...	done	Quick AI Generate window
 menu	File > Open...	done	Windows open dialog with the supported formats
 menu	File > Open Recent > Recent Files	done	recent files list filled at run time
@@ -239,14 +239,14 @@ menu	File > Close	done	asks to save changes
 menu	File > Close All	done	asks to save changes for each document
 menu	File > Save...	done	Save Drawing dialog
 menu	File > Save As...	done	Save Drawing dialog
-menu	File > Save as Template...	done	Save Drawing dialog with CDRT/CDT - CorelDRAW Template
+menu	File > Save as Template...	done	Save Drawing dialog with CDRT - AnyVector Template
 menu	File > Revert	done	reloads the saved file (undoable)
 menu	File > Acquire Image > Select TWAIN Source...	done	TWAIN devices are reached through WIA on Windows
 menu	File > Acquire Image > Select WIA Source...	done	Windows WIA device chooser
 menu	File > Acquire Image > Acquire...	done	scans with the WIA device and imports the image
 menu	File > Import...	done	Windows open dialog, then click or drag to place
-menu	File > Export...	done	Export dialog, then the format settings (PDF, SVG, bitmaps, ...)
-menu	File > Export For > Office...	done	Export for Office: bitmap settings for Office
+menu	File > Export...	done	Export dialog, then the format settings (PDF, SVG, EMF, bitmaps, ...)
+menu	File > Export For > Office...	done	Export for Office: PNG for Compatibility, EMF for Editing
 menu	File > Export For > Web...	done	Export for Web: bitmap settings with preview and size estimate
 menu	File > Export For > WordPress...	done	uploads to the WordPress media library (password never saved)
 menu	File > Export Docker > Add Selection	done	adds an item to the Export docker
@@ -267,9 +267,9 @@ menu	Edit > Redo	done	Redo names the action
 menu	Edit > Bring into Focus	done	focus mode on the selection; other objects dimmed
 menu	Edit > Exit Focus Mode	done	leaves focus mode
 menu	Edit > Cut	done	
-menu	Edit > Copy	done	
+menu	Edit > Copy	done	SVG, EMF+, PNG and DIB on the clipboard: Office pastes vectors
 menu	Edit > Copy Properties From...	done	Copy Properties dialog, then click the source object
-menu	Edit > Paste	done	AnyVector objects, SVG, text or bitmap from the clipboard
+menu	Edit > Paste	done	AnyVector objects, SVG, text, Enhanced Metafile or bitmap from the clipboard
 menu	Edit > Paste in View	done	pastes centered in the window
 menu	Edit > Paste Special...	done	Paste Special dialog with the clipboard formats
 menu	Edit > Delete	done	
@@ -277,7 +277,7 @@ menu	Edit > Duplicate	done
 menu	Edit > Clone	done	
 menu	Edit > Select All > Objects	done	
 menu	Edit > Select All > Text	done	
-menu	Edit > Select All > Guidelines	done	
+menu	Edit > Select All > Guidelines	done	the page's and the master page's, locked ones too
 menu	Edit > Select All > Nodes	done	Shape tool, one curve selected
 menu	Edit > Find and Replace	done	opens the Find and Replace docker
 menu	Edit > Step and Repeat	done	opens the Step and Repeat docker
@@ -308,7 +308,7 @@ menu	View > Dynamic Guides	done	Alt+Shift+D; 0, 45, 90 and 135 degree guides thr
 menu	View > Snap To > Pixels	done	Pixels view only
 menu	View > Snap To > Document Grid	done	Alt+Y
 menu	View > Snap To > Baseline Grid	done	
-menu	View > Snap To > Guidelines	done	
+menu	View > Snap To > Guidelines	done	guidelines of any angle and the points where two of them cross
 menu	View > Snap To > Perspective Lines	done	hidden in the reference menu; snapping to the plane lines is on while drawing in perspective
 menu	View > Snap To > Symmetry Lines	done	hidden in the reference menu; snapping to the mirror lines is on while a symmetry is edited
 menu	View > Snap To > Objects	done	Alt+Z
@@ -320,7 +320,7 @@ dialog	File > New	done	Create a New Document: Document Settings tab with presets
 dialog	File > New from Template	done	Create a New Document: Templates tab with search, categories and details
 dialog	File > Quick AI Generate	done	Quick AI Generate window
 dialog	File > Open	done	Windows open dialog
-dialog	File > Save as Template	done	Save Drawing dialog with CDRT/CDT - CorelDRAW Template
+dialog	File > Save as Template	done	Save Drawing dialog with CDRT - AnyVector Template
 dialog	File > Import	done	Windows open dialog with All File Formats
 dialog	File > Document Properties	done	Document Properties with all sections
 dialog	Edit > Paste Special	done	Paste Special with the clipboard formats
@@ -396,7 +396,7 @@ menu	Object > Clone Effect > Blend From...	partial	copies the effect; the clone 
 menu	Object > Clone Effect > Extrude From...	partial	copies the effect; the clone does not stay linked to its master
 menu	Object > Clone Effect > Contour From...	partial	copies the effect; the clone does not stay linked to its master
 menu	Object > Clone Effect > Shadow From...	partial	copies the effect; the clone does not stay linked to its master
-menu	Object > Clear Effect	done	
+menu	Object > Clear Effect	done	names what it clears: Clear Perspective, Clear Blend, else every effect of the selection
 menu	Object > Align and Distribute > Align Left	done	
 menu	Object > Align and Distribute > Align Right	done	
 menu	Object > Align and Distribute > Align Top	done	
@@ -436,13 +436,13 @@ menu	Object > Shaping > Back Minus Front	done
 menu	Object > Shaping > Boundary	done	
 menu	Object > Shaping > Shape	done	
 menu	Object > Combine	done	
-menu	Object > Break Apart	done	
-menu	Object > Perspective > Add Perspective...	partial	envelope-style perspective (four corner handles)
+menu	Object > Break Apart	done	a contour, an extrusion or a shadow breaks off first
+menu	Object > Perspective > Add Perspective...	done	8 x 8 grid, four corners (Ctrl: one axis; Ctrl+Shift: the opposite corner the other way) and the vanishing points with the Shape tool; shapes, curves, artistic text, bitmaps, groups and PowerClips
 menu	Object > Perspective > Draw in Perspective...	partial	one-point, two-point and three-point fields; five planes; horizon; Move to Plane; the field fills the page and its vanishing points cannot be dragged, no camera lines
 menu	Object > Perspective > Edit Perspective Group...	done	the flat objects come back until Finish
 menu	Object > Convert to Curves	done	
 menu	Object > Convert to Bitmap...	done	
-menu	Object > Convert Outline to Object	done	
+menu	Object > Convert Outline to Object	done	text stays text
 menu	Object > Join Curves	done	
 menu	Object > Overprint Fill	done	
 menu	Object > Overprint Outline	done	
@@ -495,7 +495,7 @@ dialog	Object > PowerClip > Edit PowerClip	done	pick-target mode, as in the refe
 dialog	Object > PowerClip > Copy PowerClip From	done	pick-target mode, as in the reference
 dialog	Object > Create > Arrowhead	done	checked against the reference
 dialog	Object > Create > Pattern Fill	done	checked against the reference
-dialog	Object > Perspective > Add Perspective	partial	envelope-style perspective (four corner handles)
+dialog	Object > Perspective > Add Perspective	done	8 x 8 grid, four corners (Ctrl: one axis; Ctrl+Shift: the opposite corner the other way) and the vanishing points with the Shape tool; shapes, curves, artistic text, bitmaps, groups and PowerClips
 dialog	Object > Convert to Bitmap	done	as the reference (the Bitmaps menu dialog)
 dialog	Object > Rollover > Edit Rollover	done	Internet toolbar and Finish button
 dialog	Object > Symbol > Edit Master	done	edit in place with a Finish button
@@ -565,7 +565,7 @@ dialog	Text > Writing Tools > Language	done	checked against the reference
 dialog	Text > Change Case	done	checked against the reference
 dialog	Text > Encode	done	checked against the reference
 # Batch 6: Dockers
-docker	Properties	partial	matches the reference layout; skew of fills, texture and PostScript fills, bitmap tone adjustments, pattern offsets and Save as new are missing
+docker	Properties	partial	matches the reference layout; skew of pattern fills, texture and PostScript fills, bitmap tone adjustments, pattern offsets and Save as new are missing
 docker	Objects	partial	matches the reference; no drag and drop of layers and objects, the Desktop layer is not a real layer
 docker	Pages	partial	matches the reference; the Custom multipage arrangement is horizontal
 docker	Comments	partial	matches the reference; no anonymous mode
@@ -578,7 +578,7 @@ docker	AI Generate	done	terms page, then the create pages; the API key comes fro
 docker	Transform	partial	matches the reference; Scale portion is measured with two clicks
 docker	Coordinates	done	matches the reference
 docker	Live Guides	partial	matches the reference; the intelligent spacing and dimensioning marks are not drawn
-docker	Guidelines	partial	matches the reference; Show at scale is only stored
+docker	Guidelines	done	matches the reference, with the guidelines of the master page
 docker	Align and Distribute	partial	matches the reference; Use outline is not shown
 docker	Fit Objects to Path	done	matches the reference
 docker	Step and Repeat	partial	matches the reference; the vertical offset runs down (the ruler is y-down)
@@ -591,11 +591,11 @@ docker	Glyphs	partial	matches the reference; OpenType and Language info are empt
 docker	Effects > Artistic Media	done	matches the reference
 docker	Effects > Bevel	partial	matches the reference; Emboss is approximate
 docker	Effects > Bitmap Mask	done	matches the reference
-docker	Effects > Blend	partial	matches the reference; fixed spacing, Map nodes, Split and Fuse are disabled
+docker	Effects > Blend	done	matches the reference
 docker	Effects > Contour	done	matches the reference
 docker	Effects > Envelope	partial	matches the reference; presets are approximated with 8 handles
-docker	Effects > Extrude	partial	matches the reference; Shared vanishing point is disabled, Copy VP From copies the whole extrusion
-docker	Effects > Lens	partial	matches the reference; Frozen is only stored, the Bitmap Effect lens does nothing
+docker	Effects > Extrude	partial	matches the reference; Shared vanishing point is disabled, VP Locked To Page does not hold the point when the object moves, Copy VP From copies the whole extrusion
+docker	Effects > Lens	partial	matches the reference, and the color of a lens is the fill of its object; Frozen is only stored, the Bitmap Effect lens does nothing
 docker	Effects > PhotoCocktail	done	matches the reference
 docker	Effects > Pointillizer	done	matches the reference
 docker	Color	partial	matches the reference; Add to Custom Spot Colors lasts for the session only

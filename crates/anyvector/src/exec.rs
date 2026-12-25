@@ -9,6 +9,7 @@ use crate::docview::DocView;
 use crate::tools::{PickTarget, ToolId};
 use kurbo::{Affine, Point, Rect, Vec2};
 use std::path::{Path, PathBuf};
+use vector_core::divide;
 use vector_core::object::ObjKind;
 use vector_core::ops::{self, AlignTo};
 use vector_core::{Color, Document, Fill, ObjId, Object};
@@ -16,6 +17,15 @@ use vector_core::{Color, Document, Fill, ObjId, Object};
 /// Whether the system clipboard holds something pasteable (cached for a second).
 /// Status message of a Trim, Intersect, Front/Back Minus… that would change nothing (#118).
 pub const NO_OVERLAP: &str = "The objects don't overlap, so nothing was changed";
+
+/// What the status bar says about a shaping operation that changes nothing.
+pub fn shaping_refusal(r: ops::Refusal) -> &'static str {
+    match r {
+        ops::Refusal::NoOverlap => NO_OVERLAP,
+        ops::Refusal::NothingLeft => "Nothing would be left, so nothing was changed",
+        ops::Refusal::InBlend => "The parts of a blend can't be shaped on their own: break the blend apart first",
+    }
+}
 
 pub fn system_clipboard_has_content() -> bool {
     use std::sync::Mutex;
@@ -50,6 +60,11 @@ pub fn apply_color(app: &mut AnyVectorApp, color: Option<Color>, outline: bool) 
         if crate::propbar::mesh_palette_color(app, c) {
             return;
         }
+        // Interactive Fill: the color node selected on the canvas (#178)
+        if crate::fountain::color_node(app, c) {
+            remember_color(app, c);
+            return;
+        }
     }
     let width = app.ts.default_outline.width;
     let Some(d) = app.doc_mut() else { return };
@@ -57,10 +72,8 @@ pub fn apply_color(app: &mut AnyVectorApp, color: Option<Color>, outline: bool) 
     d.modify(if outline { "Outline Color" } else { "Fill Color" }, |doc, _| {
         for id in &ids {
             if let Some(o) = doc.find_mut(*id) {
-                o.walk_mut(&mut |x| {
-                    if x.is_container() && !matches!(x.kind, ObjKind::PowerClip { .. }) {
-                        return;
-                    }
+                // a PowerClip is colored on its frame, its contents keep their colors (#188)
+                o.each_styled(&mut |x| {
                     if outline {
                         // an object without an outline gets the default width; a hairline
                         // keeps being a hairline (#127)
@@ -79,22 +92,27 @@ pub fn apply_color(app: &mut AnyVectorApp, color: Option<Color>, outline: bool) 
         }
     });
     if let Some(c) = color {
-        // a spot color from an open palette (a color book such as PANTONE®) keeps its name and stays
-        // a spot in the document palette, which is what PDF export separates (#95)
-        let spot = app.palettes.palettes.iter().flat_map(|p| p.colors.iter()).find(|n| n.spot && n.color == c).cloned();
-        let auto = app.settings.auto_update_doc_palette;
-        if let Some(d) = app.doc_mut() {
-            match spot {
-                Some(s) => {
-                    if !d.doc.palette.iter().any(|n| n.spot && n.name == s.name) {
-                        // replace the unnamed entry the same color may already have
-                        d.doc.palette.retain(|n| !(n.color == c && !n.spot && n.name == c.to_hex()));
-                        d.doc.palette.push(s);
-                    }
+        remember_color(app, c);
+    }
+}
+
+/// Adds a palette color the drawing uses now to the document palette.
+pub fn remember_color(app: &mut AnyVectorApp, c: Color) {
+    // a spot color from an open palette (a color book such as PANTONE®) keeps its name and stays
+    // a spot in the document palette, which is what PDF export separates (#95)
+    let spot = app.palettes.palettes.iter().flat_map(|p| p.colors.iter()).find(|n| n.spot && n.color == c).cloned();
+    let auto = app.settings.auto_update_doc_palette;
+    if let Some(d) = app.doc_mut() {
+        match spot {
+            Some(s) => {
+                if !d.doc.palette.iter().any(|n| n.spot && n.name == s.name) {
+                    // replace the unnamed entry the same color may already have
+                    d.doc.palette.retain(|n| !(n.color == c && !n.spot && n.name == c.to_hex()));
+                    d.doc.palette.push(s);
                 }
-                None if auto && !d.doc.palette.iter().any(|n| n.color == c) => d.doc.palette.push(vector_core::NamedColor::new(c.to_hex(), c)),
-                None => {}
             }
+            None if auto && !d.doc.palette.iter().any(|n| n.color == c) => d.doc.palette.push(vector_core::NamedColor::new(c.to_hex(), c)),
+            None => {}
         }
     }
 }
@@ -128,31 +146,42 @@ pub fn new_symbol(app: &mut AnyVectorApp, name: &str) {
     });
 }
 
-/// Export one Export docker item (a page or an object) to its folder; returns the file written.
-pub fn export_item(app: &mut AnyVectorApp, it: &crate::dockers::ExportItem) -> Result<PathBuf, String> {
-    let d = app.doc().ok_or("No document")?;
+/// The format of an Export docker item, as an extension.
+fn export_item_ext(it: &crate::dockers::ExportItem) -> String {
+    crate::dockers::EXPORT_DOCKER_FORMATS[it.format.min(crate::dockers::EXPORT_DOCKER_FORMATS.len() - 1)].to_lowercase()
+}
+
+/// The file an Export docker item is for.
+pub fn export_item_file(it: &crate::dockers::ExportItem) -> PathBuf {
+    // (the names of pages and objects come with the drawing)
+    it.folder.join(format!("{}.{}", vector_io::paths::name_for_file(&format!("{}{}", it.name, it.suffix)), export_item_ext(it)))
+}
+
+/// Export one Export docker item (a page or an object of its drawing) to the file `path`.
+pub fn export_item_to(app: &mut AnyVectorApp, it: &crate::dockers::ExportItem, path: &Path) -> Result<(), String> {
+    let i = app.docs.iter().position(|d| d.group == it.doc).ok_or("No document")?;
+    let (d, ids) = app.finished(i, it.object.as_slice());
     let (doc, page) = match (it.page, it.object) {
-        (Some(pid), _) => (d.doc.clone(), d.doc.pages.iter().position(|p| p.id == pid).ok_or("The page no longer exists.")?),
-        (_, Some(o)) => (selection_document(&d.doc, &[o]).ok_or("The object no longer exists.")?, 0),
+        (Some(pid), _) => (d.clone().into_owned(), d.pages.iter().position(|p| p.id == pid).ok_or("The page no longer exists.")?),
+        (_, Some(_)) => (selection_document(&d, &ids).ok_or("The object no longer exists.")?, 0),
         _ => return Err("Nothing to export".into()),
     };
-    let fmt = crate::dockers::EXPORT_DOCKER_FORMATS[it.format.min(crate::dockers::EXPORT_DOCKER_FORMATS.len() - 1)].to_lowercase();
+    let fmt = export_item_ext(it);
     let _ = std::fs::create_dir_all(&it.folder);
-    let path = it.folder.join(format!("{}{}.{fmt}", it.name, it.suffix));
     match fmt.as_str() {
         "pdf" => {
             let mut opts = crate::dialogs::export::pdf_options(app);
             opts.pages = vec![page];
-            vector_io::pdf::export(&doc, &path, &opts).map_err(|e| e.to_string())?;
+            vector_io::pdf::export(&doc, path, &opts).map_err(|e| e.to_string())?;
         }
-        "svg" => vector_io::svg_export::export(&doc, page, &path, &Default::default()).map_err(|e| e.to_string())?,
+        "svg" => vector_io::svg_export::export(&doc, page, path, &Default::default()).map_err(|e| e.to_string())?,
         _ => {
             let bg = if matches!(fmt.as_str(), "png" | "webp" | "tif" | "gif" | "jxl") { None } else { Some(Color::WHITE) };
             let opts = vector_io::image_io::RasterOptions { dpi: it.dpi, antialias: true, background: bg, jpeg_quality: 85, area: None, size: None };
-            vector_io::image_io::export_raster(&doc, page, &path, &opts).map_err(|e| e.to_string())?;
+            vector_io::image_io::export_raster(&doc, page, path, &opts).map_err(|e| e.to_string())?;
         }
     }
-    Ok(path)
+    Ok(())
 }
 
 /// Send a file with the default mail program (Simple MAPI); false when there is none.
@@ -183,6 +212,9 @@ fn mapi_send(path: &Path, subject: &str) -> bool {
 /// folder and a new e-mail started.
 const NO_MAIL_PROGRAM: &str = "No mail program accepted the attachment; the drawing is ready to attach to your message.";
 
+/// "Save as type" of File ▸ Save as Template.
+const TEMPLATE_TYPE: &str = "CDRT - AnyVector Template (*.cdrt;*.cdt)";
+
 /// What happens once a save that a confirmation started is done. On Linux Save As finishes in
 /// the Save Options dialog after the call that started it has returned, so the dialog carries it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,7 +232,7 @@ pub enum SaveOutcome {
     Saved,
     /// Cancelled, failed, or a copy for other programs written (the drawing is not saved).
     NotSaved,
-    /// The Save Options dialog is open; it does the [`AfterSave`] when it closes.
+    /// The Save Options dialog or a question is open; it does the [`AfterSave`] when it closes.
     Pending,
 }
 
@@ -218,6 +250,15 @@ impl From<bool> for SaveOutcome {
 /// dialogs start on their first filter, then the others in their order.
 pub(crate) fn save_filter_order(count: usize, chosen: usize) -> Vec<usize> {
     std::iter::once(chosen).filter(|&c| c < count).chain((0..count).filter(|&k| k != chosen)).collect()
+}
+
+/// The extension of a "Save as type" entry.
+fn save_ext(type_index: usize) -> String {
+    vector_io::SAVE_TYPES.get(type_index).map_or("cdr", |t| t.extensions[0]).to_string()
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
 /// `path` with the extension of its type added when it has another one (or none).
@@ -370,6 +411,14 @@ impl AnyVectorApp {
 
     // -------------------------------------------------------------------------------- documents
 
+    /// Shows another window. A curve being drawn stays in the drawing where it was begun.
+    pub(crate) fn bring_to_front(&mut self, i: usize) {
+        if self.active != Some(i) {
+            self.finish_tool();
+            self.active = Some(i);
+        }
+    }
+
     pub(crate) fn push_doc(&mut self, dv: DocView) {
         self.finish_tool();
         self.docs.push(dv);
@@ -384,9 +433,11 @@ impl AnyVectorApp {
         let mut dv = DocView::new(src.doc.clone(), src.title.clone(), self.settings.undo_levels);
         dv.history = src.history.clone();
         dv.path = src.path.clone();
+        dv.for_coreldraw = src.for_coreldraw.clone();
         dv.group = src.group;
         dv.page = src.page;
         dv.view_mode = src.view_mode;
+        dv.last_view_mode = src.last_view_mode;
         let g = src.group;
         if self.docs[a].window_no == 0 {
             self.docs[a].window_no = 1;
@@ -410,21 +461,54 @@ impl AnyVectorApp {
         }
     }
 
-    /// Keeps the windows of one document showing the same drawing: the active window's
-    /// document, history and file go to the others when they change.
+    /// Keeps the windows of one document showing the same drawing: the document, history and file
+    /// of the window changed last go to the others.
     pub fn sync_windows(&mut self) {
+        for i in 0..self.docs.len() {
+            let windows = (0..self.docs.len()).filter(|k| self.docs[*k].group == self.docs[i].group);
+            if windows.max_by_key(|k| (self.docs[*k].history.revision, self.active == Some(*k))) == Some(i) {
+                self.sync_windows_with(i);
+            }
+        }
+    }
+
+    /// Undo and Redo open again what a step had open, unless another window of the drawing still has it open.
+    fn edits_in_one_window(&mut self) {
         let Some(a) = self.active.filter(|a| *a < self.docs.len()) else { return };
-        let g = self.docs[a].group;
-        if self.docs.iter().filter(|d| d.group == g).count() < 2 {
+        for i in (0..self.docs.len()).filter(|i| *i != a) {
+            if self.docs[i].group == self.docs[a].group {
+                let [d, other] = self.docs.get_disjoint_mut([a, i]).expect("two windows");
+                d.leave_edits_to(other);
+            }
+        }
+    }
+
+    /// Whether another window shows the document of the window `i` too.
+    fn has_other_window(&self, i: usize) -> bool {
+        self.docs.iter().filter(|d| d.group == self.docs[i].group).count() > 1
+    }
+
+    /// The document, history and file of the window `a` go to the other windows of its document.
+    pub fn sync_windows_with(&mut self, a: usize) {
+        if !self.has_other_window(a) {
             return;
         }
+        let g = self.docs[a].group;
         let (rev, saved, path) = (self.docs[a].history.revision, self.docs[a].history.saved_revision, self.docs[a].path.clone());
         for i in 0..self.docs.len() {
             if i == a || self.docs[i].group != g {
                 continue;
             }
-            let b = &self.docs[i];
+            let (doc, b) = (&self.docs[a].doc, &self.docs[i]);
             if b.history.revision == rev && b.history.saved_revision == saved && b.path == path {
+                // the properties and settings of a drawing change without a step in its history
+                if b.doc.info != doc.info || b.doc.settings != doc.settings {
+                    let (info, settings) = (doc.info.clone(), doc.settings.clone());
+                    let b = &mut self.docs[i];
+                    (b.doc.info, b.doc.settings) = (info, settings);
+                    b.doc.update_dimensions();
+                    b.cache.key = 0;
+                }
                 continue;
             }
             let (doc, hist) = (self.docs[a].doc.clone(), self.docs[a].history.clone());
@@ -455,14 +539,19 @@ impl AnyVectorApp {
         doc.settings.multipage_view = st.multipage;
         doc.settings.bleed = if st.bleed_on { st.bleed } else { 0.0 };
         doc.settings.show_bleed = st.bleed_on;
+        for k in 1..st.pages.max(1) {
+            doc.add_page(k, st.width, st.height);
+        }
+        self.push_new_document(doc, &st.name);
+    }
+
+    /// Show a new drawing, with the user's name and default styles, in a tab of its own.
+    pub(crate) fn push_new_document(&mut self, mut doc: Document, name: &str) {
         doc.info.author = self.settings.user_name.clone();
         doc.object_styles = self.settings.default_object_styles.clone();
         doc.color_styles = self.settings.default_color_styles.clone();
         doc.color_harmonies = self.settings.default_color_harmonies.clone();
-        for k in 1..st.pages.max(1) {
-            doc.add_page(k, st.width, st.height);
-        }
-        let stem = vector_io::paths::strip_extension(st.name.trim(), &["cdr", "vct"]);
+        let stem = vector_io::paths::strip_extension(name.trim(), &["cdr", "vct"]);
         let mut dv = DocView::new(doc, format!("{stem}.cdr"), self.settings.undo_levels);
         dv.history.mark_saved();
         self.push_doc(dv);
@@ -504,28 +593,38 @@ impl AnyVectorApp {
     }
 
     fn open_dialog(&mut self, dir: Option<PathBuf>) {
-        let mut fd = Self::open_filters(rfd::FileDialog::new().set_title("Open Drawing"), false);
-        if let Some(d) = dir.or_else(|| self.settings.last_dir.clone()) {
-            fd = fd.set_directory(d);
-        }
+        let fd = Self::open_filters(rfd::FileDialog::new().set_title("Open Drawing"), false).set_directory(dir.unwrap_or_else(|| self.open_dir()));
         if let Some(files) = fd.pick_files() {
             for f in files {
-                self.open_path(&f);
+                self.open_later(&f);
             }
         }
     }
 
-    /// Open a file in a new tab (or activate it if it is already open).
+    /// Where Open and Import start: the folder used last, else Documents.
+    pub(crate) fn open_dir(&self) -> PathBuf {
+        self.settings.last_dir.clone().unwrap_or_else(crate::settings::documents_dir)
+    }
+
+    /// Open a file in a new tab (or activate it if it is already open), at once: the window waits while it is read.
+    /// See [`open_later`](Self::open_later).
+    #[cfg(test)]
     pub fn open_path(&mut self, p: &Path) -> bool {
-        if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(p)) {
-            self.active = Some(i);
-            return true;
-        }
-        if vector_io::extension(p) == "pdf" {
-            return crate::dialogs::pdf_import::start(self, p, true, None);
+        if let Some(done) = self.open_without_reading(p) {
+            return done;
         }
         let r = vector_io::open_with_notes(p);
         self.finish_open(p, r)
+    }
+
+    /// Activates the file if it is already open, and asks how to bring in a PDF. None for a file that has to be read.
+    pub(crate) fn open_without_reading(&mut self, p: &Path) -> Option<bool> {
+        // (a file that CorelDRAW has saved since is another drawing)
+        if let Some(i) = self.docs.iter().position(|d| d.path.as_deref() == Some(p)).filter(|_| !crate::file_copy::is_corel_file(p)) {
+            self.bring_to_front(i);
+            return Some(true);
+        }
+        (vector_io::extension(p) == "pdf").then(|| crate::dialogs::pdf_import::start(self, p, true, None))
     }
 
     /// Show a drawing that was read from `p` in a new tab (or say why it couldn't be read).
@@ -535,8 +634,10 @@ impl AnyVectorApp {
                 doc.ensure_next_id();
                 let title = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 let mut dv = DocView::new(doc, title, self.settings.undo_levels);
+                dv.for_coreldraw = Some(p).filter(|p| vector_io::extension(p) == "cdr").and_then(vector_io::cdr::for_coreldraw);
                 if vector_io::is_drawing(p) {
                     dv.path = Some(p.to_path_buf());
+                    crate::outside::opened(self, &mut dv);
                 } else {
                     // imported formats open as untitled drawings
                     let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
@@ -572,10 +673,7 @@ impl AnyVectorApp {
     }
 
     fn import_dialog(&mut self) {
-        let mut fd = Self::open_filters(rfd::FileDialog::new().set_title("Import"), true);
-        if let Some(d) = self.settings.last_dir.clone() {
-            fd = fd.set_directory(d);
-        }
+        let fd = Self::open_filters(rfd::FileDialog::new().set_title("Import"), true).set_directory(self.open_dir());
         if let Some(files) = fd.pick_files() {
             for f in files {
                 self.import_path(&f, None);
@@ -587,10 +685,13 @@ impl AnyVectorApp {
     /// their own, anything else is imported into the open drawing (opened when there is none).
     pub fn open_or_import(&mut self, p: &Path, at: Option<Point>) {
         let ext = vector_io::extension(p);
-        if self.has_doc() && !matches!(ext.as_str(), "cdr" | "cdt" | "cdrt" | "vct") {
+        if matches!(ext.as_str(), "cdr" | "cdt" | "cdrt" | "vct") {
+            self.open_later(p);
+        } else if self.has_doc() && !self.dialogs.opening.busy() {
             self.import_path(p, at);
         } else {
-            self.open_path(p);
+            // the first of several files opens, the others go into it
+            self.dialogs.opening.then_import(p, at);
         }
     }
 
@@ -650,7 +751,7 @@ impl AnyVectorApp {
             vec![]
         };
         vector_io::cdr::SaveOptions {
-            version: crate::settings::FILE_FORMAT_VERSIONS.get(version).unwrap_or(&crate::settings::FILE_FORMAT_VERSIONS[0]).to_string(),
+            version: vector_io::cdr::FORMAT_VERSION.into(),
             fonts,
             color_profiles: if embed_profiles { crate::color_profiles::profile_files(&doc.settings.color) } else { vec![] },
             object_compression: s.object_compression,
@@ -658,10 +759,16 @@ impl AnyVectorApp {
             optimize_for_size: s.optimize_for_size,
             thumbnail: s.save_thumbnail,
             presentation_attributes: s.save_presentation_attributes,
+            coreldraw: version == crate::settings::CORELDRAW_VERSION,
         }
     }
 
-    fn default_version_index(&self) -> usize {
+    /// The version document `i` is saved in when no one chooses another: that of the options, but a drawing that was
+    /// saved for CorelDRAW stays one.
+    pub(crate) fn version_index(&self, i: usize) -> usize {
+        if self.docs[i].for_coreldraw.is_some() {
+            return crate::settings::CORELDRAW_VERSION;
+        }
         crate::settings::FILE_VERSIONS.iter().position(|v| *v == self.settings.default_version).unwrap_or(0)
     }
 
@@ -689,10 +796,22 @@ impl AnyVectorApp {
             return SaveOutcome::NotSaved;
         }
         if let (Some(p), false) = (self.docs[i].path.clone(), save_as) {
-            let (fonts, profiles, version) = (self.settings.embed_fonts, self.settings.save.embed_color_profiles, self.default_version_index());
-            return SaveOutcome::from(self.write_doc(i, &p, fonts, profiles, version));
+            // CorelDRAW saved its own drawing over this file since it was opened
+            if crate::file_copy::replaces_original(&p) {
+                let req = self.save_request(i);
+                let type_index = req.type_index;
+                return self.save_picked(i, req.result(p, type_index), then);
+            }
+            let (fonts, profiles, version) = (self.settings.embed_fonts, self.settings.save.embed_color_profiles, self.version_index(i));
+            crate::outside::look(self);
+            return SaveOutcome::from(self.write_doc(i, &p, fonts, profiles, version, false));
         }
         let req = self.save_request(i);
+        self.save_by_dialog(i, req, then)
+    }
+
+    /// The Save dialog for document `i`, starting on `req`, and the save (see `save_doc_then`).
+    fn save_by_dialog(&mut self, i: usize, req: crate::save_dialog::SaveRequest, then: AfterSave) -> SaveOutcome {
         if crate::dialogs::save_options::own_step() {
             // the system dialog picks the folder, name and type; the drawing options follow in
             // AnyVector's dialog, as rfd cannot add controls to it
@@ -701,6 +820,31 @@ impl AnyVectorApp {
             return SaveOutcome::Pending;
         }
         let Some(r) = crate::save_dialog::show(req) else { return SaveOutcome::NotSaved };
+        self.save_picked(i, r, then)
+    }
+
+    /// The Save dialog again after the user kept the file that `last` would have replaced: in its folder, with what
+    /// was entered.
+    pub(crate) fn save_again(&mut self, i: usize, last: crate::save_dialog::SaveResult, then: AfterSave) -> SaveOutcome {
+        let mut req = self.save_request(i);
+        if let Some(dir) = last.path.parent() {
+            req.file_name = file_name(&crate::file_copy::own_name(&dir.join(&req.file_name)));
+            req.dir = Some(dir.to_path_buf());
+        }
+        (req.title, req.subject, req.rating) = (last.title, last.subject, last.rating);
+        (req.embed_profiles, req.embed_fonts, req.version, req.advanced) = (last.embed_profiles, last.embed_fonts, last.version, last.advanced);
+        self.save_by_dialog(i, req, then)
+    }
+
+    /// Save document `i` as the Save dialog returned it. AnyVector asks before it replaces a file that CorelDRAW wrote,
+    /// also when the system's dialog did ("Do you want to replace it?" doesn't say what is lost): then this returns
+    /// `Pending`, and the answer does `then`.
+    pub(crate) fn save_picked(&mut self, i: usize, mut r: crate::save_dialog::SaveResult, then: AfterSave) -> SaveOutcome {
+        r.path = with_type(r.path, &save_ext(r.type_index));
+        if i < self.docs.len() && crate::file_copy::replaces_original(&r.path) {
+            self.dialogs.replace_original = Some(crate::dialogs::cdr_note::ReplaceOriginal::Save { doc: self.docs[i].uid, result: r, then });
+            return SaveOutcome::Pending;
+        }
         SaveOutcome::from(self.save_with(i, r))
     }
 
@@ -714,12 +858,17 @@ impl AnyVectorApp {
             Some(e) if e == "vct" => types.iter().position(|t| t.1 == "vct").unwrap_or(0),
             _ => 0,
         };
+        // a drawing opened from a CorelDRAW file gets a name of its own beside it
+        let mut file_name = format!("{stem}.{}", types[type_index].1);
+        if let Some(dir) = &dir {
+            file_name = self::file_name(&crate::file_copy::own_name(&dir.join(file_name)));
+        }
         let d = &self.docs[i].doc;
         let fonts_size: u64 = vector_core::text::font_files(&d.used_fonts()).iter().filter(|f| f.embeddable).map(|f| f.data.len() as u64).sum();
         let profiles_size: u64 = crate::color_profiles::profile_files(&d.settings.color).iter().map(|f| f.data.len() as u64).sum();
         crate::save_dialog::SaveRequest {
             dir,
-            file_name: format!("{stem}.{}", types[type_index].1),
+            file_name,
             types,
             type_index,
             title: d.info.title.clone(),
@@ -730,8 +879,8 @@ impl AnyVectorApp {
             profiles_summary: d.settings.color.summary(),
             embed_fonts: self.settings.embed_fonts,
             fonts_size,
-            versions: crate::settings::FILE_VERSIONS.iter().map(|v| v.to_string()).collect(),
-            version: self.default_version_index(),
+            versions: crate::settings::FILE_VERSIONS.iter().map(|v| crate::i18n::t(v)).collect(),
+            version: self.version_index(i),
             advanced: self.advanced_from_settings(),
         }
     }
@@ -749,17 +898,18 @@ impl AnyVectorApp {
         self.settings.save.bitmap_compression = r.advanced.bitmap_compression;
         self.settings.save.object_compression = r.advanced.object_compression;
         self.settings.save.save_thumbnail = r.advanced.thumbnail;
+        crate::outside::look(self);
         let info = &mut self.docs[i].doc.info;
         info.title = r.title;
         info.subject = r.subject;
         info.rating = r.rating;
-        let want = vector_io::SAVE_TYPES.get(r.type_index).map(|t| t.extensions[0].to_string()).unwrap_or_else(|| "cdr".into());
-        let path = with_type(r.path, &want);
-        self.write_doc(i, &path, r.embed_fonts, r.embed_profiles, r.version)
+        let path = with_type(r.path, &save_ext(r.type_index));
+        self.write_doc(i, &path, r.embed_fonts, r.embed_profiles, r.version, true)
     }
 
-    /// Write document `i` to `path`: a copy for other programs, or the drawing itself.
-    fn write_doc(&mut self, i: usize, path: &Path, embed_fonts: bool, embed_profiles: bool, version: usize) -> bool {
+    /// Write document `i` to `path`: a copy for other programs, or the drawing itself. `asked`: the version was just
+    /// chosen, so what CorelDRAW shows differently is said.
+    fn write_doc(&mut self, i: usize, path: &Path, embed_fonts: bool, embed_profiles: bool, version: usize, asked: bool) -> bool {
         let path = path.to_path_buf();
         // CMX, PDF, SVG, EMF: a copy for other programs (the drawing stays as it is)
         if vector_io::saves_a_copy(&vector_io::extension(&path)) {
@@ -767,34 +917,150 @@ impl AnyVectorApp {
         }
         if self.settings.backup_on_save && path.exists() {
             let dir = self.settings.backup_dir.clone().unwrap_or_else(|| path.parent().map(|p| p.to_path_buf()).unwrap_or_default());
-            let name = format!("Backup_of_{}", path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
+            let mut backup = dir.join(format!("Backup_of_{}", file_name(&path)));
+            // the backup of a CorelDRAW file stays when the drawing that replaced it is saved again
+            if !crate::file_copy::is_corel_file(&path) {
+                backup = crate::file_copy::own_name(&backup);
+            }
             let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::copy(&path, dir.join(name));
+            let _ = std::fs::copy(&path, backup);
         }
+        let doc = self.doc_to_save(i);
         let result = if vector_io::extension(&path) == "vct" {
-            vector_io::native::save(&self.docs[i].doc, &path)
+            vector_io::native::save(&doc, &path).map(|_| vec![])
         } else {
-            let opts = self.cdr_options(&self.docs[i].doc, embed_fonts, embed_profiles, version);
-            vector_io::cdr::save(&self.docs[i].doc, &path, &opts)
+            let opts = self.cdr_options(&doc, embed_fonts, embed_profiles, version);
+            vector_io::cdr::save_with_notes(&doc, &path, &opts)
         };
-        let d = &mut self.docs[i];
+        drop(doc);
         match result {
-            Ok(()) => {
+            Ok(notes) => {
+                let different = self.coreldraw_text(i, &path, &notes, asked);
+                let g = self.docs[i].group;
+                for d in self.docs.iter_mut() {
+                    if d.group == g {
+                        d.for_coreldraw = (version == crate::settings::CORELDRAW_VERSION).then(|| notes.clone());
+                    } else if d.path.as_ref() == Some(&path) {
+                        // the drawing that this file had until now
+                        d.leave_file();
+                        d.history.mark_unsaved();
+                    }
+                }
+                let d = &mut self.docs[i];
                 d.path = Some(path.clone());
                 d.history.mark_saved();
+                crate::outside::saved(self, i);
+                self.sync_windows_with(i);
                 self.settings.add_recent(&path);
                 self.settings.last_dir = path.parent().map(|x| x.to_path_buf());
                 self.flash(format!("Saved {}", path.display()));
                 if vector_io::extension(&path) == "cdr" {
-                    self.cdr_saved_notice();
+                    self.cdr_saved(i, &path);
+                }
+                if let Some(text) = different {
+                    self.save_message(text);
                 }
                 true
             }
             Err(e) => {
-                self.dialogs.message_box = Some(("Save".into(), format!("Could not save {}:\n{e}", path.display())));
+                self.save_message(format!("Could not save {}:\n{e}", path.display()));
                 false
             }
         }
+    }
+
+    /// What to say about how `path`, which document `i` was saved as, is different in CorelDRAW: when that version was
+    /// just chosen (`asked`), and when it was not said before.
+    fn coreldraw_text(&self, i: usize, path: &Path, notes: &[String], asked: bool) -> Option<String> {
+        let said = self.docs[i].for_coreldraw.as_deref().unwrap_or_default();
+        crate::file_copy::coreldraw_notes_text(path, notes, asked || notes.iter().any(|n| !said.contains(n)))
+    }
+
+    /// Says something about a save, below what is still to be read about others: Exit saves all drawings at once.
+    pub(crate) fn save_message(&mut self, text: String) {
+        let text = crate::i18n::t(&text);
+        match &mut self.dialogs.message_box {
+            Some((title, before)) if title == "Save" => before.push_str(&format!("\n\n{text}")),
+            b => *b = Some(("Save".into(), text)),
+        }
+    }
+
+    /// The drawing of window `i` as it goes into a file. What one of its windows has open in Edit Symbol, Edit Rollover,
+    /// Symmetry or a Perspective Group is finished in the file and stays open on the screen.
+    pub(crate) fn doc_to_save(&self, i: usize) -> std::borrow::Cow<'_, Document> {
+        self.finished(i, &[]).0
+    }
+
+    /// The drawing in front as an export or a print takes it (see `doc_to_save`), and what is selected in it.
+    pub(crate) fn finished_doc(&self) -> Option<(Document, Vec<ObjId>)> {
+        let i = self.active.filter(|&i| i < self.docs.len())?;
+        let (doc, ids) = self.finished(i, &self.docs[i].selection);
+        Some((doc.into_owned(), ids))
+    }
+
+    /// `doc_to_save`, and what the objects `ids` are in it: a piece of what is being edited is the finished object.
+    pub(crate) fn finished(&self, i: usize, ids: &[ObjId]) -> (std::borrow::Cow<'_, Document>, Vec<ObjId>) {
+        let mut doc = std::borrow::Cow::Borrowed(&self.docs[i].doc);
+        let mut ids = ids.to_vec();
+        // `made` takes the place of the objects that are no longer on a layer
+        let follow = |ids: &mut Vec<ObjId>, tops: Vec<Option<ObjId>>, doc: &Document, made: ObjId| {
+            for (id, top) in ids.iter_mut().zip(tops) {
+                if top.is_some_and(|t| doc.top_level_of(t) != Some(t)) {
+                    *id = made;
+                }
+            }
+            let mut seen = std::collections::HashSet::new();
+            ids.retain(|id| seen.insert(*id));
+        };
+        let tops = |ids: &[ObjId], doc: &Document| -> Vec<Option<ObjId>> { ids.iter().map(|id| doc.top_level_of(*id)).collect() };
+        for d in self.docs.iter().filter(|d| d.group == self.docs[i].group) {
+            let mut symbol = d.symbol_edit.as_ref();
+            // (a symmetry or a perspective group begun inside the symbol goes into it finished)
+            let inside = |se: &crate::dialogs::object::SymbolEdit| d.symmetry_edit.as_ref().is_some_and(|e| e.first_new >= se.first_new) || d.persp_edit.as_ref().is_some_and(|e| e.started >= se.first_new);
+            let last = symbol.filter(|se| inside(se));
+            if last.is_some() {
+                symbol = None;
+            }
+            let put_back = |doc: &mut std::borrow::Cow<'_, Document>, ids: &mut Vec<ObjId>, se: &crate::dialogs::object::SymbolEdit| {
+                let before = tops(ids, doc);
+                crate::dialogs::object::put_symbol_back(doc.to_mut(), se);
+                follow(ids, before, doc, se.instance);
+            };
+            if let Some(se) = symbol {
+                put_back(&mut doc, &mut ids, se);
+            }
+            if let Some(o) = d.rollover_edit.and_then(|id| doc.to_mut().find_mut(id)) {
+                crate::dialogs::object::set_rollover_state(o, 0);
+            }
+            if let Some(se) = &d.symmetry_edit {
+                let before = tops(&ids, &doc);
+                if let Some(made) = crate::dialogs::symmetry::make_symmetry(doc.to_mut(), se) {
+                    follow(&mut ids, before, &doc, made);
+                }
+            }
+            if let Some(pe) = &d.persp_edit {
+                let before = tops(&ids, &doc);
+                if let Some(made) = crate::dialogs::symmetry::make_perspective(doc.to_mut(), pe) {
+                    follow(&mut ids, before, &doc, made);
+                }
+            }
+            if let Some(se) = last {
+                put_back(&mut doc, &mut ids, se);
+            }
+        }
+        (doc, ids)
+    }
+
+    /// Finishes what window `i` has open in Edit Symbol, Edit Rollover, Symmetry or a Perspective Group.
+    fn finish_edits(&mut self, i: usize) {
+        self.sync_windows();
+        let front = self.active.replace(i);
+        crate::dialogs::object::finish_symbol(self);
+        crate::dialogs::object::finish_rollover(self);
+        crate::dialogs::symmetry::finish_symmetry(self);
+        crate::dialogs::symmetry::finish_perspective(self);
+        self.active = front;
+        self.sync_windows_with(i);
     }
 
     /// Go on after a save that a confirmation started: close the document, or save the next one
@@ -828,6 +1094,7 @@ impl AnyVectorApp {
         if i >= self.docs.len() {
             return;
         }
+        crate::outside::look(self);
         // a pattern document puts its changes into the pattern
         if self.docs[i].pattern.is_some() {
             crate::dialogs::object::apply_pattern_doc(self, i);
@@ -836,7 +1103,7 @@ impl AnyVectorApp {
         }
         // another window still shows the document: this one closes without asking
         let g = self.docs[i].group;
-        let shared = self.docs.iter().enumerate().any(|(k, d)| k != i && d.group == g);
+        let shared = self.has_other_window(i);
         let mut i = i;
         if !shared {
             // the patterns of the document being edited go into it first
@@ -849,7 +1116,7 @@ impl AnyVectorApp {
             }
         }
         if self.docs[i].history.is_modified() && !shared {
-            self.active = Some(i);
+            self.bring_to_front(i);
             self.dialogs.confirm_close = Some(i);
         } else {
             self.close_doc_now(i);
@@ -861,7 +1128,12 @@ impl AnyVectorApp {
             return;
         }
         if self.active == Some(i) {
+            // (a crop that wasn't confirmed isn't for the other windows of the drawing)
+            self.ts.crop_rect = None;
             self.finish_tool();
+        }
+        if self.has_other_window(i) {
+            self.finish_edits(i);
         }
         let gone = self.docs.remove(i);
         // the windows left of the document are numbered again
@@ -886,6 +1158,7 @@ impl AnyVectorApp {
 
     /// Continue closing the documents queued by Close All.
     pub fn continue_close_queue(&mut self) {
+        crate::outside::look(self);
         while let Some(i) = self.dialogs.close_queue.pop() {
             if i < self.docs.len() {
                 if self.docs[i].pattern.is_some() {
@@ -893,8 +1166,9 @@ impl AnyVectorApp {
                     self.close_doc_now(i);
                     continue;
                 }
-                if self.docs[i].history.is_modified() {
-                    self.active = Some(i);
+                // (the last window of a document asks for all of them)
+                if self.docs[i].history.is_modified() && !self.has_other_window(i) {
+                    self.bring_to_front(i);
                     self.dialogs.confirm_close = Some(i);
                     return;
                 }
@@ -1062,7 +1336,7 @@ impl AnyVectorApp {
     /// how it looks (a bitmap keeps its resolution, other objects get 300 dpi).
     fn flatten_effects(&mut self) {
         let Some(d) = self.doc() else { return };
-        let ids: Vec<ObjId> = d.selection.iter().copied().filter(|id| d.doc.find(*id).is_some_and(|o| !o.effects.bitmap.is_empty())).collect();
+        let ids: Vec<ObjId> = d.selection.iter().copied().filter(|id| d.doc.find(*id).is_some_and(|o| !o.shown().effects.bitmap.is_empty())).collect();
         if ids.is_empty() {
             self.flash("The selection has no bitmap effects to flatten.");
             return;
@@ -1118,7 +1392,7 @@ impl AnyVectorApp {
                 doc.reassign_ids(o);
             }
             let (p, l, idx) = doc.locate(source).unwrap_or((0, 0, 0));
-            let new: Vec<Object> = if group {
+            let mut new: Vec<Object> = if group {
                 let gid = doc.new_id();
                 let mut g = Object::new(gid, ObjKind::Group(objs.clone()), Affine::IDENTITY, Default::default());
                 g.name = "Traced bitmap".into();
@@ -1126,6 +1400,13 @@ impl AnyVectorApp {
             } else {
                 objs.clone()
             };
+            // over a bitmap in perspective, in the same one
+            if let Some(m) = doc.find(source).and_then(|o| o.perspective_map()) {
+                for o in &mut new {
+                    o.effects.plane = Some(Box::new(m));
+                    o.place_children();
+                }
+            }
             *sel = new.iter().map(|o| o.id).collect();
             let layer = &mut doc.pages[p].layers[l].objects;
             let at = (idx + 1).min(layer.len());
@@ -1142,14 +1423,14 @@ impl AnyVectorApp {
     // -------------------------------------------------------------------------------- object ops
 
     /// Weld, Trim, Intersect… on `ids` (selection order, the target last) as one undo step. When
-    /// the objects don't overlap, nothing changes and the status bar says so (#118).
+    /// it would change nothing (the objects don't overlap…) the status bar says why (#118).
     pub fn apply_shaping(&mut self, label: &str, ids: Vec<ObjId>, op: ops::Shaping, leave_source: bool, leave_target: bool) {
         let Some(d) = self.doc() else { return };
         if ids.is_empty() || (ids.len() < 2 && op != ops::Shaping::Boundary) {
             return;
         }
-        if !ops::shaping_has_effect(&d.doc, &ids, op) {
-            self.flash(NO_OVERLAP);
+        if let Err(r) = ops::shaping_check(&d.doc, &ids, op, leave_source, leave_target) {
+            self.flash(shaping_refusal(r));
             return;
         }
         let Some(d) = self.doc_mut() else { return };
@@ -1318,15 +1599,111 @@ impl AnyVectorApp {
         self.dialogs.message_box = Some((title.to_string(), text.to_string()));
     }
 
-    fn save_copy_to(&mut self, dir: PathBuf, what: &str) {
-        let Some(d) = self.doc() else { return };
-        let name = format!("{}.cdr", d.stem());
+    pub(crate) fn save_copy_to(&mut self, dir: PathBuf, what: &str) {
+        let Some(i) = self.active.filter(|&i| i < self.docs.len()) else { return };
         let _ = std::fs::create_dir_all(&dir);
-        let p = dir.join(name);
-        let opts = self.cdr_options(&d.doc, self.settings.embed_fonts, self.settings.save.embed_color_profiles, self.default_version_index());
-        match vector_io::cdr::save(&d.doc, &p, &opts) {
-            Ok(()) => self.flash(format!("Saved a copy to {what}: {}", p.display())),
-            Err(e) => self.info_box("Send To", &format!("Could not save: {e}")),
+        // the CorelDRAW file the drawing was opened from may be there, with the same name
+        let p = crate::file_copy::own_name(&dir.join(format!("{}.cdr", self.docs[i].stem())));
+        let (what, uid) = (what.to_string(), self.docs[i].uid);
+        crate::dialogs::before_replacing(self, "Send To", &[p.clone()], None, move |app| {
+            let Some(i) = app.docs.iter().position(|d| d.uid == uid) else { return };
+            match app.write_cdr(i, &p) {
+                Ok(notes) => {
+                    app.flash(format!("Saved a copy to {what}: {}", p.display()));
+                    app.cdr_saved(i, &p);
+                    app.say_different(i, "Send To", &p, &notes);
+                }
+                Err(e) => app.info_box("Send To", &format!("Could not save: {e}")),
+            }
+        });
+    }
+
+    /// Document `i` as a `.cdr` with the options of the settings: a copy, or a template. Returns what CorelDRAW shows
+    /// differently.
+    fn write_cdr(&self, i: usize, p: &Path) -> vector_io::Result<Vec<String>> {
+        let d = self.doc_to_save(i);
+        let opts = self.cdr_options(&d, self.settings.embed_fonts, self.settings.save.embed_color_profiles, self.version_index(i));
+        vector_io::cdr::save_with_notes(&d, p, &opts)
+    }
+
+    /// Says how the copy `p` of document `i` is different in CorelDRAW, unless that was said about the drawing.
+    fn say_different(&mut self, i: usize, title: &str, p: &Path, notes: &[String]) {
+        if let Some(text) = self.coreldraw_text(i, p, notes, false) {
+            self.info_box(title, &text);
+        }
+    }
+
+    /// File ▸ Save as Template, with the name chosen.
+    pub(crate) fn save_template(&mut self, p: PathBuf) {
+        if crate::file_copy::replaces_original(&p) {
+            self.dialogs.replace_original = Some(crate::dialogs::cdr_note::ReplaceOriginal::Template(p));
+        } else {
+            self.write_template(&p);
+        }
+    }
+
+    pub(crate) fn write_template(&mut self, p: &Path) {
+        let Some(i) = self.active.filter(|&i| i < self.docs.len()) else { return };
+        match self.write_cdr(i, p) {
+            Ok(notes) => {
+                self.flash("Template saved");
+                self.cdr_saved(i, p);
+                self.say_different(i, "Save As Template", p, &notes);
+            }
+            Err(e) => self.info_box("Save As Template", &e.to_string()),
+        }
+    }
+
+    /// Send To ▸ Mail: the drawing in a new message, or its CMX copy.
+    pub(crate) fn send_to_mail(&mut self, cmx: bool) {
+        let Some(i) = self.active.filter(|&i| i < self.docs.len()) else { return };
+        let d = &self.docs[i];
+        let stem = d.stem();
+        let p = match d.path.clone().filter(|p| !cmx && p.exists() && !d.history.is_modified()) {
+            Some(p) => p,
+            None => {
+                let p = crate::platform::temp_dir().join(format!("{stem}.{}", if cmx { "cmx" } else { "cdr" }));
+                let written = if cmx { crate::file_copy::write_copy(self, &self.doc_to_save(i), &p) } else { self.write_cdr(i, &p) };
+                match written {
+                    Ok(notes) if cmx && !notes.is_empty() => self.info_box("Send To Mail", &crate::file_copy::copy_notes_text(&p, &notes)),
+                    Ok(notes) => self.say_different(i, "Send To Mail", &p, &notes),
+                    Err(e) => {
+                        self.info_box("Send To Mail", &format!("Could not save the drawing: {e}"));
+                        return;
+                    }
+                }
+                p
+            }
+        };
+        // tests never start the mail program
+        if cfg!(test) {
+            self.flash(format!("Sent {}", p.display()));
+            return;
+        }
+        #[cfg(windows)]
+        {
+            if !mapi_send(&p, &stem) {
+                crate::platform::reveal(&p);
+                let _ = crate::platform::open_mailto(&stem);
+                self.flash(NO_MAIL_PROGRAM);
+            }
+        }
+        // xdg-email answers on another thread; its result comes back as a background message
+        #[cfg(not(windows))]
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (file, subject) = (p.clone(), stem.clone());
+            crate::platform::send_mail(&stem, &p, move |sent| {
+                let message = if sent {
+                    String::new()
+                } else {
+                    crate::platform::reveal(&file);
+                    let _ = crate::platform::open_mailto(&subject);
+                    NO_MAIL_PROGRAM.to_string()
+                };
+                let _ = tx.send(Ok(message));
+            });
+            self.background.push(rx);
         }
     }
 
@@ -1338,7 +1715,7 @@ impl AnyVectorApp {
         }
         let repeatable = matches!(
             cmd,
-            Cmd::Duplicate | Cmd::DuplicateInPlace | Cmd::Delete | Cmd::Group | Cmd::Combine | Cmd::ConvertToCurves | Cmd::Order(_) | Cmd::Align(_) | Cmd::Distribute(_) | Cmd::Shaping(_) | Cmd::MirrorH | Cmd::MirrorV | Cmd::Rotate(_) | Cmd::Nudge(..) | Cmd::BitmapEffect(_) | Cmd::ChangeCase(_) | Cmd::Lock | Cmd::Unlock
+            Cmd::Duplicate | Cmd::DuplicateInPlace | Cmd::Delete | Cmd::Group | Cmd::Combine | Cmd::ConvertToCurves | Cmd::Order(_) | Cmd::Align(_) | Cmd::Distribute(_) | Cmd::Shaping(_) | Cmd::MirrorH | Cmd::MirrorV | Cmd::Rotate(_) | Cmd::Nudge(..) | Cmd::BitmapEffect(_) | Cmd::ChangeCase(_) | Cmd::Lock | Cmd::Unlock | Cmd::DivideRectangleInto(..)
         );
         if repeatable {
             self.last_cmd = Some(cmd);
@@ -1358,7 +1735,7 @@ impl AnyVectorApp {
             Cmd::AiGenerate => self.dockers.show(DockerId::AiGenerate),
             Cmd::Open => self.open_dialog(None),
             Cmd::OpenFromCloud => {
-                let dir = self.settings.sync_folder.clone().or_else(|| rfd::FileDialog::new().set_title("Choose your cloud sync folder (OneDrive, Dropbox...)").pick_folder());
+                let dir = crate::locations::find(crate::locations::Place::Cloud).or_else(|| rfd::FileDialog::new().set_title("Choose your cloud sync folder (OneDrive, Dropbox...)").pick_folder());
                 if let Some(dir) = dir {
                     self.settings.sync_folder = Some(dir.clone());
                     self.open_dialog(Some(dir));
@@ -1380,7 +1757,7 @@ impl AnyVectorApp {
             Cmd::OpenRecent(i) => {
                 if let Some(p) = self.settings.recent_files.get(i).cloned() {
                     if p.exists() {
-                        self.open_path(&p);
+                        self.open_later(&p);
                     } else {
                         self.settings.recent_files.remove(i);
                         self.info_box("Open Recent", &format!("The file {} no longer exists.", p.display()));
@@ -1405,7 +1782,7 @@ impl AnyVectorApp {
                 }
             }
             Cmd::SaveToCloud => {
-                let dir = self.settings.sync_folder.clone().or_else(|| rfd::FileDialog::new().set_title("Choose your cloud sync folder (OneDrive, Dropbox...)").pick_folder());
+                let dir = crate::locations::find(crate::locations::Place::Cloud).or_else(|| rfd::FileDialog::new().set_title("Choose your cloud sync folder (OneDrive, Dropbox...)").pick_folder());
                 if let Some(dir) = dir {
                     self.settings.sync_folder = Some(dir.clone());
                     self.save_copy_to(dir, "the cloud folder");
@@ -1413,30 +1790,38 @@ impl AnyVectorApp {
             }
             Cmd::SaveAsTemplate => {
                 if let Some(d) = self.doc() {
-                    let dir = crate::settings::config_dir().join("Templates");
-                    let _ = std::fs::create_dir_all(&dir);
+                    let dir = crate::dialogs::new_doc::templates_dir();
                     let stem = d.stem();
-                    if let Some(p) = rfd::FileDialog::new().set_title("Save Drawing").add_filter("CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)", &["cdrt", "cdt"]).set_directory(&dir).set_file_name(format!("{stem}.cdrt")).save_file() {
-                        let opts = self.cdr_options(&d.doc, self.settings.embed_fonts, self.settings.save.embed_color_profiles, self.default_version_index());
-                        match vector_io::cdr::save(&d.doc, &p, &opts) {
-                            Ok(()) => self.flash("Template saved"),
-                            Err(e) => self.info_box("Save As Template", &e.to_string()),
-                        }
+                    if let Some(p) = rfd::FileDialog::new().set_title("Save Drawing").add_filter(crate::i18n::t(TEMPLATE_TYPE), &["cdrt", "cdt"]).set_directory(&dir).set_file_name(format!("{stem}.cdrt")).save_file() {
+                        self.save_template(p);
                     }
                 }
             }
             Cmd::Revert => {
-                if let Some(d) = self.doc_mut() {
-                    if let Some(p) = d.path.clone() {
-                        match vector_io::open(&p) {
-                            Ok(mut doc) => {
+                if let Some(i) = self.active.filter(|&i| i < self.docs.len()) {
+                    if let Some(p) = self.docs[i].path.clone() {
+                        match vector_io::open_with_notes(&p) {
+                            Ok((mut doc, notes)) => {
+                                // the objects of an open edit aren't there any more
+                                let g = self.docs[i].group;
+                                for k in 0..self.docs.len() {
+                                    if self.docs[k].group == g {
+                                        self.finish_edits(k);
+                                    }
+                                }
+                                let d = &mut self.docs[i];
                                 doc.ensure_next_id();
                                 d.checkpoint("Revert");
-                                d.doc = doc;
+                                d.doc.go_back_to(doc);
                                 d.selection.clear();
                                 d.after_change();
                                 d.history.mark_saved();
                                 d.cache.key = 0;
+                                // (as in `finish_open`: CorelDRAW has saved the file since)
+                                if !vector_io::is_drawing(&p) {
+                                    self.docs.iter_mut().filter(|d| d.group == g).for_each(|d| d.leave_file());
+                                }
+                                self.show_import_notes("Revert", &p, &notes);
                             }
                             Err(e) => {
                                 let msg = e.to_string();
@@ -1506,12 +1891,15 @@ impl AnyVectorApp {
             }
             Cmd::ExportDockerOpen => self.dockers.show(DockerId::Export),
             Cmd::ExportDockerAddSelection | Cmd::ExportDockerAddPage | Cmd::ExportDockerAddAllPages => {
+                let like = self.dockers.ui.export_like.take();
                 if let Some(d) = self.doc() {
-                    let folder = self.settings.last_export_dir.clone().unwrap_or_else(crate::settings::documents_dir);
-                    let format = self.dockers.ui.export_format;
+                    let folder = like.as_ref().map(|l| l.folder.clone()).or_else(|| self.settings.last_export_dir.clone()).unwrap_or_else(crate::settings::documents_dir);
+                    let format = like.as_ref().map_or(self.dockers.ui.export_format, |l| l.format);
+                    let (suffix, dpi) = like.map_or((String::new(), 300.0), |l| (l.suffix, l.dpi));
+                    let doc = d.group;
                     let stem = d.stem();
                     let mut items = vec![];
-                    let item = |page: Option<u64>, object: Option<ObjId>, name: String| crate::dockers::ExportItem { page, object, name, suffix: String::new(), format, folder: folder.clone(), selected: false, dpi: 300.0 };
+                    let item = |page: Option<u64>, object: Option<ObjId>, name: String| crate::dockers::ExportItem { doc, page, object, name, suffix: suffix.clone(), format, folder: folder.clone(), selected: false, dpi };
                     match cmd {
                         Cmd::ExportDockerAddSelection => {
                             for id in &d.selection {
@@ -1530,7 +1918,7 @@ impl AnyVectorApp {
                     }
                     let list = &mut self.dockers.ui.export_items;
                     for it in items {
-                        let dup = list.iter().any(|x| x.page == it.page && x.object == it.object && it.page.is_some());
+                        let dup = list.iter().any(|x| x.doc == it.doc && x.page == it.page && x.object == it.object && it.page.is_some());
                         if !dup {
                             list.push(it);
                         }
@@ -1541,45 +1929,15 @@ impl AnyVectorApp {
                 }
             }
             Cmd::SendToMail => {
-                if let Some(d) = self.doc() {
-                    let stem = d.stem();
-                    let p = match d.path.clone().filter(|p| p.exists() && !d.history.is_modified()) {
-                        Some(p) => p,
-                        None => {
-                            let p = crate::platform::temp_dir().join(format!("{stem}.cdr"));
-                            let opts = self.cdr_options(&d.doc, self.settings.embed_fonts, self.settings.save.embed_color_profiles, self.default_version_index());
-                            if let Err(e) = vector_io::cdr::save(&d.doc, &p, &opts) {
-                                self.info_box("Send To Mail", &format!("Could not save the drawing: {e}"));
-                                return;
-                            }
-                            p
-                        }
-                    };
-                    #[cfg(windows)]
-                    {
-                        if !mapi_send(&p, &stem) {
-                            crate::platform::reveal(&p);
-                            let _ = crate::platform::open_mailto(&stem);
-                            self.flash(NO_MAIL_PROGRAM);
-                        }
-                    }
-                    // xdg-email answers on another thread; its result comes back as a background message
-                    #[cfg(not(windows))]
-                    {
-                        let (tx, rx) = std::sync::mpsc::channel();
-                        let (file, subject) = (p.clone(), stem.clone());
-                        crate::platform::send_mail(&stem, &p, move |sent| {
-                            let message = if sent {
-                                String::new()
-                            } else {
-                                crate::platform::reveal(&file);
-                                let _ = crate::platform::open_mailto(&subject);
-                                NO_MAIL_PROGRAM.to_string()
-                            };
-                            let _ = tx.send(Ok(message));
-                        });
-                        self.background.push(rx);
-                    }
+                // the file itself goes, or a copy of what is on the screen
+                let for_coreldraw = |i: usize| match self.docs[i].path.as_ref().filter(|p| p.exists() && !self.docs[i].history.is_modified()) {
+                    Some(p) => vector_io::cdr::has_coreldraw_part(p),
+                    None => self.version_index(i) == crate::settings::CORELDRAW_VERSION,
+                };
+                if has_doc && self.cdr_note_on() && !self.active.is_some_and(for_coreldraw) {
+                    self.dialogs.cdr_note = Some(crate::dialogs::cdr_note::CdrNote::before_mail());
+                } else {
+                    self.send_to_mail(false);
                 }
             }
             Cmd::SendToDesktop => {
@@ -1609,7 +1967,7 @@ impl AnyVectorApp {
                 }
             }
             Cmd::PrintMergeNewDoc => {
-                let merged = self.doc().and_then(|d| merged_document(&d.doc).map(|m| (m, d.stem())));
+                let merged = self.doc().map(|d| d.stem()).and_then(|stem| Some((merged_document(&self.finished_doc()?.0)?, stem)));
                 match merged {
                     Some((doc, stem)) => {
                         self.untitled_counter += 1;
@@ -1631,6 +1989,7 @@ impl AnyVectorApp {
                     self.dialogs.print = Some(PrintState::new(self, true));
                 }
             }
+            Cmd::SendToCutter => crate::dialogs::send_cutter::open(self),
             Cmd::DocumentProperties => self.dialogs.doc_props = has_doc,
             Cmd::Exit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
 
@@ -1638,30 +1997,36 @@ impl AnyVectorApp {
             Cmd::Undo => {
                 if self.ts.is_busy() {
                     self.ts.cancel();
-                } else if let Some(d) = self.doc_mut() {
-                    d.undo();
-                    d.cache.key = 0;
+                } else {
+                    crate::fountain::keep_node(self, |d| {
+                        d.undo();
+                        d.cache.key = 0;
+                    });
+                    self.edits_in_one_window();
                 }
             }
             Cmd::Redo => {
-                if let Some(d) = self.doc_mut() {
+                crate::fountain::keep_node(self, |d| {
                     d.redo();
                     d.cache.key = 0;
-                }
+                });
+                self.edits_in_one_window();
             }
             Cmd::UndoTo(n) => {
-                if let Some(d) = self.doc_mut() {
+                crate::fountain::keep_node(self, |d| {
                     for _ in 0..n {
                         d.undo();
                     }
-                }
+                });
+                self.edits_in_one_window();
             }
             Cmd::RedoTo(n) => {
-                if let Some(d) = self.doc_mut() {
+                crate::fountain::keep_node(self, |d| {
                     for _ in 0..n {
                         d.redo();
                     }
-                }
+                });
+                self.edits_in_one_window();
             }
             Cmd::Repeat => {
                 if let Some(c) = self.last_cmd {
@@ -1714,27 +2079,24 @@ impl AnyVectorApp {
                 self.paste_as(None, None);
             }
             Cmd::Delete => {
-                // a guideline clicked with the Pick tool (locked ones stay)
-                if let Some(d) = self.doc_mut().filter(|d| d.selection.is_empty() && d.guide_sel.is_some_and(|(p, _)| p == d.page)) {
-                    let (page, i) = d.guide_sel.take().unwrap_or_default();
-                    if d.doc.pages.get(page).and_then(|p| p.guides.get(i)).is_some_and(|g| !g.locked) {
-                        d.modify("Delete Guideline", |doc, _| {
-                            doc.pages[page].guides.remove(i);
-                        });
-                    }
+                // the selected guidelines (locked ones stay)
+                if let Some(d) = self.doc_mut().filter(|d| !crate::guides::selected(d).is_empty()) {
+                    crate::guides::delete(d);
                 } else if self.tool == ToolId::Shape && self.doc().is_some_and(|d| !d.node_sel.is_empty() || crate::tools::selected_segment(d).is_some()) {
                     crate::tools::node_op(self, crate::tools::NodeOp::Delete);
+                } else if crate::fountain::delete_node(self) {
+                    // a color node selected with the Interactive Fill tool: never the object (#178)
                 } else if let Some(part) = self.doc().filter(|_| self.tool == ToolId::Pick).and_then(|d| d.shadow_focus()) {
                     // a shadow clicked with the Pick tool: Delete removes the shadow (#106)
                     use vector_core::object::ShadowPart;
                     let label = if part == ShadowPart::Block { "Clear Block Shadow" } else { "Clear Shadow" };
                     self.modify_sel(label, |doc, sel| {
                         if let Some(o) = sel.first().and_then(|id| doc.find_mut(*id)).filter(|o| !o.locked) {
-                            match part {
+                            o.edit_shown(|o| match part {
                                 ShadowPart::Drop => o.effects.drop_shadow = None,
                                 ShadowPart::Inner => o.effects.inner_shadow = None,
                                 ShadowPart::Block => o.effects.block_shadow = None,
-                            }
+                            });
                         }
                     });
                 } else if let Some((blend, part)) = self.doc().and_then(crate::blendpath::focus) {
@@ -1774,7 +2136,9 @@ impl AnyVectorApp {
             }
             Cmd::DuplicateInPlace => {
                 // during a drag the keypad + leaves the original where it was, as in CorelDRAW
-                if matches!(self.ts.drag, crate::tools::Drag::Transform { .. }) {
+                use crate::guides::Grab;
+                use crate::tools::Drag;
+                if matches!(self.ts.drag, Drag::Transform { .. } | Drag::Guide(Grab::Move { .. } | Grab::Turn { .. })) {
                     self.ts.copy_on_drop = true;
                     self.flash("A copy will be left at the original position");
                 } else {
@@ -1803,7 +2167,7 @@ impl AnyVectorApp {
                 }
             }
             Cmd::OrderInFrontOf | Cmd::OrderBehind => {
-                if self.has_selection() {
+                if self.doc().is_some_and(|d| ops::can_place(&d.doc, &d.selection)) {
                     self.set_tool(ToolId::Pick);
                     let in_front = cmd == Cmd::OrderInFrontOf;
                     self.ts.pick_target = Some(PickTarget::Order { in_front });
@@ -1826,11 +2190,10 @@ impl AnyVectorApp {
             }
             Cmd::SelectAllText => self.select_all(|o| matches!(o.kind, ObjKind::Text(_))),
             Cmd::SelectAllGuides => {
+                self.set_tool(ToolId::Pick);
                 if let Some(d) = self.doc_mut() {
-                    d.selection.clear();
-                    let n = d.page_ref().guides.len();
-                    self.flash(format!("{n} guidelines on this page (edit them in the Guidelines docker)."));
-                    self.dockers.show(DockerId::Guidelines);
+                    d.doc.settings.show_guides = true;
+                    crate::guides::select_all(d);
                 }
             }
             Cmd::SelectAllNodes => {
@@ -1841,6 +2204,7 @@ impl AnyVectorApp {
                 if let Some(d) = self.doc_mut() {
                     d.selection.clear();
                     d.node_sel.clear();
+                    crate::guides::clear(d);
                 }
             }
             Cmd::FindReplace => self.dockers.show(DockerId::FindReplace),
@@ -1848,8 +2212,12 @@ impl AnyVectorApp {
             // ------------------------------------------------------------------ View
             Cmd::ViewMode(m) => {
                 if let Some(d) = self.doc_mut() {
-                    d.view_mode = m;
-                    d.cache.key = 0;
+                    d.set_view_mode(m);
+                }
+            }
+            Cmd::ToggleView => {
+                if let Some(d) = self.doc_mut() {
+                    d.set_view_mode(d.last_view_mode);
                 }
             }
             Cmd::FullScreenPreview => {
@@ -1909,6 +2277,9 @@ impl AnyVectorApp {
                         _ => s.snap_to_page = !s.snap_to_page,
                     }
                     d.cache.key = 0;
+                    if cmd == Cmd::ToggleGuidelines {
+                        crate::guides::clear(d);
+                    }
                 }
                 if cmd == Cmd::SnapToObjects {
                     self.settings.snap_to_objects = !self.settings.snap_to_objects;
@@ -1928,7 +2299,7 @@ impl AnyVectorApp {
                         }
                         Cmd::ZoomToAll => {
                             let page = d.page;
-                            let b = vector_core::object::union_bounds(d.doc.pages[page].all_objects().map(|o| o.bounds()));
+                            let b = vector_core::object::union_bounds(d.doc.pages[page].all_objects().map(|o| d.doc.bounds_of(o)));
                             if b.width() > 0.0 || b.height() > 0.0 {
                                 d.zoom_to_rect(b, 30.0);
                             } else {
@@ -2055,6 +2426,8 @@ impl AnyVectorApp {
             Cmd::PageBackground => self.open_options(OptionsPage::Document, Some("Background")),
 
             // ------------------------------------------------------------------ Object
+            // (a held Ctrl+G would put a group into a group again and again)
+            Cmd::Group if self.doc().is_some_and(|d| matches!(d.selection.as_slice(), [id] if d.doc.find(*id).is_some_and(|o| matches!(o.kind, vector_core::ObjKind::Group(_)) && o.special.is_none()))) => {}
             Cmd::Group => self.modify_sel("Group", |doc, sel| {
                 let ids = sel.clone();
                 if let Some(g) = ops::group(doc, &ids) {
@@ -2072,14 +2445,28 @@ impl AnyVectorApp {
                 }
             }),
             Cmd::BreakApart => self.modify_sel("Break Apart", |doc, sel| {
-                // a shadowed object loses its shadows first (#105); the next Break Apart splits it
-                let (shadowed, plain): (Vec<_>, Vec<_>) = sel.iter().copied().partition(|id| doc.find(*id).is_some_and(|o| !ops::drawn_shadows(o).is_empty()));
-                let mut out = ops::break_shadows(doc, &shadowed, &mut |doc, o, part| shadow_raster(doc, o, part));
+                // an object with a contour (#183) or an extrusion (#184) loses that first and with
+                // it its shadows, which lie behind them; a shadowed one its shadows (#105); the next
+                // Break Apart splits it
+                let (contoured, rest): (Vec<_>, Vec<_>) = sel.iter().copied().partition(|id| doc.find(*id).is_some_and(|o| vector_core::contour::separable(o) || vector_core::extrude::separable(o)));
+                let (shadowed, plain): (Vec<_>, Vec<_>) = rest.into_iter().partition(|id| doc.find(*id).is_some_and(|o| !ops::drawn_shadows(o).is_empty()));
+                let raster = &mut |doc: &_, o: &_, part| shadow_raster(doc, o, part);
+                let mut out = ops::break_shadows(doc, &contoured, raster);
+                // (the sides of an extrusion lie behind the contour)
+                out = vector_core::extrude::separate(doc, &out);
+                out = vector_core::contour::separate(doc, &out);
+                out.extend(ops::break_shadows(doc, &shadowed, raster));
+                // a blend becomes a group of its objects (Break Blend Group Apart, #185)
+                let (blends, plain): (Vec<_>, Vec<_>) = plain.into_iter().partition(|id| vector_core::blend_path::blend_of(doc, *id).is_some());
+                out.extend(blends.into_iter().flat_map(|id| ops::break_blend(doc, id)));
                 out.extend(ops::break_apart(doc, &plain));
                 *sel = out;
             }),
             Cmd::Lock | Cmd::Unlock => {
                 let lock = cmd == Cmd::Lock;
+                if let Some(d) = self.doc_mut() {
+                    crate::guides::set_locked(d, lock);
+                }
                 self.modify_sel(if lock { "Lock Object" } else { "Unlock Object" }, |doc, _sel| {
                     for id in _sel.iter() {
                         if let Some(o) = doc.find_mut(*id) {
@@ -2097,8 +2484,14 @@ impl AnyVectorApp {
                 }
             }),
             Cmd::ShowAllObjects => self.set_all_objects("Show All Objects", |o| o.walk_mut(&mut |x| x.visible = true)),
-            Cmd::Order(o) => self.modify_sel("Order", |doc, sel| ops::reorder(doc, sel, o)),
-            Cmd::ReverseOrder => self.modify_sel("Reverse Order", |doc, sel| ops::reverse_order(doc, sel)),
+            // one that would change nothing adds no undo step; its menu item is off then (#185)
+            Cmd::Order(o) if self.doc().is_some_and(|d| ops::can_reorder(&d.doc, &d.selection, o)) => self.modify_sel("Order", |doc, sel| {
+                ops::reorder(doc, sel, o);
+            }),
+            Cmd::ReverseOrder if self.doc().is_some_and(|d| ops::can_reverse(&d.doc, &d.selection)) => self.modify_sel("Reverse Order", |doc, sel| {
+                ops::reverse_order(doc, sel);
+            }),
+            Cmd::Order(_) | Cmd::ReverseOrder => {}
             Cmd::Align(a) => self.align_cmd(a, false),
             Cmd::AlignTo(a) => self.align_cmd(a, true),
             Cmd::CenterToPage => {
@@ -2127,9 +2520,9 @@ impl AnyVectorApp {
             }),
             Cmd::OverprintFill | Cmd::OverprintOutline | Cmd::OverprintBitmap | Cmd::ObjectHinting => {
                 let get = |o: &Object| match cmd {
-                    Cmd::OverprintFill => o.style.overprint_fill,
-                    Cmd::OverprintOutline => o.style.overprint_outline,
-                    Cmd::OverprintBitmap => o.style.overprint_bitmap,
+                    Cmd::OverprintFill => o.look().style.overprint_fill,
+                    Cmd::OverprintOutline => o.look().style.overprint_outline,
+                    Cmd::OverprintBitmap => o.look().style.overprint_bitmap,
                     _ => o.hinting,
                 };
                 let on = !self.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id))).is_some_and(get);
@@ -2143,9 +2536,9 @@ impl AnyVectorApp {
                     for id in sel.iter() {
                         if let Some(o) = doc.find_mut(*id) {
                             match cmd {
-                                Cmd::OverprintFill => o.style.overprint_fill = on,
-                                Cmd::OverprintOutline => o.style.overprint_outline = on,
-                                Cmd::OverprintBitmap => o.style.overprint_bitmap = on,
+                                Cmd::OverprintFill => o.each_styled(&mut |o| o.style.overprint_fill = on),
+                                Cmd::OverprintOutline => o.each_styled(&mut |o| o.style.overprint_outline = on),
+                                Cmd::OverprintBitmap => o.each_styled(&mut |o| o.style.overprint_bitmap = on),
                                 _ => o.hinting = on,
                             }
                         }
@@ -2189,7 +2582,8 @@ impl AnyVectorApp {
             Cmd::Distribute(how) => self.modify_sel("Distribute", |doc, sel| ops::distribute(doc, sel, how, None)),
             Cmd::Shaping(op) => {
                 // Weld from the property bar consumes its pieces, as in CorelDRAW; the leave
-                // toggles keep Trim/Intersect/Front-Back Minus sources (#118).
+                // toggles keep the sources of Trim and Intersect (#118). Front/Back Minus always
+                // leave one object (#177).
                 let ls = self.ts.leave_source && op != ops::Shaping::Weld;
                 let lt = self.ts.leave_target;
                 let ids = self.doc().map(|d| d.selection.clone()).unwrap_or_default();
@@ -2205,6 +2599,21 @@ impl AnyVectorApp {
                 *sel = ops::outline_to_object(doc, &ids);
             }),
             Cmd::CreateCutContour => crate::dialogs::cutter::start_contour(self),
+            Cmd::QuickDimensions => {
+                if let Some(d) = self.active.and_then(|i| self.docs.get_mut(i)) {
+                    crate::tools::dimension::quick(d, &self.settings, &self.ts);
+                }
+            }
+            Cmd::DivideRectangle => crate::dialogs::divide::open(self),
+            Cmd::DivideRectangleInto(cols, rows, gap) => {
+                let one = self.doc().and_then(|d| match d.selection[..] {
+                    [id] => divide::cell_size(&d.doc, id, cols, rows, gap).map(|_| id),
+                    _ => None,
+                });
+                if let Some(id) = one {
+                    self.modify_sel("Divide Rectangle", |doc, sel| *sel = divide::divide_rectangle(doc, id, cols, rows, gap));
+                }
+            }
             Cmd::JoinCurves => {
                 let tol = self.dockers.ui.join_tolerance.max(0.01);
                 self.modify_sel("Join Curves", |doc, sel| {
@@ -2271,10 +2680,14 @@ impl AnyVectorApp {
                 for id in sel.iter() {
                     if let Some(o) = doc.find_mut(*id) {
                         let before = o.bounds().center();
+                        // the contour's distance was scaled with the object
+                        if let (Some(c), Some(k)) = (&mut o.effects.contour, vector_core::contour::growth(o.transform)) {
+                            c.offset /= k;
+                        }
                         let c = o.transform.as_coeffs();
-                        o.transform = Affine::translate((c[4], c[5]));
+                        o.set_transform(Affine::translate((c[4], c[5])));
                         let after = o.bounds().center();
-                        o.transform = Affine::translate(before - after) * o.transform;
+                        o.set_transform(Affine::translate(before - after) * o.transform);
                     }
                 }
             }),
@@ -2301,13 +2714,7 @@ impl AnyVectorApp {
                 *sel = out;
             }),
             Cmd::ObjectProperties => self.dockers.toggle(DockerId::Properties),
-            Cmd::ClearEffect => self.modify_sel("Clear Effect", |doc, sel| {
-                for id in sel.iter() {
-                    if let Some(o) = doc.find_mut(*id) {
-                        o.effects = Default::default();
-                    }
-                }
-            }),
+            Cmd::ClearEffect => crate::tools::perspective::clear_effect(self),
             Cmd::BreakBlend => self.modify_sel("Break Blend Group Apart", |doc, sel| {
                 let ids = sel.clone();
                 let mut out = vec![];
@@ -2316,20 +2723,8 @@ impl AnyVectorApp {
                 }
                 *sel = out;
             }),
-            Cmd::AddPerspective => self.modify_sel("Add Perspective", |doc, sel| {
-                for id in sel.iter() {
-                    if let Some(o) = doc.find_mut(*id) {
-                        o.effects.envelope = Some(vector_core::object::EnvelopeEffect { handles: [kurbo::Vec2::ZERO; 8], ..Default::default() });
-                    }
-                }
-            }),
-            Cmd::ClearPerspective => self.modify_sel("Clear Perspective", |doc, sel| {
-                for id in sel.iter() {
-                    if let Some(o) = doc.find_mut(*id) {
-                        o.effects.envelope = None;
-                    }
-                }
-            }),
+            Cmd::AddPerspective => crate::tools::perspective::add(self),
+            Cmd::ClearPerspective => crate::tools::perspective::clear(self),
             Cmd::BevelEffect => self.dockers.show(DockerId::Bevel),
             Cmd::LensEffect => self.dockers.show(DockerId::Lens),
 
@@ -2375,9 +2770,7 @@ impl AnyVectorApp {
                 let e = def.create();
                 self.modify_sel(def.name, |doc, sel| {
                     for id in sel.iter() {
-                        if let Some(o) = doc.find_mut(*id) {
-                            o.effects.bitmap.push(e.clone());
-                        }
+                        doc.edit_shown(*id, |o| o.effects.bitmap.push(e.clone()));
                     }
                 });
                 // the Properties docker shows the page of the last effect of the list
@@ -2457,15 +2850,7 @@ impl AnyVectorApp {
                     }
                 }
             }
-            Cmd::StraightenText => self.modify_sel("Straighten Text", |doc, sel| {
-                for id in sel.iter() {
-                    if let Some(o) = doc.find_mut(*id) {
-                        if let ObjKind::Text(t) = &mut o.kind {
-                            t.on_path = None;
-                        }
-                    }
-                }
-            }),
+            Cmd::StraightenText => crate::dialogs::text::straighten_text(self),
             Cmd::ConvertText => self.modify_sel("Convert Text", |doc, sel| {
                 for id in sel.iter() {
                     if let Some(o) = doc.find_mut(*id) {
@@ -2678,13 +3063,20 @@ impl AnyVectorApp {
             }
             Cmd::RunScript => {
                 if let Some(p) = rfd::FileDialog::new().set_title("Run Script").add_filter("AnyVector script", &vector_io::paths::dialog_extensions(&["rhai", "vsc"])).set_directory(crate::scripting::scripts_dir()).pick_file() {
-                    match std::fs::read_to_string(&p) {
+                    let question = crate::scripting::question(&p);
+                    let trusted = crate::scripting::trusted(self, &p);
+                    let go = move |app: &mut AnyVectorApp| match std::fs::read_to_string(&p) {
                         Ok(src) => {
-                            if let Err(e) = crate::scripting::run_script(self, &src) {
-                                self.info_box("Run Script", &format!("Error: {e}"));
+                            if let Err(e) = crate::scripting::run_script(app, &src) {
+                                app.info_box("Run Script", &format!("Error: {e}"));
                             }
                         }
-                        Err(e) => self.info_box("Run Script", &e.to_string()),
+                        Err(e) => app.info_box("Run Script", &e.to_string()),
+                    };
+                    if trusted {
+                        go(self);
+                    } else {
+                        crate::dialogs::ask_first(self, "Run Script", question, go);
                     }
                 }
             }
@@ -2730,6 +3122,7 @@ impl AnyVectorApp {
             Cmd::RefreshWindow => {
                 for d in self.docs.iter_mut() {
                     d.cache.key = 0;
+                    d.cache.refresh = true;
                 }
                 self.ts.texture_cache.clear();
             }
@@ -2880,6 +3273,8 @@ impl AnyVectorApp {
             Cmd::Nudge(dx, dy) => {
                 if self.tool == ToolId::Shape && self.doc().is_some_and(|d| !d.node_sel.is_empty() || crate::tools::selected_segment(d).is_some()) {
                     crate::tools::nudge_nodes(self, Vec2::new(dx, dy));
+                } else if let Some(d) = self.doc_mut().filter(|d| !crate::guides::selected(d).is_empty()) {
+                    crate::guides::nudge(d, Vec2::new(dx, dy));
                 } else {
                     self.transform_sel("Nudge", |_| Affine::translate((dx, dy)));
                 }

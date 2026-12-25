@@ -180,6 +180,24 @@ fn captions_are_in_the_programs_languages() {
     assert_eq!(keys.keys().filter(|k| k.starts_with("Comment[")).count(), languages);
 }
 
+/// AnyVector's drawings and templates have the extensions of CorelDRAW's, but CorelDRAW does not open them (#197): the type
+/// that both have names both, in every language, and the descriptions say it before AnyVector is installed.
+#[test]
+fn own_files_are_not_called_coreldraws() {
+    let text = file("mime.xml");
+    let doc = roxmltree::Document::parse(&text).unwrap();
+    let template = doc.descendants().find(|n| n.attribute("type") == Some(mime_of("cdrt"))).unwrap();
+    let names: Vec<&str> = template.children().filter(|n| n.has_tag_name("comment")).filter_map(|n| n.text()).collect();
+    assert!(vector_io::OPEN_TYPES.iter().any(|t| t.name.contains(names[0])), "{} is not what File > Open calls it", names[0]);
+    for name in names {
+        assert!(name.contains("AnyVector") && name.contains("CorelDRAW"), "{name}");
+    }
+    for text in [file("metainfo.xml"), read("packaging/linux/control.in")] {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(text.contains(".cdr files in") && text.contains("which CorelDRAW cannot open") && text.contains("CMX cop"), "{text}");
+    }
+}
+
 #[test]
 fn icons_are_drawn_in_their_sizes() {
     let id = app_id();

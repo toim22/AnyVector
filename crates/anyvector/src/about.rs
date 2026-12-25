@@ -84,10 +84,12 @@ pub fn about(app: &mut AnyVectorApp, ctx: &egui::Context) {
         p.text(pos2(sid.left() + 8.0, sid.center().y), Align2::LEFT_CENTER, "Source ID:", f.clone(), theme::TEXT());
         p.text(pos2(sid.left() + 84.0, sid.center().y), Align2::LEFT_CENTER, SOURCE_ID, f, theme::TEXT());
         // buttons
-        let y = b.top() + 313.0;
-        sysinfo = button_at(ui, Rect::from_min_size(pos2(b.left() + 5.0, y), vec2(118.0, 25.0)), "System Info...", false);
-        legal = button_at(ui, Rect::from_min_size(pos2(b.left() + 135.0, y), vec2(130.0, 25.0)), "Legal Notices...", false);
-        close = button_at(ui, Rect::from_min_size(pos2(b.right() - 85.0, y), vec2(82.0, 25.0)), "Close", true);
+        crate::dialogs::footer(ui, 32.0, |ui| {
+            let b = ui.max_rect();
+            sysinfo = button_at(ui, Rect::from_min_size(pos2(b.left() + 5.0, b.top()), vec2(118.0, 25.0)), "System Info...", false);
+            legal = button_at(ui, Rect::from_min_size(pos2(b.left() + 135.0, b.top()), vec2(130.0, 25.0)), "Legal Notices...", false);
+            close = button_at(ui, Rect::from_min_size(pos2(b.right() - 85.0, b.top()), vec2(82.0, 25.0)), "Close", true);
+        });
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             close = true;
         }
@@ -138,9 +140,11 @@ pub fn system_info(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
             });
         });
-        let y = b.bottom() - 25.0;
-        close = button_at(ui, Rect::from_min_size(pos2(b.left() + 133.0, y), vec2(80.0, 24.0)), "Close", true);
-        save = button_at(ui, Rect::from_min_size(pos2(b.left() + 366.0, y), vec2(80.0, 24.0)), "Save", false);
+        crate::dialogs::footer(ui, 25.0, |ui| {
+            let b = ui.max_rect();
+            close = button_at(ui, Rect::from_min_size(pos2(b.left() + 133.0, b.top()), vec2(80.0, 24.0)), "Close", true);
+            save = button_at(ui, Rect::from_min_size(pos2(b.left() + 366.0, b.top()), vec2(80.0, 24.0)), "Save", false);
+        });
     });
     if save {
         if let Some(p) = rfd::FileDialog::new().set_title("Save System Info").add_filter("Text (*.txt)", &["txt"]).set_file_name("System Info.txt").save_file() {
@@ -167,7 +171,10 @@ pub fn legal_notices(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 ui.label(egui::RichText::new(FONT_LICENSE).font(egui::FontId::monospace(11.5)).color(theme::TEXT()));
             });
         });
-        close = button_at(ui, Rect::from_min_size(pos2(b.right() - 85.0, b.bottom() - 25.0), vec2(82.0, 24.0)), "Close", true);
+        crate::dialogs::footer(ui, 25.0, |ui| {
+            let b = ui.max_rect();
+            close = button_at(ui, Rect::from_min_size(pos2(b.right() - 85.0, b.top()), vec2(82.0, 24.0)), "Close", true);
+        });
     });
     if close || dismissed {
         app.dialogs.legal_notices = false;

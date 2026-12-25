@@ -784,7 +784,11 @@ fn extract_svg(text: &str) -> Option<String> {
 }
 
 /// Poll the background request; on success insert the objects into the active document.
-pub fn poll(app: &mut AnyVectorApp) {
+pub fn poll(app: &mut AnyVectorApp, ctx: &egui::Context) {
+    if app.ai.rx.is_some() || app.ai.models.busy || app.ai.checkpoints.busy {
+        // look again soon, and count the seconds
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
     app.ai.models.poll();
     app.ai.checkpoints.poll();
     let Some(rx) = &app.ai.rx else { return };

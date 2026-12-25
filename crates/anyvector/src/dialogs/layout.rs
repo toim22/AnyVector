@@ -1,7 +1,7 @@
 //! The Layout menu dialogs: Insert, Duplicate, Rename, Delete and Go to Page, Page Number
 //! Settings and Border and Grommet.
 
-use super::{button, combo, ok_button, window};
+use super::{button, combo, footer, ok_button, ok_cancel_plain, window};
 use crate::app::AnyVectorApp;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
@@ -41,11 +41,12 @@ pub fn page_number_settings(app: &mut AnyVectorApp, ctx: &egui::Context) {
             combo(ui, "pn_style", &mut st.style, &NUMBER_STYLES, 128.0);
             ui.end_row();
         });
-        ui.add_space(16.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            cancel = button(ui, "Cancel", true);
-            ui.add_space(4.0);
-            ok = ok_button(ui, "OK", true);
+        footer(ui, 40.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                cancel = button(ui, "Cancel", true);
+                ui.add_space(4.0);
+                ok = ok_button(ui, "OK", true);
+            });
         });
     });
     if ok {
@@ -309,7 +310,7 @@ pub struct BorderGrommetState {
     pub opts: BorderGrommet,
 }
 
-pub(crate) fn length(ui: &mut Ui, v: &mut f64, unit: vector_core::Unit, dpi: f64, enabled: bool) {
+pub(crate) fn length(ui: &mut Ui, v: &mut f64, unit: vector_core::Unit, dpi: impl Into<vector_core::units::Measure>, enabled: bool) {
     let k = unit.points_per_unit(dpi).max(1e-9);
     let mut x = *v / k;
     let r = ui.add_enabled(enabled, egui::DragValue::new(&mut x).speed(0.01).range(0.0..=10000.0).max_decimals(unit.decimals()).suffix(format!(" {}", unit.suffix())));
@@ -321,7 +322,7 @@ pub(crate) fn length(ui: &mut Ui, v: &mut f64, unit: vector_core::Unit, dpi: f64
 pub fn border_grommet(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.border_grommet.take() else { return };
     let Some(d) = app.doc() else { return };
-    let (unit, dpi) = (d.doc.settings.unit, d.doc.settings.dpi);
+    let (unit, dpi) = (d.doc.settings.unit, d.doc.settings.measure());
     let has_sel = !d.selection.is_empty();
     let art = if st.opts.selection && has_sel { d.selection_bounds().unwrap_or(d.page_ref().rect()) } else { d.page_ref().rect() };
     let (mut ok, mut cancel, mut reset) = (false, false, false);
@@ -416,13 +417,15 @@ pub fn border_grommet(app: &mut AnyVectorApp, ctx: &egui::Context) {
         });
         ui.add_space(6.0);
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0))).on_hover_text("Help");
-            reset = button(ui, "Reset", true);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                cancel = button(ui, "Cancel", true);
-                ui.add_space(4.0);
-                ok = ok_button(ui, "OK", true);
+        footer(ui, 29.0, |ui| {
+            ui.horizontal(|ui| {
+                super::help_button(ui);
+                reset = button(ui, "Reset", true);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    cancel = button(ui, "Cancel", true);
+                    ui.add_space(4.0);
+                    ok = ok_button(ui, "OK", true);
+                });
             });
         });
     });
@@ -625,15 +628,7 @@ pub fn insert_page(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 (st.w, st.h) = (st.h, st.w);
             }
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    cancel = button(ui, "Cancel", true);
-                    ui.add_space(4.0);
-                    ok = ok_button(ui, "OK", true);
-                });
-            });
-        });
+        (ok, cancel) = ok_cancel_plain(ui, true);
     });
     if ok {
         if let Some(d) = app.doc_mut() {
@@ -680,6 +675,7 @@ fn copy_page(src: &Document, i: usize, contents: bool, dst: &mut Document) -> ve
             l.objects.clear();
         }
     }
+    dst.relink_dimensions(p.layers.iter_mut().flat_map(|l| l.objects.iter_mut()));
     p
 }
 
@@ -707,15 +703,7 @@ pub fn duplicate_page(app: &mut AnyVectorApp, ctx: &egui::Context) {
         ui.add_space(6.0);
         ui.radio_value(&mut st.contents, false, "Copy layer(s) only");
         ui.radio_value(&mut st.contents, true, "Copy layer(s) and their contents");
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    cancel = button(ui, "Cancel", true);
-                    ui.add_space(4.0);
-                    ok = ok_button(ui, "OK", true);
-                });
-            });
-        });
+        (ok, cancel) = ok_cancel_plain(ui, true);
     });
     if ok {
         let cur = st.page;
@@ -783,15 +771,7 @@ pub fn delete_page(app: &mut AnyVectorApp, ctx: &egui::Context) {
             ui.add_enabled(st.through, egui::Label::new("Inclusive"));
         });
         st.to = st.to.max(st.from);
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    cancel = button(ui, "Cancel", true);
-                    ui.add_space(4.0);
-                    ok = ok_button(ui, "OK", true);
-                });
-            });
-        });
+        (ok, cancel) = ok_cancel_plain(ui, true);
     });
     if ok {
         let (a, b) = (st.from.clamp(1, pages) - 1, if st.through { st.to.clamp(st.from, pages) - 1 } else { st.from.clamp(1, pages) - 1 });
@@ -828,15 +808,9 @@ pub fn rename_page(app: &mut AnyVectorApp, ctx: &egui::Context) {
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             ok = true;
         }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    cancel = button(ui, "Cancel", true);
-                    ui.add_space(4.0);
-                    ok |= ok_button(ui, "OK", true);
-                });
-            });
-        });
+        let (o, c) = ok_cancel_plain(ui, true);
+        ok |= o;
+        cancel = c;
     });
     if ok {
         if let Some(d) = app.doc_mut() {
@@ -862,15 +836,7 @@ pub fn goto_page(app: &mut AnyVectorApp, ctx: &egui::Context) {
             ui.add_space(8.0);
             ui.add_sized(vec2(64.0, 22.0), egui::DragValue::new(&mut n).range(1..=total));
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    cancel = button(ui, "Cancel", true);
-                    ui.add_space(4.0);
-                    ok = ok_button(ui, "OK", true);
-                });
-            });
-        });
+        (ok, cancel) = ok_cancel_plain(ui, true);
     });
     if ok {
         if let Some(d) = app.doc_mut() {

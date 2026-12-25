@@ -304,10 +304,10 @@ pub fn gamut_overlay(app: &AnyVectorApp) -> Option<[u8; 4]> {
 /// Export soft proof: the page as PNG, JPG or TIFF in the colors of the proofing environment.
 fn export_proof(app: &mut AnyVectorApp) {
     let Some(d) = app.doc() else { return };
-    let Some(path) = rfd::FileDialog::new().set_title("Export Soft Proof").add_filter("PNG", &["png"]).add_filter("JPG", &["jpg", "jpeg"]).add_filter("TIFF", &["tif", "tiff"]).set_file_name(format!("{} proof.png", d.display_name())).save_file() else { return };
+    let Some(path) = rfd::FileDialog::new().set_title("Export Soft Proof").add_filter("PNG", &["png"]).add_filter("JPG", &["jpg", "jpeg"]).add_filter("TIFF", &["tif", "tiff"]).set_file_name(format!("{} proof.png", d.stem())).save_file() else { return };
     let Some(mut pm) = vector_render::render_page_image(&d.doc, d.page, 150.0, Some(Color::WHITE), None, true) else { return };
     let lut = proof_lut(&app.settings, &d.doc.settings.color);
-    crate::canvas::proof_pixmap(&mut pm, lut.as_deref(), true, None, [0, 0, 0, 0]);
+    crate::canvas::proof_pixmap(&mut pm, None, lut.as_deref(), true, None, [0, 0, 0, 0]);
     let img = image::RgbaImage::from_raw(pm.width(), pm.height(), pm.data().to_vec());
     let ok = img.map(|i| image::DynamicImage::ImageRgba8(i).to_rgb8().save(&path).is_ok()).unwrap_or(false);
     if !ok {

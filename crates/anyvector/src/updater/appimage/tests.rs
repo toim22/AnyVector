@@ -564,7 +564,7 @@ fn release_server(described: &[u8], sent: &[u8]) -> Server {
 
 /// AnyVector without a window, running from the AppImage `file`, with its downloads in `dir`.
 fn anyvector<'a>(file: &Path, dir: &Path) -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();

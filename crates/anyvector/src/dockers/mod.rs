@@ -2,18 +2,19 @@
 //! docker windows, a tab per open docker (`dock` draws them, `layout` says where they sit).
 
 mod arrange;
-mod assets;
+pub(crate) mod assets;
 mod color;
 pub mod coled;
 mod coords;
 mod cstyles;
 mod guides;
-pub use guides::styled_line;
+pub use guides::{guide_label, guide_notes, styled_line};
 mod effects;
 mod extrude;
 /// The Extrude docker's pages, also the Extrude tool's drop-down panels.
 pub(crate) mod extrude_pages {
-    pub(crate) use super::extrude::{bevel_ui, color_ui, lighting_ui, rotation_ui};
+    pub(crate) use super::extrude::{bevel_ui, color_ui, lighting_ui, rotation_ui, type_icon, type_picture, TYPES};
+    pub(crate) use super::textdk::live_key;
 }
 mod find;
 mod fx_dockers;
@@ -240,10 +241,11 @@ pub struct DockerState {
     pub ui: DockerUi,
 }
 
-/// Transient values edited inside dockers (not saved with documents).
 /// One asset in the Export docker: a page or an object with its own format and folder.
 #[derive(Clone, Debug)]
 pub struct ExportItem {
+    /// The drawing it is of (`DocView::group`): ids start at the same number in every one.
+    pub doc: u64,
     pub page: Option<u64>,
     pub object: Option<vector_core::ObjId>,
     pub name: String,
@@ -315,11 +317,12 @@ pub struct DockerUi {
     pub lg_margins_open: bool,
     pub lg_angle_sel: usize,
     pub lg_add_angle: f64,
-    /// Guidelines: 0 Horizontal, 1 Vertical, 2 Angled; x/y; angle; the selected guideline.
+    /// Guidelines: 0 Horizontal, 1 Vertical, 2 Angled; x/y; angle; the selected guideline the
+    /// fields were last filled from, and the ruler origin then.
     pub guide_type: usize,
     pub guide_xy: [f64; 2],
     pub guide_angle: f64,
-    pub guide_sel: Option<usize>,
+    pub guide_shown: Option<(crate::guides::GuideRef, vector_core::Guide, kurbo::Point)>,
     pub join_tolerance: f64,
     /// Join Curves: 0 Extend, 1 Chamfer, 2 Fillet, 3 Bézier curve; the fillet radius.
     pub join_mode: usize,
@@ -344,7 +347,8 @@ pub struct DockerUi {
     pub ex_from_center: bool,
     /// Contour docker settings, and the object they were read from.
     pub contour: vector_core::object::ContourEffect,
-    pub contour_for: Option<vector_core::ObjId>,
+    /// The values `contour` was last set to: with new ones the docker shows those.
+    pub contour_from: Option<vector_core::object::ContourEffect>,
     pub blend_steps: u32,
     /// Blend docker: rotation, loop, accelerations, link, apply to sizing, color direction
     /// (0 direct, 1 clockwise, 2 counterclockwise), more options open; the blend they came from.
@@ -381,8 +385,9 @@ pub struct DockerUi {
     pub export_format: usize,
     /// Export docker items (pages first, then objects).
     pub export_items: Vec<ExportItem>,
+    /// Add Asset with These Settings: the item whose settings the next ones added get.
+    pub export_like: Option<ExportItem>,
     pub script_error: Option<String>,
-    pub link_url: String,
     /// Links and Rollovers: the hotspot cross-hatch and background colors.
     pub hotspot_colors: (vector_core::Color, Option<vector_core::Color>),
     /// Fit Objects to Path options.
@@ -482,7 +487,7 @@ impl Default for DockerUi {
             guide_type: 0,
             guide_xy: [0.0, 0.0],
             guide_angle: 0.0,
-            guide_sel: None,
+            guide_shown: None,
             join_tolerance: 7.2,
             join_mode: 0,
             join_radius: 36.0,
@@ -490,8 +495,8 @@ impl Default for DockerUi {
             corner_kind: 0,
             chamfer: [36.0, 36.0],
             chamfer_lock: true,
-            contour: vector_core::object::ContourEffect { dir: vector_core::object::ContourDir::Inside, steps: 1, offset: 7.2, ..Default::default() },
-            contour_for: None,
+            contour: Default::default(),
+            contour_from: None,
             ex_tab: 0,
             ex_light: 0,
             ex_from_center: false,
@@ -527,8 +532,8 @@ impl Default for DockerUi {
             comment_reply: String::new(),
             export_format: 1,
             export_items: vec![],
+            export_like: None,
             script_error: None,
-            link_url: String::new(),
             hotspot_colors: (vector_core::Color::rgb(230, 30, 40), None),
             fit: vector_core::ops::FitPathOptions::default(),
             objects_filter: String::new(),
@@ -881,12 +886,15 @@ pub(crate) fn color_pick(ui: &mut Ui, id: &str, c: &mut Option<vector_core::Colo
 /// [`color_pick`], `w` points wide (the swatch fills it up to the arrow).
 pub(crate) fn color_pick_w(ui: &mut Ui, id: &str, c: &mut Option<vector_core::Color>, allow_none: bool, enabled: bool, w: f32) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(w, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    // where the box is, for the tests to click it (found by its id)
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique(("color_pick_box", id.to_string())), r));
     let p = ui.painter();
     p.rect_filled(r, 2.0, theme::BUTTON());
     let sw = Rect::from_min_size(r.min + vec2(4.0, 5.0), vec2(w - 22.0, 14.0));
     match c {
         Some(col) => {
-            p.rect_filled(sw, 1.0, Color32::from_rgb(col.r, col.g, col.b));
+            p.rect_filled(sw, 1.0, theme::to_c32(*col));
         }
         None => {
             p.rect_filled(sw, 1.0, Color32::WHITE);
@@ -901,7 +909,7 @@ pub(crate) fn color_pick_w(ui: &mut Ui, id: &str, c: &mut Option<vector_core::Co
         changed = coled::picker(ui, id, c, allow_none);
     });
     if open.is_none() {
-        coled::picker_closed(ui.ctx(), id);
+        changed = coled::picker_closed(ui.ctx(), id, c);
     }
     changed
 }
