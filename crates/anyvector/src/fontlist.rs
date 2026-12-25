@@ -170,6 +170,8 @@ impl Open {
         ui.set_height(self.top(n));
         let (x, y) = (ui.max_rect().x_range(), ui.max_rect().top());
         let row = |o: &Open, i: usize| Rect::from_x_y_ranges(x, y + o.top(i)..=y + o.top(i) + ROW);
+        // the list is about to scroll: these rows may not be the ones that stay on screen
+        let moving = self.reveal.is_some();
         if let Some((i, at)) = self.reveal.filter(|_| !ui.is_sizing_pass()) {
             ui.scroll_to_rect(row(self, i), at);
             self.reveal = None;
@@ -198,9 +200,12 @@ impl Open {
         s.renew(ui.ctx());
         let pictures: Vec<Option<Picture>> = on_screen.iter().map(|(i, _)| s.made.get(self.name(*i)).cloned().flatten()).collect();
         s.wanted = on_screen.iter().map(|(i, _)| self.fonts[self.rows[*i]].clone()).collect();
-        let work = !s.busy && s.next().is_some();
+        let work = !moving && !s.busy && s.next().is_some();
         s.busy |= work;
         drop(s);
+        if moving {
+            ui.ctx().request_repaint();
+        }
         if work {
             let ctx = ui.ctx().clone();
             std::thread::spawn(move || make_samples(ctx, samples));
@@ -519,6 +524,14 @@ pub fn samples_made(ctx: &Context) -> Option<usize> {
     let s = Samples::of(ctx);
     let s = lock(&s);
     (!s.busy && s.next().is_none()).then_some(s.made.len())
+}
+
+/// Whether the font `name` has been drawn (or tried).
+#[cfg(test)]
+pub fn sample_made(ctx: &Context, name: &str) -> bool {
+    let s = Samples::of(ctx);
+    let s = lock(&s);
+    s.made.contains_key(name)
 }
 
 #[cfg(test)]

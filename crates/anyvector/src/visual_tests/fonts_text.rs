@@ -385,6 +385,23 @@ fn only_the_fonts_on_screen_are_drawn() {
     assert_eq!(samples(&mut h), more);
 }
 
+/// A list that opens at a font far down doesn't draw the ones at its top on the way there.
+#[test]
+fn the_top_of_the_list_is_not_drawn_on_the_way_to_the_font_in_use() {
+    let names: Vec<String> = vector_core::text::fonts().lock().font_list().iter().map(|f| f.name.clone()).collect();
+    // both ends of the list are never on screen together with this many
+    if names.len() < 45 {
+        return;
+    }
+    let last = names.last().unwrap();
+    let (mut h, _) = two_texts(last);
+    open_list(&mut h, BOX);
+    samples(&mut h);
+    assert!(crate::fontlist::sample_made(&h.ctx, last), "the font in use is not on screen");
+    let top: Vec<&String> = names[..20].iter().filter(|n| crate::fontlist::sample_made(&h.ctx, n)).collect();
+    assert!(top.is_empty(), "drawn for nothing: {top:?}");
+}
+
 /// The list of the Text docker shows the texts in the font pointed at too, and a docker that goes
 /// away brings them back.
 #[test]
