@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	Välj din molnsynkroniserin
 The file {} no longer exists.	Filen {} finns inte längre.
 the cloud folder	molnmappen
 Templates	Mallar
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW-mall (*.cdrt;*.cdt)
 Template saved	Mallen sparades
 Save As Template	Spara som mall
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	TWAIN-källor stöds inte. Välj Välj WIA-källa: skannrar och kameror med WIA-drivrutin hämtas via Windows Image Acquisition.
@@ -2879,7 +2878,6 @@ Get Started	Kom igång
 What's New	Nyheter
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	Menyer, snabbmenyer, verktygsfält, verktygslådan och alla egenskapsfält följer referenslayouten
 The Welcome Screen with Get Started, Workspace and What's New	Välkomstskärmen med Kom igång, Arbetsyta och Nyheter
-CDR drawing format (.cdr); the older .vct format still opens	Ritformatet CDR (.cdr). Det äldre formatet .vct kan fortfarande öppnas
 PDF, SVG and bitmap export	Export till PDF, SVG och bitmapp
 PowerTRACE bitmap tracing	Bitmappsspårning med PowerTRACE
 Scripting with recording	Skript med inspelning
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	Dra från ett objekt för att extrudera det
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	Klicka på ett objekt och välj sedan en genomskinlighetstyp i egenskapsfältet. Dra för att ange en toningsgenomskinlighet
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	Klicka för att hämta prov på en färg och klicka sedan på ett objekt för att tillämpa den (Shift+klick tillämpar på konturen)
 Click an object to copy its properties, then click other objects to apply them	Klicka på ett objekt för att kopiera dess egenskaper och klicka sedan på andra objekt för att tillämpa dem
-Click an object to select it; drag to set a gradient fill	Klicka på ett objekt för att markera det. Dra för att ange en toningsfyllning
 Click an object to create a mesh; click a patch and choose a color from the palette	Klicka på ett objekt för att skapa ett nät. Klicka på ett område och välj en färg i paletten
 Click inside an enclosed area to create a filled object	Klicka inuti ett slutet område för att skapa ett fyllt objekt
 Drag to paint with realistic brush strokes	Dra för att måla med realistiska penseldrag
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	inte en CorelDRAW-ritning
 the CorelDRAW drawing is empty or damaged	CorelDRAW-ritningen är tom eller skadad
 the CorelDRAW drawing has no pages	CorelDRAW-ritningen har inga sidor
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW-mall (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} öppnades med följande skillnader från originalet:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	Utelämnat: {} objekt av en typ som AnyVector ännu inte kan läsa (typ {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	Strukturen "{}" finns inte i CorelDRAW:s strukturbibliotek, så den visas som en enkel struktur ({} fyllningar)
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - CorelDRAW-kompatibel kopia (*.cmx)
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format, kopia (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics, kopia (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile, kopia (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector-filer i .cdr-format öppnas i AnyVector. Spara som CMX, PDF, SVG eller EMF för att öppna dem i CorelDRAW.
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	Välj CorelDRAWs egen version för CorelDRAW (nytt: kontrollera filen där) eller spara som CMX, PDF, SVG eller EMF.
 Saves a copy for other programs. The drawing keeps its own file.	Sparar en kopia för andra program. Teckningen behåller sin egen fil.
 Saving a .cdr drawing that CorelDRAW cannot open	Spara en .cdr-teckning som CorelDRAW inte kan öppna
 Remind me that CorelDRAW cannot open AnyVector .cdr files	Påminn mig om att CorelDRAW inte kan öppna AnyVector-filer i .cdr-format
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW kan inte öppna den här filen: AnyVector-filer i .cdr-format öppnas i AnyVector.
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	Om du vill öppna teckningen i CorelDRAW väljer du Arkiv ▸ Spara som och sedan CMX (kompatibel med CorelDRAW), PDF, SVG eller EMF.
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	Den här anteckningen visas bara en gång. Slå på den igen under Verktyg ▸ Alternativ ▸ AnyVector ▸ Spara.
 {} was saved with these differences from the drawing:	{} sparades med följande skillnader från teckningen:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} har inte skrivits av AnyVector eller CorelDRAW, eller så är den skadad.
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	Om den kommer från ett annat program öppnar du i stället en PDF-, SVG- eller EPS-kopia av den.
@@ -5752,3 +5745,167 @@ Click a node of the start object	Klicka på en nod i startobjektet
 Click the matching node of the end object	Klicka på motsvarande nod i slutobjektet
 Child {}{} on {}	Underordnat objekt: {}{} på {}
 Tracing the bitmap... {}%	Bitmappen spåras... {}%
+Not available yet	Inte tillgängligt ännu
+Asked for the first time it is needed	Efterfrågas första gången den behövs
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	Mappen {} saknas eller kan inte öppnas. AnyVector använder {} tills den är tillbaka.
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	Mappen {} saknas eller kan inte öppnas. AnyVector frågar efter en mapp när en behövs.
+The settings could not be saved: what you change lasts until AnyVector closes.	Det gick inte att spara inställningarna: det du ändrar gäller tills AnyVector stängs.
+The name of this folder can't be kept in the settings. Choose another folder.	Den här mappens namn kan inte sparas i inställningarna. Välj en annan mapp.
+More items	Visa fler
+Nothing would be left, so nothing was changed	Inget skulle bli kvar, så inget har ändrats
+The parts of a blend can't be shaped on their own: break the blend apart first	Delarna i en övertoning kan inte formas var för sig: dela upp övertoningen först
+The object clicked isn't in the same group as the selected one	Objektet som klickades finns inte i samma grupp som det markerade
+&Break Contour Apart	&Dela upp konturering
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector sparar teckningar i ett eget .cdr-format som CorelDRAW inte kan öppna.
+For CorelDRAW, save a CMX copy next to the drawing.	Spara en CMX-kopia bredvid teckningen för CorelDRAW.
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	Skicka en CMX-kopia om teckningen är till någon som använder CorelDRAW.
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	Kopian har alla sidor med deras former, färger och konturer. Text blir kurvor. Bitmappar och genomskinlighet utelämnas.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} sparades av CorelDRAW. Om AnyVector ersätter filen kan CorelDRAW inte längre öppna den.
+Don't show this again	Visa inte igen
+Save CMX Copy	Spara CMX-kopia
+Send CMX Copy	Skicka CMX-kopia
+Send Drawing	Skicka teckning
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector- eller CorelDRAW-teckning (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector- eller CorelDRAW-mall (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector-mall (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	AnyVectors eget ritformat (.cdr) och CMX-kopior som CorelDRAW öppnar
+Effects were converted to curves.	Effekterna konverterades till kurvor.
+Elliptical, conical and rectangular fountain fills may look different.	Elliptiska, koniska och rektangulära toningsfyllningar kan se annorlunda ut.
+Painterly brush strokes were replaced by plain outlines.	Målarpenseldrag ersattes med vanliga konturer.
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	Dra på ett objekt för att ange en toningsfyllning. Dubbelklicka på linjen för att lägga till en färgnod, dubbelklicka på en nod för att ta bort den. Ctrl begränsar vinkeln
+The first and the last color of a fountain fill can't be removed.	Den första och den sista färgen i en toningsfyllning kan inte tas bort.
+Rotate Guideline	Rotera stödlinje
+{} guidelines selected	{} stödlinjer markerade
+2 Points	2 punkter
+Angle and 1 Point	Vinkel och 1 punkt
+Guideline color:	Stödlinjefärg:
+Preset guideline color:	Färg på förinställda stödlinjer:
+One inch margins	En tums marginaler
+Bleed area	Utfallsområde
+Page borders	Sidkanter
+Printable area	Utskrivbart område
+Three column newsletter	Nyhetsbrev med tre kolumner
+Basic grid	Enkelt rutnät
+Upper left grid	Rutnät överst till vänster
+(Perspective)	(Perspektiv)
+Perspectives:	Perspektiv:
+Edit Perspective	Redigera perspektiv
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	Stycketext, tabeller, symboler, övertoningar, måttlinjer och kopplingslinjer kan inte läggas i perspektiv.
+Drawing Scale	Ritskala
+Drawing Scale/Resolution	Ritskala/upplösning
+Drawing scale/resolution	Ritskala/upplösning
+Pixels have no drawing scale: choose another drawing unit to use one.	Pixlar har ingen ritskala: välj en annan ritenhet för att använda en.
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	Välj en skala eller skriv en egen, sidan först: 1:75, 5 cm = 1 m eller 1/4" = 1'.
+No matching fonts	Inga matchande teckensnitt
+Send to Cutter...	Skicka till skärplotter...
+Send to Cutter	Skicka till skärplotter
+Send the lines of the drawing to a vinyl cutter or plotter	Skicka ritningens linjer till en skärplotter eller plotter
+Cutter	Skärplotter
+Cutter:	Skärplotter:
+Job	Jobb
+Connection	Anslutning
+Connection:	Anslutning:
+Cut:	Skär:
+Cut contour lines	Skärkonturlinjer
+Fill type:	Fyllningstyp:
+Outlines only	Endast konturer
+Filled objects as outlines	Fyllda objekt som konturer
+Gap:	Mellanrum:
+Text is cut as curves. Bitmaps are left out.	Text skärs som kurvor. Bitmappar utelämnas.
+Blade offset:	Knivoffset:
+Overcut:	Överskärning:
+Cut inner shapes first	Skär inre former först
+Speed:	Hastighet:
+Force:	Knivtryck:
+Plotter default	Plotterns standard
+Curve resolution:	Kurvupplösning:
+Plotter units:	Plotterenheter:
+per inch	per tum
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	Kniven går förbi hörnet med knivoffseten och vrids där. Låt offseten vara 0 om skärplottern gör detta själv.
+(no printer)	(ingen skrivare)
+The cutter gets the job as it is, not through its printer driver.	Skärplottern får jobbet som det är, inte via sin skrivardrivrutin.
+Port:	Port:
+Baud rate:	Baudhastighet:
+Parity:	Paritet:
+Handshake:	Flödeskontroll:
+No parity	Ingen paritet
+Even parity	Jämn paritet
+Odd parity	Udda paritet
+Hardware (RTS/CTS)	Maskinvara (RTS/CTS)
+Software (XON/XOFF)	Programvara (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 databitar, 1 stoppbit. Skärplottern måste vara inställd på samma värden.
+Address:	Adress:
+Device file:	Enhetsfil:
+Device file	Enhetsfil
+Printer	Skrivare
+Serial port	Serieport
+Network	Nätverk
+Plotter file (*.plt)	Plotterfil (*.plt)
+You choose the file each time you send.	Du väljer filen varje gång du skickar.
+(none found)	(inget hittades)
+There is nothing to cut.	Det finns inget att skära.
+Cut length:	Skärlängd:
+Without cutting:	Utan att skära:
+Stop	Stoppa
+Set up the connection of the cutter first.	Ställ först in skärplotterns anslutning.
+Stopping...	Stoppar...
+Waiting for "{}"...	Väntar på "{}"...
+Sending to "{}"...	Skickar till "{}"...
+Sent to "{}".	Skickat till "{}".
+Stopped sending to "{}".	Sändningen till "{}" stoppades.
+Delete the settings of "{}"?	Ta bort inställningarna för "{}"?
+The job could not be sent.	Jobbet kunde inte skickas.
+The connection to the cutter was lost:	Anslutningen till skärplottern bröts:
+The file could not be written:	Filen kunde inte skrivas:
+There is no "{}" in the network:	Det finns ingen "{}" i nätverket:
+No answer from "{}". Is the cutter switched on and in the same network?	Inget svar från "{}". Är skärplottern på och i samma nätverk?
+There is no "{}" on this computer. Is the cutter connected and switched on?	Det finns ingen "{}" på den här datorn. Är skärplottern ansluten och på?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	Du har inte behörighet att använda "{}". Lägg till din användare i gruppen "{}" och logga sedan ut och in igen.
+"{}" could not be opened:	"{}" kunde inte öppnas:
+Another program is using "{}".	Ett annat program använder "{}".
+Toggle View	Växla visningsläge
+Quick Dimensions	Snabbmått
+Divide Rectangle	Dela rektangel
+The spacing leaves no room for the rectangles.	Avståndet lämnar ingen plats för rektanglarna.
+Area:	Area:
+Outline length:	Konturlängd:
+Distribute Left	Fördela vänsterkanter
+Distribute Centers Horizontally	Fördela mittpunkter vågrätt
+Distribute Right	Fördela högerkanter
+Distribute Spacing Horizontally	Fördela avstånd vågrätt
+Distribute Top	Fördela överkanter
+Distribute Centers Vertically	Fördela mittpunkter lodrätt
+Distribute Bottom	Fördela nederkanter
+Distribute Spacing Vertically	Fördela avstånd lodrätt
+Gift Voucher Card	Vikt presentkort
+Folded Card	Vikt kort
+4 Gift Vouchers	4 presentkort
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Fyra A5-sidor med rubrik och rader för värdet, namnen och datumet. Skriv ut dubbelsidigt på ett A4-ark, vänt längs kortsidan, och vik det en gång.
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Fyra tomma A5-sidor. Skriv ut dubbelsidigt på ett A4-ark, vänt längs kortsidan, och vik det en gång.
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	Fyra A6-presentkort på ett A4-ark, med beskärningsmärken för de två snitten.
+Back and Front	Baksida och framsida
+Inside Pages	Insidor
+Gift Voucher	Presentkort
+Value:\nTo:\nFrom:\nValid until:	Värde:\nTill:\nFrån:\nGiltigt till:
+Opening {}...	Öppnar {}...
+the file is damaged	filen är skadad
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector kan inte öppna sitt fönster på den här datorn. En nyare drivrutin för grafikkortet kan hjälpa.
+&Break Extrude Group Apart	&Dela upp extruderingsgrupp
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	Dra från ett objekt för att extrudera det. Dra x:et för att flytta flyktpunkten och reglaget för att ändra djupet. Klicka på objektet igen för att vrida extruderingen
+Open File	Öppna fil
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} kan innehålla ett program. Öppna filen bara om du litar på den som gjorde ritningen.
+Do you want to open it?	Vill du öppna filen?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 och senare (experimentell)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW visar {} med följande skillnader från teckningen:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	Delen för CorelDRAW kunde inte skapas: CorelDRAW kommer inte att öppna den här filen.
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	Detta blev bitmappar: skuggor och inre skuggor, linser, fasningar, bitmappseffekter, penseldrag, mönster- och nätfyllningar, vissa toningsfyllningar och genomskinligheter.
+Merge modes were left out.	Sammanslagningslägen utelämnades.
+Hidden objects were left out.	Dolda objekt utelämnades.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} sparades av CorelDRAW. Om AnyVector ersätter filen får CorelDRAW texten som kurvor och effekterna som bitmappar, och det som AnyVector inte känner till i den går förlorat.
+Master layers became layers of each page.	Huvudlager blev lager på varje sida.
+Spot colors became plain colors.	Dekorfärger blev vanliga färger.
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	Länkar, kommentarer, objektdata, sidnamn och vilka enskilda objekt som är låsta eller inte skrivs ut utelämnades.
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	CorelDRAW har sparat teckningen efter AnyVector. Det som konverterades för CorelDRAW (text till kurvor, effekter till bitmappar) förblir så, och det som utelämnades (dolda objekt, länkar, kommentarer, objektdata, sidnamn) är förlorat.
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	CorelDRAW har sparat {} sedan filen öppnades här. Om AnyVector ersätter den går det som CorelDRAW sparade förlorat.
+CorelDRAW will not open the new file.	CorelDRAW kommer inte att öppna den nya filen.
+{} is outside the Scripts folder. Do you want to run it?	{} ligger utanför mappen Scripts. Vill du köra det?

@@ -322,7 +322,10 @@ pub fn edit_pattern(app: &mut AnyVectorApp, fill: &PatternFill) {
         }
     };
     let mut doc = Document::new(w.max(1.0), h.max(1.0));
-    doc.settings.unit = src.doc.settings.unit;
+    // lengths read as in the drawing the pattern belongs to
+    let from = &src.doc.settings;
+    (doc.settings.unit, doc.settings.dpi) = (from.unit, from.dpi);
+    (doc.settings.drawing_scale, doc.settings.drawing_scale_name) = (from.drawing_scale, from.drawing_scale_name.clone());
     // the bitmaps and pattern tiles of the source document, so the pattern's objects find
     // theirs; new ids stay clear of the ids the source document gives out meanwhile
     doc.images = src.doc.images.clone();
@@ -346,7 +349,7 @@ pub fn edit_pattern(app: &mut AnyVectorApp, fill: &PatternFill) {
     }
     let mut dv = crate::docview::DocView::new(doc, np.name.clone(), app.settings.undo_levels);
     dv.pattern = Some(crate::docview::PatternLink { group, image, tile });
-    dv.view_mode = crate::docview::ViewMode::PatternPreview;
+    dv.set_view_mode(crate::docview::ViewMode::PatternPreview);
     app.push_doc(dv);
 }
 
@@ -357,7 +360,7 @@ pub fn apply_pattern_doc(app: &mut AnyVectorApp, i: usize) {
     if !app.docs[i].history.is_modified() {
         return;
     }
-    let pd = &app.docs[i].doc;
+    let pd = &app.doc_to_save(i).into_owned();
     if let Some(tile) = link.tile {
         // a pattern made of objects: they go back into its tile, which draws every fill
         // that uses it again
@@ -434,7 +437,8 @@ pub fn qr_object(doc: &mut Document, text: &str, at: Point, size: f64) -> Option
 /// Re-make a QR code after its text changed, keeping its place and size.
 pub fn set_qr_text(doc: &mut Document, id: ObjId, text: &str) {
     let Some(o) = doc.find(id) else { return };
-    let b = o.bounds();
+    // (its perspective is laid over the new one)
+    let b = o.flat_bounds();
     let Some(bp) = codes::qr_path(text, b.width().max(b.height()).max(1.0)) else { return };
     if let Some(o) = doc.find_mut(id) {
         o.kind = ObjKind::Path(NodePath::from_bez(&bp));
@@ -567,6 +571,23 @@ pub struct SymbolEdit {
     pub instance: ObjId,
     pub transform: Affine,
     pub ids: Vec<ObjId>,
+    /// The id of the page the objects are on, and the first id given out since the editing began: what is drawn
+    /// there meanwhile belongs to the symbol too.
+    pub page: u64,
+    pub first_new: ObjId,
+}
+
+impl SymbolEdit {
+    /// The objects that go into the symbol, in stacking order.
+    pub fn members(&self, doc: &Document) -> Vec<ObjId> {
+        let mut v = vec![];
+        for (i, p) in doc.pages.iter().enumerate() {
+            for l in p.layers.iter().filter(|l| p.id == self.page || (i == 0 && l.master != 0)) {
+                v.extend(l.objects.iter().map(|o| o.id).filter(|id| *id >= self.first_new));
+            }
+        }
+        v
+    }
 }
 
 pub fn selected_symbol(app: &AnyVectorApp) -> Option<(ObjId, u64)> {
@@ -588,6 +609,7 @@ pub fn edit_master(app: &mut AnyVectorApp) {
     let Some(tr) = d.doc.find(inst).map(|o| o.transform) else { return };
     let (page, layer) = d.active_loc();
     let mut ids = vec![];
+    let (page_id, first_new) = (d.doc.pages[page].id, d.doc.next_id_value());
     d.modify("Edit Symbol", |doc, sel| {
         if let Some(o) = doc.find_mut(inst) {
             o.visible = false;
@@ -603,40 +625,61 @@ pub fn edit_master(app: &mut AnyVectorApp) {
     });
     d.focus = ids.clone();
     d.cache.key = 0;
-    d.symbol_edit = Some(SymbolEdit { symbol: sid, instance: inst, transform: tr, ids });
+    d.symbol_edit = Some(SymbolEdit { symbol: sid, instance: inst, transform: tr, ids, page: page_id, first_new });
 }
 
 pub fn finish_symbol(app: &mut AnyVectorApp) {
+    // what was begun inside the symbol goes into it finished
+    let begun = |d: &crate::docview::DocView| {
+        let first = d.symbol_edit.as_ref().map(|se| se.first_new)?;
+        Some((d.symmetry_edit.as_ref().is_some_and(|e| e.first_new >= first), d.persp_edit.as_ref().is_some_and(|e| e.started >= first)))
+    };
+    let (symmetry, persp) = app.doc().and_then(begun).unwrap_or_default();
+    if symmetry {
+        super::symmetry::finish_symmetry(app);
+    }
+    if persp {
+        super::symmetry::finish_perspective(app);
+    }
     let Some(d) = app.doc_mut() else { return };
-    let Some(se) = d.symbol_edit.take() else { return };
-    let focus = std::mem::take(&mut d.focus);
+    let Some(se) = d.symbol_edit.clone() else { return };
+    // (the step keeps what is open, for Undo)
     d.modify("Finish Editing Symbol", |doc, sel| {
-        // the objects being edited, plus any drawn while editing
-        let ids: Vec<ObjId> = se.ids.iter().chain(focus.iter()).copied().filter(|id| doc.find(*id).is_some()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        let inv = se.transform.inverse();
-        // keep the stacking order: find every object before removing any
-        let mut objs: Vec<_> = ids.iter().filter_map(|id| doc.find(*id).cloned().map(|o| (doc.locate(*id), o))).collect();
-        for id in &ids {
-            doc.remove(*id);
-        }
-        objs.sort_by_key(|(at, _)| *at);
-        if !objs.is_empty() {
-            if let Some(def) = doc.symbols.iter_mut().find(|s| s.id == se.symbol) {
-                def.objects = objs
-                    .into_iter()
-                    .map(|(_, mut o)| {
-                        o.apply_transform(inv);
-                        o
-                    })
-                    .collect();
-            }
-        }
-        if let Some(o) = doc.find_mut(se.instance) {
-            o.visible = true;
-        }
+        put_symbol_back(doc, &se);
         *sel = vec![se.instance];
     });
+    d.symbol_edit = None;
+    d.focus.clear();
     d.cache.key = 0;
+}
+
+/// The objects of the symbol being edited go back into it.
+pub(crate) fn put_symbol_back(doc: &mut Document, se: &SymbolEdit) {
+    if let Some(o) = doc.find_mut(se.instance) {
+        o.visible = true;
+    }
+    // (they stay on the page when the symbol was deleted meanwhile)
+    if !doc.symbols.iter().any(|s| s.id == se.symbol) {
+        return;
+    }
+    let inv = se.transform.inverse();
+    // (an instance of the symbol itself can't go into it: it stays on the page)
+    let objs: Vec<Object> = se.members(doc).into_iter().filter_map(|id| doc.find(id).cloned()).filter(|o| !doc.holds_symbol(o, se.symbol)).collect();
+    if objs.is_empty() {
+        return;
+    }
+    for o in &objs {
+        doc.remove(o.id);
+    }
+    if let Some(def) = doc.symbols.iter_mut().find(|s| s.id == se.symbol) {
+        def.objects = objs
+            .into_iter()
+            .map(|mut o| {
+                o.apply_transform(inv);
+                o
+            })
+            .collect();
+    }
 }
 
 /// The symbol library format of Export Library: the symbols and the images they use.
@@ -667,11 +710,11 @@ pub fn import_library(app: &mut AnyVectorApp) {
         Ok(syms) => {
             if let Some(d) = app.doc_mut() {
                 d.modify("Import Library", |doc, _| {
-                    for s in syms {
+                    for s in &syms {
                         if doc.symbols.iter().any(|x| x.name == s.name && x.link.as_deref() == Some(link.as_str())) {
                             continue;
                         }
-                        add_linked_symbol(doc, &s, &link);
+                        add_linked_symbol(doc, s, &syms, &link);
                     }
                 });
             }
@@ -680,22 +723,53 @@ pub fn import_library(app: &mut AnyVectorApp) {
     }
 }
 
-/// Add a library's symbol to the document, linked to the library; gives its id.
-pub fn add_linked_symbol(doc: &mut vector_core::Document, s: &SymbolDef, link: &str) -> u64 {
-    let mut objs = s.objects.clone();
-    for o in objs.iter_mut() {
-        doc.reassign_ids(o);
-    }
+/// Add a symbol of the library `lib` to the document, linked to the library, with the symbols in it; gives its id.
+pub fn add_linked_symbol(doc: &mut Document, s: &SymbolDef, lib: &[SymbolDef], link: &str) -> u64 {
     let id = doc.new_id();
-    doc.symbols.push(SymbolDef { id, name: s.name.clone(), objects: objs, link: Some(link.to_string()) });
+    doc.symbols.push(SymbolDef { id, name: s.name.clone(), objects: vec![], link: Some(link.to_string()) });
+    put_linked_objects(doc, id, s, lib, link);
     id
 }
 
-/// The folder of the local symbol libraries (%APPDATA%\AnyVector\Symbols).
+/// Gives the document's symbol `id` the objects of the symbol `s` of the library `lib`. The symbols in it have other
+/// ids in the document: those already linked to the library are used, the others come along.
+fn put_linked_objects(doc: &mut Document, id: u64, s: &SymbolDef, lib: &[SymbolDef], link: &str) {
+    let mut objs = s.objects.clone();
+    let mut inside = std::collections::HashMap::new();
+    for o in &objs {
+        o.walk(&mut |x| {
+            if let ObjKind::Symbol(sid) = x.kind {
+                inside.insert(sid, 0);
+            }
+        });
+    }
+    for (sid, to) in inside.iter_mut() {
+        *to = match lib.iter().find(|d| d.id == *sid) {
+            Some(d) => match doc.symbols.iter().find(|x| x.name == d.name && x.link.as_deref() == Some(link)) {
+                Some(x) => x.id,
+                None => add_linked_symbol(doc, d, lib, link),
+            },
+            // (the library doesn't have it: not some other symbol of the drawing)
+            None => doc.new_id(),
+        };
+    }
+    for o in objs.iter_mut() {
+        doc.reassign_ids(o);
+        o.walk_mut(&mut |x| {
+            if let ObjKind::Symbol(sid) = &mut x.kind {
+                *sid = inside[sid];
+            }
+        });
+    }
+    if let Some(x) = doc.symbols.iter_mut().find(|x| x.id == id) {
+        x.objects = objs;
+    }
+    doc.drop_symbol_cycles();
+}
+
+/// The folder of the local symbol libraries (%APPDATA%\AnyVector\Symbols, or the one of File Locations).
 pub fn symbols_dir() -> std::path::PathBuf {
-    let d = crate::settings::config_dir().join("Symbols");
-    let _ = std::fs::create_dir_all(&d);
-    d
+    crate::locations::dir(crate::locations::Place::Symbols)
 }
 
 /// Read a symbol library written by Export Library.
@@ -742,19 +816,13 @@ pub fn update_from_link(app: &mut AnyVectorApp) {
             return;
         }
     };
-    let Some(s) = src.into_iter().find(|s| s.name == def.name) else {
+    let Some(s) = src.iter().find(|s| s.name == def.name) else {
         app.dialogs.message_box = Some(("Update from Link".into(), format!("The library {link} has no symbol named \u{201c}{}\u{201d}.", def.name)));
         return;
     };
     if let Some(d) = app.doc_mut() {
         d.modify("Update from Link", |doc, _| {
-            let mut objs = s.objects.clone();
-            for o in objs.iter_mut() {
-                doc.reassign_ids(o);
-            }
-            if let Some(x) = doc.symbols.iter_mut().find(|x| x.id == sid) {
-                x.objects = objs;
-            }
+            put_linked_objects(doc, sid, s, &src, &link);
         });
         d.cache.key = 0;
     }
@@ -896,14 +964,15 @@ pub fn edit_rollover(app: &mut AnyVectorApp) {
 
 pub fn finish_rollover(app: &mut AnyVectorApp) {
     let Some(d) = app.doc_mut() else { return };
-    let Some(id) = d.rollover_edit.take() else { return };
-    d.focus.clear();
+    let Some(id) = d.rollover_edit else { return };
     d.modify("Finish Editing Rollover", |doc, sel| {
         if let Some(o) = doc.find_mut(id) {
             set_rollover_state(o, 0);
         }
         *sel = vec![id];
     });
+    d.rollover_edit = None;
+    d.focus.clear();
     d.cache.key = 0;
 }
 

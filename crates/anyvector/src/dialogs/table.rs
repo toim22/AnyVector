@@ -2,7 +2,7 @@
 //! Insert Rows, Insert Columns and Split Cells.
 
 use super::layout::{length, rrow};
-use super::{button, ok_button, ok_cancel_row, window};
+use super::{ok_cancel_row, window};
 use crate::app::AnyVectorApp;
 use egui::{vec2, Color32, Ui};
 use kurbo::Affine;
@@ -100,7 +100,7 @@ fn separator_radios(ui: &mut Ui, sep: &mut u8, user: &mut String, user_label: &s
 
 pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.table.take() else { return };
-    let (unit, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((vector_core::Unit::Inches, 300.0));
+    let (unit, dpi) = crate::lengths::world(app);
     let ((ok, cancel), dismissed) = match &mut st {
         TableDialog::Create { rows, cols, height, width } => {
             window(ctx, "table_create", "Create New Table", vec2(240.0, 230.0), |ui| {
@@ -140,17 +140,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
                     ui.add_space(8.0);
                     ui.add_sized(vec2(78.0, 22.0), egui::DragValue::new(count).range(2..=99));
                 });
-                let (mut o, mut c) = (false, false);
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            c = button(ui, "Cancel", true);
-                            ui.add_space(4.0);
-                            o = ok_button(ui, "OK", true);
-                        });
-                    });
-                });
-                (o, c)
+                super::ok_cancel_plain(ui, true)
             })
         }
         TableDialog::TextToTable { sep, user } => {
@@ -244,7 +234,7 @@ fn apply(app: &mut AnyVectorApp, st: &TableDialog) {
             let Some(d) = app.doc_mut() else { return };
             d.modify("Convert Text to Table", |doc, sel| {
                 let Some(o) = doc.find(id) else { return };
-                let b = doc.bounds_of(o);
+                let b = doc.own_bounds(o);
                 let cells = text_cells(&txt.content, sep, &user);
                 let (rows, cols) = (cells.len().max(1), cells.iter().map(|r| r.len()).max().unwrap_or(1).max(1));
                 let (w, h) = (b.width().max(cols as f64 * 36.0), b.height().max(rows as f64 * (txt.format.size * 1.6).max(18.0)));

@@ -29,8 +29,11 @@ mod imp {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use windows::core::{HSTRING, PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Globalization::*;
+    use windows::Win32::Security::{GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel, TOKEN_MANDATORY_LABEL, TOKEN_QUERY};
     use windows::Win32::System::Com::*;
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     thread_local! {
         static CHECKERS: RefCell<HashMap<String, Option<ISpellChecker>>> = RefCell::new(HashMap::new());
@@ -42,7 +45,33 @@ mod imp {
         }
     }
 
+    /// Whether the program runs with less than a normal user's rights ("low integrity"), as it does when it is started
+    /// from a folder with that label. Windows' spell checker overflows the stack there instead of failing.
+    fn reduced_rights() -> bool {
+        const MEDIUM: u32 = 0x2000;
+        static REDUCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *REDUCED.get_or_init(|| unsafe {
+            let mut token = HANDLE::default();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+                return false;
+            }
+            let mut buf = [0u64; 16]; // the label and its SID
+            let mut len = 0;
+            let got = GetTokenInformation(token, TokenIntegrityLevel, Some(buf.as_mut_ptr().cast()), std::mem::size_of_val(&buf) as u32, &mut len);
+            let _ = CloseHandle(token);
+            if got.is_err() {
+                return false;
+            }
+            let sid = (*buf.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+            let n = *GetSidSubAuthorityCount(sid);
+            n > 0 && *GetSidSubAuthority(sid, n as u32 - 1) < MEDIUM
+        })
+    }
+
     fn checker(lang: &str) -> Option<ISpellChecker> {
+        if reduced_rights() {
+            return None;
+        }
         let lang = if lang.is_empty() { super::DEFAULT_LANG } else { lang };
         CHECKERS.with(|c| {
             c.borrow_mut()
@@ -305,6 +334,7 @@ pub const LANGUAGES: &[(&str, &str, &str)] = &[
     ("English (United Kingdom)", "ENG", "en-GB"),
     ("English (United States)", "ENU", "en-US"),
     ("English (Zimbabwe)", "ENW", "en-ZW"),
+    ("Esperanto", "EPO", "eo"),
     ("Estonian", "ETI", "et-EE"),
     ("Faroese", "FOS", "fo-FO"),
     ("Farsi", "FAI", "fa-IR"),

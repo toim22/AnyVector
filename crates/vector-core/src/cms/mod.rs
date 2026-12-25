@@ -6,8 +6,12 @@
 //! added with [`add_profile_dir`]), found by the profile's
 //! description as the dialogs name it (e.g. "U.S. Web Coated (SWOP) v2") or by file name.
 //! sRGB, Adobe RGB (1998), ProPhoto RGB and Display P3 are built in. A CMYK profile that is not
-//! installed falls back to how CorelDRAW 2026 shows that profile on screen (sampled grids, see
+//! installed falls back to how CorelDRAW 2026 converts that profile to RGB (sampled grids, see
 //! [`grid`]); a grayscale "Dot Gain N%" profile that is not installed is modeled by its dot gain.
+//!
+//! CMYK is shown on screen (the drawing window, swatches) with the black point compensated, as in
+//! CorelDRAW: the darkest black of the press shows as the monitor's black, so K100 looks black.
+//! The RGB a CMYK color converts to, exports and prints are not compensated: see [`on_screen`].
 //!
 //! With the color engine set to [`ColorEngine::None`] ("Simulate Color Management Off") colors
 //! are shown and converted exactly by their numbers, with the plain device formulas.
@@ -21,7 +25,7 @@ use crate::document::{ColorSettings, RenderingIntent};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformF64Executor, TransformOptions};
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -509,9 +513,11 @@ pub struct Engine {
     xforms: Mutex<HashMap<(u8, u8, u8), Option<Xf>>>,
     memo_cmyk_rgb: Mutex<HashMap<[u16; 4], [u8; 3]>>,
     memo_cmyk_disp: Mutex<HashMap<[u16; 4], [u8; 3]>>,
+    memo_cmyk_screen: Mutex<HashMap<[u16; 4], [u8; 3]>>,
     memo_rgb_cmyk: Mutex<HashMap<[u8; 3], [f64; 4]>>,
     memo_rgb_disp: Mutex<HashMap<[u8; 3], [u8; 3]>>,
     k_ramp: OnceLock<Vec<f64>>,
+    black_light: OnceLock<f64>,
     proofs: Mutex<Vec<(String, u8, Arc<ProofLut>)>>,
 }
 
@@ -563,9 +569,11 @@ impl Engine {
             xforms: Mutex::new(HashMap::new()),
             memo_cmyk_rgb: Mutex::new(HashMap::new()),
             memo_cmyk_disp: Mutex::new(HashMap::new()),
+            memo_cmyk_screen: Mutex::new(HashMap::new()),
             memo_rgb_cmyk: Mutex::new(HashMap::new()),
             memo_rgb_disp: Mutex::new(HashMap::new()),
             k_ramp: OnceLock::new(),
+            black_light: OnceLock::new(),
             proofs: Mutex::new(vec![]),
         }
     }
@@ -675,7 +683,8 @@ impl Engine {
         Color::rgb(c[0], c[1], c[2])
     }
 
-    /// How CMYK inks (each 0..100) look on screen.
+    /// How CMYK inks (each 0..100) look, in sRGB. The drawing window and the swatches show them
+    /// through [`cmyk_to_screen`](Self::cmyk_to_screen).
     pub fn cmyk_to_display(&self, cmyk: [f64; 4]) -> Color {
         if self.off() {
             let [r, g, b] = naive_cmyk_to_rgb(cmyk);
@@ -692,6 +701,41 @@ impl Engine {
         }
         m.insert(key, c);
         Color::rgb(c[0], c[1], c[2])
+    }
+
+    /// CMYK inks (each 0..100) as the monitor shows them: [`cmyk_to_display`](Self::cmyk_to_display)
+    /// with the black point compensated, the press's black at the monitor's (#181). The absolute
+    /// colorimetric intent shows the paper and the ink as they are, without it.
+    pub fn cmyk_to_screen(&self, cmyk: [f64; 4]) -> Color {
+        if self.off() || self.intent() == RenderingIntent::AbsoluteColorimetric {
+            return self.cmyk_to_display(cmyk);
+        }
+        let key = cmyk.map(q16);
+        if let Some(c) = self.memo_cmyk_screen.lock().get(&key) {
+            return Color::rgb(c[0], c[1], c[2]);
+        }
+        let black = *self.black_light.get_or_init(|| self.press_black_light());
+        let v = self.to_srgb(CMYK, &cmyk.map(|x| (x / 100.0).clamp(0.0, 1.0)), self.intent());
+        let c = to_u8(v.map(|x| grid::linear_to_srgb((grid::srgb_to_linear(x) - black) / (1.0 - black))));
+        let mut m = self.memo_cmyk_screen.lock();
+        if m.len() > 65536 {
+            m.clear();
+        }
+        m.insert(key, c);
+        Color::rgb(c[0], c[1], c[2])
+    }
+
+    /// How light (0..1) the darkest neutral black of the CMYK profile is, found as ICC engines do:
+    /// the black its perceptual table prints, looked up colorimetrically, as a neutral.
+    fn press_black_light(&self) -> f64 {
+        let ink = match (&self.cmyk, &self.sources[1]) {
+            (Prof::Grid(_), ProfileSource::Sampled) => grid::press_black(&self.settings.cmyk_profile).to_vec(),
+            // the default profile stands in for one that was not found
+            (Prof::Grid(_), _) => grid::press_black(crate::document::DEFAULT_CMYK_PROFILE).to_vec(),
+            _ => self.from_srgb(CMYK, [0.0; 3], RenderingIntent::Perceptual),
+        };
+        let l = grid::srgb_to_lab(self.to_srgb(CMYK, &ink, RenderingIntent::RelativeColorimetric))[0].clamp(0.0, 50.0);
+        grid::srgb_to_linear(grid::lab_to_srgb([l, 0.0, 0.0])[1])
     }
 
     /// How an RGB color (in the document RGB profile) looks on screen.
@@ -1064,6 +1108,8 @@ static SHOWING_RGB: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static OVERRIDE: RefCell<Option<Arc<Engine>>> = const { RefCell::new(None) };
+    /// What this thread draws goes to the monitor, see [`on_screen`].
+    static ON_SCREEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The color conversion options in force (Color Management Settings).
@@ -1154,9 +1200,36 @@ pub fn with_engine<T>(e: Arc<Engine>, f: impl FnOnce() -> T) -> T {
     out
 }
 
-/// How a color looks on screen: CMYK inks through the CMYK profile (or by their numbers with
-/// color management off), RGB through the RGB profile. Without an active engine (no document,
-/// tests) colors show as stored.
+/// Ends what [`on_screen`] started when it goes out of scope.
+#[must_use = "colors are shown as on the monitor only while this is kept"]
+pub struct OnScreen {
+    before: bool,
+    /// (the setting belongs to the thread it was made on)
+    _here: std::marker::PhantomData<*const ()>,
+}
+
+impl Drop for OnScreen {
+    fn drop(&mut self) {
+        ON_SCREEN.with(|s| s.set(self.before));
+    }
+}
+
+/// While the result is kept, what this thread draws is for the monitor: [`display`] compensates
+/// the black point of CMYK colors ([`Engine::cmyk_to_screen`]). For the drawing window, previews
+/// and thumbnails; not for what is exported, printed or stored.
+pub fn on_screen() -> OnScreen {
+    OnScreen { before: ON_SCREEN.with(|s| s.replace(true)), _here: std::marker::PhantomData }
+}
+
+/// Whether [`on_screen`] is in force on this thread (what is drawn and kept for later must not
+/// be used for both).
+pub fn is_on_screen() -> bool {
+    ON_SCREEN.with(|s| s.get())
+}
+
+/// How a color looks: CMYK inks through the CMYK profile (or by their numbers with color
+/// management off), RGB through the RGB profile. Without an active engine (no document, tests)
+/// colors show as stored.
 pub fn display(c: Color) -> Color {
     let overridden = OVERRIDE.with(|o| o.borrow().is_some());
     if !overridden && !SHOWING.load(Ordering::Relaxed) {
@@ -1164,7 +1237,8 @@ pub fn display(c: Color) -> Color {
     }
     match c.cmyk {
         Some(k) => {
-            let d = current().cmyk_to_display(k.map(|v| v as f64));
+            let ink = k.map(|v| v as f64);
+            let d = if is_on_screen() { current().cmyk_to_screen(ink) } else { current().cmyk_to_display(ink) };
             Color::rgba(d.r, d.g, d.b, c.a)
         }
         None if overridden || SHOWING_RGB.load(Ordering::Relaxed) => current().rgb_to_display(c),

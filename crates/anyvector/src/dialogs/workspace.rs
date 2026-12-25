@@ -338,14 +338,16 @@ fn new_dialog(app: &mut AnyVectorApp, ctx: &egui::Context) {
         put_text(ui, Rect::from_min_max(at(122.0, y), at(382.0, y + 97.0)), &mut st.description, true, true, false);
         let sep = y + 105.0;
         hline(ui, o.x + 10.0, o.x + 412.0, o.y + sep);
-        let by = sep + 9.0;
-        put_check(ui, at(16.0, by + 1.0), &mut st.set_current, "Set as Current");
-        if put_button(ui, Rect::from_min_size(at(243.0, by), vec2(80.0, 24.0)), if dup { "Duplicate" } else { "OK" }, true, name_ok) {
-            done = Some(true);
-        }
-        if put_button(ui, Rect::from_min_size(at(327.0, by), vec2(80.0, 24.0)), "Cancel", false, true) {
-            done = Some(false);
-        }
+        super::footer(ui, h - sep - 18.0, |ui| {
+            let o = ui.max_rect().min - vec2(10.0, 0.0);
+            put_check(ui, o + vec2(16.0, 1.0), &mut st.set_current, "Set as Current");
+            if put_button(ui, Rect::from_min_size(o + vec2(243.0, 0.0), vec2(80.0, 24.0)), if dup { "Duplicate" } else { "OK" }, true, name_ok) {
+                done = Some(true);
+            }
+            if put_button(ui, Rect::from_min_size(o + vec2(327.0, 0.0), vec2(80.0, 24.0)), "Cancel", false, true) {
+                done = Some(false);
+            }
+        });
     });
     if done == Some(true) {
         if let Some(st) = app.dialogs.ws.new.take() {
@@ -381,13 +383,15 @@ fn delete_dialog(app: &mut AnyVectorApp, ctx: &egui::Context) {
         }
         let sep = y + 10.0;
         hline(ui, o.x + 10.0, o.x + 430.0, o.y + sep);
-        let by = sep + 10.0;
-        if put_button(ui, Rect::from_min_size(o + vec2(220.0, by), vec2(100.0, 24.0)), "Delete", true, true) {
-            done = Some(true);
-        }
-        if put_button(ui, Rect::from_min_size(o + vec2(326.0, by), vec2(100.0, 24.0)), "Cancel", false, true) {
-            done = Some(false);
-        }
+        super::footer(ui, h - sep - 19.0, |ui| {
+            let o = ui.max_rect().min - vec2(10.0, 0.0);
+            if put_button(ui, Rect::from_min_size(o + vec2(220.0, 0.0), vec2(100.0, 24.0)), "Delete", true, true) {
+                done = Some(true);
+            }
+            if put_button(ui, Rect::from_min_size(o + vec2(326.0, 0.0), vec2(100.0, 24.0)), "Cancel", false, true) {
+                done = Some(false);
+            }
+        });
     });
     if done == Some(true) {
         app.dialogs.ws.delete = None;
@@ -409,12 +413,15 @@ fn export_dialog(app: &mut AnyVectorApp, ctx: &egui::Context) {
         label_left(ui, o + vec2(16.0, 52.0), "Select the elements that you want to export:");
         tree(ui, Rect::from_min_max(o + vec2(16.0, 66.0), o + vec2(416.0, 416.0)), &mut st.tree, "ws_export_tree");
         hline(ui, o.x + 10.0, o.x + 422.0, o.y + 430.0);
-        if put_button(ui, Rect::from_min_size(o + vec2(252.0, 442.0), vec2(80.0, 24.0)), "Export", true, any) {
-            done = Some(true);
-        }
-        if put_button(ui, Rect::from_min_size(o + vec2(336.0, 442.0), vec2(80.0, 24.0)), "Cancel", false, true) {
-            done = Some(false);
-        }
+        super::footer(ui, 31.0, |ui| {
+            let o = ui.max_rect().min - vec2(10.0, 0.0);
+            if put_button(ui, Rect::from_min_size(o + vec2(252.0, 0.0), vec2(80.0, 24.0)), "Export", true, any) {
+                done = Some(true);
+            }
+            if put_button(ui, Rect::from_min_size(o + vec2(336.0, 0.0), vec2(80.0, 24.0)), "Cancel", false, true) {
+                done = Some(false);
+            }
+        });
     });
     if done == Some(true) {
         let Some(st) = app.dialogs.ws.export.take() else { return };
@@ -462,12 +469,15 @@ fn import_dialog(app: &mut AnyVectorApp, ctx: &egui::Context) {
         label_right(ui, at(100.0, 508.0), "Description:", en);
         put_text(ui, Rect::from_min_max(at(108.0, 496.0), at(416.0, 586.0)), &mut st.description, true, en, false);
         hline(ui, o.x + 10.0, o.x + 422.0, o.y + 596.0);
-        if put_button(ui, Rect::from_min_size(at(252.0, 606.0), vec2(80.0, 24.0)), "Import", true, ok) {
-            done = Some(true);
-        }
-        if put_button(ui, Rect::from_min_size(at(336.0, 606.0), vec2(80.0, 24.0)), "Cancel", false, true) {
-            done = Some(false);
-        }
+        super::footer(ui, 25.0, |ui| {
+            let o = ui.max_rect().min - vec2(10.0, 0.0);
+            if put_button(ui, Rect::from_min_size(o + vec2(252.0, 0.0), vec2(80.0, 24.0)), "Import", true, ok) {
+                done = Some(true);
+            }
+            if put_button(ui, Rect::from_min_size(o + vec2(336.0, 0.0), vec2(80.0, 24.0)), "Cancel", false, true) {
+                done = Some(false);
+            }
+        });
     });
     if done == Some(true) {
         let Some(st) = app.dialogs.ws.import.take() else { return };

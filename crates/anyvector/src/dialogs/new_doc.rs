@@ -6,8 +6,8 @@ use super::window;
 use crate::app::AnyVectorApp;
 use crate::icons::Tone;
 use crate::theme;
-use egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder};
-use std::path::PathBuf;
+use egui::{emath::GuiRounding as _, pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder};
+use std::path::{Path, PathBuf};
 use vector_core::document::{ColorSettings, RenderingIntent, DEFAULT_CMYK_PROFILE, DEFAULT_GRAY_PROFILE, DEFAULT_RGB_PROFILE};
 use vector_core::Unit;
 
@@ -65,7 +65,7 @@ pub const CATEGORIES: &[&str] = &[
     "Social Media and Web",
 ];
 
-const RESOLUTIONS: &[f64] = &[72.0, 96.0, 150.0, 200.0, 300.0, 400.0, 600.0, 1200.0];
+pub(crate) const RESOLUTIONS: &[f64] = &[72.0, 96.0, 150.0, 200.0, 300.0, 400.0, 600.0, 1200.0];
 const RGB_PROFILES: &[&str] = &[DEFAULT_RGB_PROFILE, "Adobe RGB (1998)", "Apple RGB", "ColorMatch RGB", "ProPhoto RGB", "Display P3"];
 const CMYK_PROFILES: &[&str] = &[DEFAULT_CMYK_PROFILE, "U.S. Sheetfed Coated v2", "U.S. Web Uncoated v2", "Coated FOGRA39 (ISO 12647-2:2004)", "Uncoated FOGRA29 (ISO 12647-2:2004)", "Japan Color 2001 Coated", "Euroscale Coated v2"];
 const GRAY_PROFILES: &[&str] = &[DEFAULT_GRAY_PROFILE, "Dot Gain 10%", "Dot Gain 15%", "Dot Gain 25%", "Dot Gain 30%", "Gray Gamma 1.8", "Gray Gamma 2.2"];
@@ -302,10 +302,20 @@ fn paper_types(all: &[Preset]) -> Vec<&Preset> {
 
 #[derive(Clone)]
 pub struct TemplateInfo {
+    /// One of the templates that come with the program; the others are files.
+    pub built_in: Option<&'static crate::templates::BuiltIn>,
     pub path: PathBuf,
     pub name: String,
     pub category: String,
     pub modified: String,
+}
+
+impl TemplateInfo {
+    /// What the search box looks in: the name, and what the program says about its own templates.
+    fn search_text(&self) -> String {
+        let about = self.built_in.map(|b| crate::i18n::t(b.about)).unwrap_or_default();
+        format!("{} {about}", self.name).to_lowercase()
+    }
 }
 
 #[derive(Clone)]
@@ -338,7 +348,8 @@ pub struct NewDocState {
     pub template_search: String,
     pub templates: Option<Vec<TemplateInfo>>,
     pub template_sel: Option<usize>,
-    pub thumbs: std::collections::HashMap<PathBuf, Option<egui::TextureHandle>>,
+    /// The pictures of the templates, by their place in the list.
+    pub thumbs: std::collections::HashMap<usize, Option<egui::TextureHandle>>,
 }
 
 impl NewDocState {
@@ -476,23 +487,39 @@ fn visible_presets(app: &AnyVectorApp, st: &NewDocState) -> Vec<Preset> {
     v
 }
 
-fn load_templates() -> Vec<TemplateInfo> {
-    let root = crate::settings::config_dir().join("Templates");
-    let _ = std::fs::create_dir_all(&root);
-    let mut out = Vec::new();
-    let mut stack = vec![(root.clone(), "Other".to_string())];
-    while let Some((dir, cat)) = stack.pop() {
+/// The folder of the user's templates, for New from Template, Save as Template and Open Templates Folder.
+pub(crate) fn templates_dir() -> PathBuf {
+    crate::locations::dir(crate::locations::Place::Templates)
+}
+
+/// The templates that come with the program, and beside them those in a folder and its subfolders. The
+/// user can choose any folder (File Locations), so a very deep or full one is read only so far, the
+/// files nearest to the top first.
+fn load_templates(root: &Path) -> Vec<TemplateInfo> {
+    const DEPTH: usize = 6;
+    const ENTRIES: usize = 20_000;
+    // (their names are translated here, to be sorted and searched as they are shown)
+    let mut out: Vec<TemplateInfo> = crate::templates::ALL
+        .iter()
+        .map(|b| TemplateInfo { built_in: Some(b), path: PathBuf::new(), name: crate::i18n::t(b.name), category: crate::templates::CATEGORY.into(), modified: String::new() })
+        .collect();
+    let mut left = ENTRIES;
+    let mut queue = std::collections::VecDeque::from([(root.to_path_buf(), "Other".to_string(), 0)]);
+    while let Some((dir, cat, depth)) = queue.pop_front().filter(|_| left > 0) {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-        for e in rd.flatten() {
+        for e in rd.flatten().take(left) {
+            left -= 1;
             let p = e.path();
             if p.is_dir() {
                 let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 // a folder named like a category files its templates under that category
                 let c = CATEGORIES.iter().find(|c| c.eq_ignore_ascii_case(&name)).map(|c| c.to_string()).unwrap_or_else(|| cat.clone());
-                stack.push((p, c));
+                if depth < DEPTH {
+                    queue.push_back((p, c, depth + 1));
+                }
             } else if matches!(vector_io::extension(&p).as_str(), "cdr" | "cdt" | "cdrt" | "vct") {
                 let modified = e.metadata().ok().and_then(|m| m.modified().ok()).map(crate::settings::format_time).unwrap_or_default();
-                out.push(TemplateInfo { name: p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), path: p, category: cat.clone(), modified });
+                out.push(TemplateInfo { built_in: None, name: p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), path: p, category: cat.clone(), modified });
             }
         }
     }
@@ -661,12 +688,9 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
         // ---- footer
         let fy = y0 + 612.0;
         ui.painter().hline(x0 - 10.0..=x0 + w + 10.0, fy - 8.0, Stroke::new(1.0, theme::SEP()));
-        let footer = Rect::from_min_max(pos2(x0, fy), pos2(x0 + w, fy + 28.0));
-        ui.scope_builder(UiBuilder::new().max_rect(footer), |ui| {
+        super::footer(ui, 36.0, |ui| {
             ui.horizontal_centered(|ui| {
-                if ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0))).on_hover_text("Help").clicked() {
-                    app.run(crate::commands::Cmd::ProductHelp);
-                }
+                super::help_button(ui);
                 ui.add_space(4.0);
                 ui.checkbox(&mut st.dont_show, "Do not show this dialog again");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -689,9 +713,21 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
             app.settings.show_new_doc_dialog = false;
         }
         if let Some(t) = st.template().cloned() {
-            if app.open_path(&t.path) {
+            let opened = match t.built_in {
+                Some(b) => {
+                    let mut doc = b.document();
+                    doc.settings.color = app.settings.color_management.defaults.clone();
+                    app.push_new_document(doc, &st.name);
+                    true
+                }
+                // read again when the template itself is open: that tab keeps its file
+                None => app.finish_open(&t.path, vector_io::open_with_notes(&t.path)),
+            };
+            if opened {
                 if let Some(d) = app.doc_mut() {
                     d.path = None;
+                    // (not the number of the template itself, whose bitmaps may be open in other programs)
+                    d.group = d.uid;
                     d.title = format!("{}.cdr", st.name.trim());
                     d.history.touch();
                 }
@@ -873,7 +909,7 @@ fn settings_tab(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top: 
                 let mut t = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| format!("{}", st.dpi));
                 let r = ui.add(egui::TextEdit::singleline(&mut t).id(id.with("te")).desired_width(56.0).margin(vec2(4.0, 3.0)));
                 if r.changed() {
-                    if let Ok(v) = t.trim().parse::<f64>() {
+                    if let Some(v) = vector_core::Unit::parse_number(&t) {
                         if (1.0..=10000.0).contains(&v) {
                             st.dpi = v;
                         }
@@ -953,9 +989,9 @@ fn settings_tab(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top: 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn templates_tab(_app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top: Rect, grid_rect: Rect, right_rect: Rect, ok: &mut bool) {
+fn templates_tab(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top: Rect, grid_rect: Rect, right_rect: Rect, ok: &mut bool) {
     if st.templates.is_none() {
-        st.templates = Some(load_templates());
+        st.templates = Some(load_templates(&templates_dir()));
     }
     ui.scope_builder(UiBuilder::new().max_rect(top), |ui| {
         ui.horizontal(|ui| {
@@ -974,7 +1010,7 @@ fn templates_tab(_app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top
     let list: Vec<(usize, TemplateInfo)> = st
         .templates
         .as_ref()
-        .map(|t| t.iter().cloned().enumerate().filter(|(_, t)| (st.category == 0 || t.category == CATEGORIES[st.category]) && (q.is_empty() || t.name.to_lowercase().contains(&q))).collect())
+        .map(|t| t.iter().cloned().enumerate().filter(|(_, t)| (st.category == 0 || t.category == CATEGORIES[st.category]) && (q.is_empty() || t.search_text().contains(&q))).collect())
         .unwrap_or_default();
     ui.painter().rect(grid_rect, 0.0, theme::gray(0x22), Stroke::new(1.0, theme::SEP()), StrokeKind::Inside);
     let inner = grid_rect.shrink(2.0);
@@ -982,17 +1018,7 @@ fn templates_tab(_app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top
         egui::ScrollArea::vertical().id_salt("nd_templates").auto_shrink([false, false]).show(ui, |ui| {
             if list.is_empty() {
                 ui.add_space(20.0);
-                ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("No templates found.").color(theme::TEXT()));
-                    ui.add_space(4.0);
-                    ui.label(RichText::new("Use File ▸ Save as Template to add your own, or copy\ntemplates (.cdr, .cdt, .vct) into the Templates folder.").color(theme::TEXT_DIM()));
-                    ui.add_space(8.0);
-                    if ui.button("Open Templates Folder").clicked() {
-                        let dir = crate::settings::config_dir().join("Templates");
-                        let _ = std::fs::create_dir_all(&dir);
-                        let _ = crate::platform::open_folder(&dir);
-                    }
-                });
+                ui.vertical_centered(|ui| ui.label(RichText::new("No templates found.").color(theme::TEXT())));
                 return;
             }
             let cols = 4;
@@ -1011,19 +1037,25 @@ fn templates_tab(_app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top
                 } else if resp.hovered() {
                     ui.painter().rect_filled(r.shrink(2.0), 3.0, theme::HOVER());
                 }
-                let thumb_area = Rect::from_center_size(pos2(r.center().x, r.top() + 52.0), vec2(cell.x - 20.0, 86.0));
+                // on whole pixels, for which the pictures of the program's own templates are made
+                let ppp = ui.pixels_per_point();
+                let thumb_area = Rect::from_center_size(pos2(r.center().x, r.top() + 52.0), vec2(cell.x - 20.0, 86.0)).round_to_pixels(ppp);
                 let tex = st
                     .thumbs
-                    .entry(t.path.clone())
+                    .entry(*i)
                     .or_insert_with(|| {
-                        vector_io::read_thumbnail(&t.path).map(|(w, h, rgba)| ui.ctx().load_texture(format!("tpl:{}", t.path.display()), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba), egui::TextureOptions::LINEAR))
+                        let image = match t.built_in {
+                            Some(b) => b.picture((thumb_area.width() * ppp) as f64, &app.settings.color_management.defaults),
+                            None => vector_io::read_thumbnail(&t.path).map(|(w, h, rgba)| egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba)),
+                        };
+                        image.map(|image| ui.ctx().load_texture(format!("tpl:{i}"), image, egui::TextureOptions::LINEAR))
                     })
                     .clone();
                 match tex {
                     Some(tex) => {
                         let s = tex.size_vec2();
                         let f = (thumb_area.width() / s.x).min(thumb_area.height() / s.y);
-                        let ir = Rect::from_center_size(thumb_area.center(), s * f);
+                        let ir = Rect::from_center_size(thumb_area.center(), s * f).round_to_pixels(ppp);
                         ui.painter().rect_filled(ir, 0.0, Color32::WHITE);
                         egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), s * f)).paint_at(ui, ir);
                     }
@@ -1041,6 +1073,17 @@ fn templates_tab(_app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top
             }
         });
     });
+    // where the user's own templates come from
+    let own = Rect::from_min_max(pos2(grid_rect.left(), grid_rect.bottom() + 4.0), pos2(right_rect.right(), grid_rect.bottom() + 40.0));
+    ui.scope_builder(UiBuilder::new().max_rect(own), |ui| {
+        ui.horizontal_centered(|ui| {
+            if ui.button("Open Templates Folder").clicked() {
+                let _ = crate::platform::open_folder(&templates_dir());
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new("Use File ▸ Save as Template to add your own, or copy\ntemplates (.cdr, .cdt, .vct) into the Templates folder.").color(theme::TEXT_DIM()));
+        });
+    });
     ui.scope_builder(UiBuilder::new().max_rect(right_rect), |ui| {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -1053,8 +1096,18 @@ fn templates_tab(_app: &mut AnyVectorApp, ui: &mut Ui, st: &mut NewDocState, top
             Some(t) => {
                 row(ui, "Name:", |ui| ui.label(t.name.as_str()));
                 row(ui, "Category:", |ui| ui.label(t.category.as_str()));
-                row(ui, "Modified:", |ui| ui.label(t.modified.as_str()));
-                row(ui, "File:", |ui| ui.label(RichText::new(t.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()).color(theme::TEXT_DIM())));
+                if let Some(b) = t.built_in {
+                    row(ui, "Description:", |ui| {
+                        ui.vertical(|ui| {
+                            // the first line is as high as the label
+                            ui.add_space(3.5);
+                            ui.add(egui::Label::new(b.about).wrap());
+                        })
+                    });
+                } else {
+                    row(ui, "Modified:", |ui| ui.label(t.modified.as_str()));
+                    row(ui, "File:", |ui| ui.label(RichText::new(t.path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()).color(theme::TEXT_DIM())));
+                }
                 ui.add_space(6.0);
                 row(ui, "Document name:", |ui| ui.add(egui::TextEdit::singleline(&mut st.name).desired_width(170.0)));
             }
@@ -1150,6 +1203,29 @@ mod tests {
         remember_page_size(&mut s, 100.0, 200.0, Unit::Millimeters);
         let l = s.last_new_doc.unwrap();
         assert_eq!((l.preset, l.width, l.height, l.dpi), (None, 100.0, 200.0, 150.0));
+    }
+
+    /// #195: the program's own templates are listed without any of the user's and beside them, by the
+    /// names shown, and are found by what is said about them.
+    #[test]
+    fn built_in_templates_are_listed_beside_the_users() {
+        let root = std::env::temp_dir().join(format!("anyvector-template-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let names = |v: &[TemplateInfo]| v.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+        let own = load_templates(&root.join("a folder that is gone"));
+        assert_eq!(names(&own), ["4 Gift Vouchers", "Folded Card", "Gift Voucher Card"]);
+        assert!(CATEGORIES.contains(&crate::templates::CATEGORY) && own.iter().all(|t| t.built_in.is_some() && t.category == crate::templates::CATEGORY));
+        std::fs::create_dir_all(&root).unwrap();
+        // a file of the user's is another template, whatever its name
+        for f in ["Folded Card.cdr", "Flyer.cdrt"] {
+            std::fs::write(root.join(f), "").unwrap();
+        }
+        let all = load_templates(&root);
+        assert_eq!(names(&all), ["4 Gift Vouchers", "Flyer", "Folded Card", "Folded Card", "Gift Voucher Card"]);
+        assert_eq!(all.iter().filter(|t| t.built_in.is_none()).map(|t| t.path.clone()).collect::<Vec<_>>(), [root.join("Flyer.cdrt"), root.join("Folded Card.cdr")]);
+        let found = |q: &str| all.iter().filter(|t| t.search_text().contains(q)).map(|t| t.name.as_str()).collect::<Vec<_>>();
+        assert_eq!((found("a5"), found("fl")), (vec!["Folded Card", "Gift Voucher Card"], vec!["Flyer", "Folded Card", "Gift Voucher Card"]));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

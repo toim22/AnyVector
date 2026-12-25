@@ -278,8 +278,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
                     ui.spinner();
                     ui.label("Looking for scanners...");
                 });
-                ui.add_space((ui.available_height() - 30.0).max(0.0));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| (false, super::button(ui, "Cancel", true))).inner
+                super::footer(ui, 24.0, |ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| (false, super::button(ui, "Cancel", true))).inner)
             }
             Stage::Choose { devices, sel } => {
                 ui.label("Choose the scanner to use:");

@@ -2,16 +2,23 @@
 //! property bar and dockers trigger (node editing, corner rounding, text insertion).
 //! Pointer interaction lives in `interact`, on-canvas feedback in `overlay`.
 
+pub mod dimension;
 pub mod drop;
+pub mod extrude;
+pub mod font_preview;
 pub mod ids;
 pub mod ime;
 mod interact;
+pub mod letters;
 pub(crate) mod overlay;
+pub mod perspective;
 mod shape_edit;
 pub mod shapes;
 
 pub use ids::*;
-pub use interact::{envelope_from_shape, guide_at, handle_input, handle_point, handle_table_keys, handle_text_keys, regen_impacts, table_typing, tick, Input};
+#[cfg(test)]
+pub use interact::snap_point_ex;
+pub use interact::{constrain_line, envelope_from_shape, handle_input, handle_point, handle_table_keys, handle_text_keys, regen_impacts, table_typing, tick, Input};
 pub use overlay::draw_overlay;
 pub use shape_edit::{selected_segment, shape_hit, text_spacing_handles, visible_controls, ShapeHit, TextSpacing};
 
@@ -133,10 +140,13 @@ pub enum Drag {
     /// Shape tool: a spacing handle of a text (#110); `per` is how far the handle goes, along the
     /// text's own x or y, for 1 % of the spacing.
     TextSpacing { obj: ObjId, kind: TextSpacing, start: Point, orig: TextObj, per: f64, moved: bool },
+    /// Shape tool: the characters picked, dragged by the node of one of them (#187).
+    Letters { start: Point, letters: letters::Move, moved: bool },
     /// Pick tool in rotate mode: moving the rotation center of the selection.
     RotCenter,
     Pan { last: egui::Pos2 },
-    Guide { index: Option<usize>, vertical: bool },
+    /// Guidelines (see `crate::guides`).
+    Guide(crate::guides::Grab),
     Stroke { points: Vec<Point>, times: Vec<f64> },
     Brush { last: Point, started: bool },
     Effect { start: Point, obj: ObjId },
@@ -144,6 +154,10 @@ pub enum Drag {
     Connector { start: Point, from: Option<(ObjId, Point)> },
     ConnectorEnd { obj: ObjId, is_start: bool },
     Envelope { obj: ObjId, handle: usize, start: Point, orig: [Vec2; 8], moved: bool },
+    /// Shape tool: a corner or vanishing point of a perspective (#189).
+    Perspective(perspective::Grab),
+    /// Extrude tool: a handle of an extrusion, or a new one (#184).
+    Extrude(extrude::Grab),
     /// Bézier / Pen: dragging out the handles of the node just placed; `last` is the previous
     /// pointer (Alt moves the node), `cusp` once C was held (the handles stay independent).
     BezierHandle { node: Point, last: Point, cusp: bool },
@@ -153,8 +167,9 @@ pub enum Drag {
     VarWidth { obj: ObjId, node: usize, base: Point, normal: Vec2, moved: bool },
     /// Anchor Editing tool: moving an anchor of an object.
     Anchor { obj: ObjId, idx: usize, moved: bool },
-    /// Interactive Fill and Transparency tools: moving the start or end handle of a gradient.
-    GradientHandle { obj: ObjId, end: bool, moved: bool },
+    /// Interactive Fill and Transparency tools: moving a part of the vector of a gradient (an
+    /// end, a color node, a midpoint, the second axis).
+    GradientHandle { obj: ObjId, part: crate::fountain::Part, moved: bool },
 }
 
 impl Drag {
@@ -206,9 +221,9 @@ pub struct ToolState {
     pub last_coalesce: f64,
     pub texture_cache: HashMap<String, egui::TextureHandle>,
     pub shaping_op: usize,
-    /// The property bar's shaping toggles (Weld, Trim, Intersect, Front/Back Minus…): keep the
-    /// objects that shape the target, and keep the target's original. The source is kept by
-    /// default, as CorelDRAW's property bar Trim does (#118).
+    /// The property bar's shaping toggles (Trim, Intersect…): keep the objects that shape the
+    /// target, and keep the target's original. The source is kept by default, as CorelDRAW's
+    /// property bar Trim does (#118).
     pub leave_source: bool,
     pub leave_target: bool,
     // ---- interaction state
@@ -248,6 +263,10 @@ pub struct ToolState {
     pub text_last_edit: f64,
     /// Input method composition for the text typed on the canvas (#147).
     pub ime: ime::ImeState,
+    /// The selected text shown in the font pointed at in a font list (#187).
+    pub font_preview: font_preview::FontPreview,
+    /// The field that had the keyboard when the drawing window was last drawn.
+    pub field: Option<egui::Id>,
     pub hover_doc: Option<Point>,
     /// Screen position where the primary button went down, and whether it moved since.
     pub press: Option<egui::Pos2>,
@@ -286,6 +305,10 @@ pub struct ToolState {
     pub vo_node: Option<usize>,
     /// Anchor Editing tool: the selected anchor.
     pub anchor_sel: Option<(ObjId, usize)>,
+    /// Interactive Fill tool: the selected color node of a fountain fill (see `crate::fountain`),
+    /// and the kind of fountain fill chosen last, which new ones get.
+    pub fill_node: Option<(ObjId, usize)>,
+    pub fill_kind: vector_core::style::GradientKind,
     /// Shape tool: 0 move nodes, 1 stretch and scale them, 2 rotate and skew them.
     pub node_mode: u8,
     /// Mesh Fill: the next click samples the color of the selected nodes.
@@ -356,6 +379,8 @@ impl Default for ToolState {
             pending_text: None,
             text_last_edit: -10.0,
             ime: Default::default(),
+            font_preview: Default::default(),
+            field: None,
             hover_doc: None,
             press: None,
             moved: false,
@@ -377,6 +402,8 @@ impl Default for ToolState {
             ls_last: 0.0,
             vo_node: None,
             anchor_sel: None,
+            fill_node: None,
+            fill_kind: vector_core::style::GradientKind::Linear,
             node_mode: 0,
             mesh_sample: false,
             crop_angle: 0.0,
@@ -448,6 +475,7 @@ impl ToolState {
         self.drag = Drag::None;
         self.curve.clear();
         self.crop_rect = None;
+        self.crop_angle = 0.0;
         self.line_start = None;
         self.join = None;
         self.stage.clear();
@@ -464,6 +492,7 @@ impl ToolState {
         self.right_drag = None;
         self.right_drop = None;
         self.dim_chain = None;
+        self.fill_node = None;
     }
 
     /// Style for newly drawn objects.
@@ -514,7 +543,6 @@ pub fn finish(ts: &mut ToolState, d: &mut DocView, _settings: &Settings) {
             }
             sel.clear();
         });
-        ts.crop_angle = 0.0;
     }
     if let Some(te) = d.text_edit.take() {
         // remove empty text objects
@@ -575,7 +603,7 @@ pub fn add_curve(ts: &ToolState, d: &mut DocView, np: NodePath, label: &str) {
 pub fn join_target(d: &DocView, p: Point, reach_px: f64) -> Option<(ObjId, bool, Point)> {
     let [id] = d.selection[..] else { return None };
     let o = d.doc.find(id)?;
-    if o.locked || !o.visible {
+    if o.locked || !o.visible || o.perspective_map().is_some() {
         return None;
     }
     let ObjKind::Path(np) = &o.kind else { return None };
@@ -750,7 +778,8 @@ pub enum NodeOp {
     Elastic,
 }
 
-/// Selected nodes grouped by object: (object, [(subpath, node)]).
+/// Selected nodes of curves grouped by object: (object, [(subpath, node)]). Those of a text's
+/// characters are in `letters::picked`.
 fn nodes_by_object(d: &DocView) -> Vec<(ObjId, Vec<(usize, usize)>)> {
     let mut out: Vec<(ObjId, Vec<(usize, usize)>)> = vec![];
     for (id, si, ni) in &d.node_sel {
@@ -759,12 +788,13 @@ fn nodes_by_object(d: &DocView) -> Vec<(ObjId, Vec<(usize, usize)>)> {
             None => out.push((*id, vec![(*si, *ni)])),
         }
     }
+    out.retain(|(id, _)| !matches!(d.doc.find(*id).map(|o| &o.kind), Some(ObjKind::Text(_))));
     out
 }
 
 /// The curve objects the Shape tool operates on (selected paths).
 fn selected_paths(d: &DocView) -> Vec<ObjId> {
-    d.selection.iter().copied().filter(|id| matches!(d.doc.find(*id).map(|o| &o.kind), Some(ObjKind::Path(_)))).collect()
+    d.selection.iter().copied().filter(|id| d.doc.find(*id).is_some_and(|o| matches!(o.kind, ObjKind::Path(_)) && o.perspective_map().is_none())).collect()
 }
 
 pub fn node_op(app: &mut AnyVectorApp, op: NodeOp) {
@@ -772,12 +802,24 @@ pub fn node_op(app: &mut AnyVectorApp, op: NodeOp) {
         app.ts.elastic = !app.ts.elastic;
         return;
     }
+    if op == NodeOp::Delete && matches!(app.ts.drag, Drag::Letters { .. }) {
+        // (a drag that goes on would put them back)
+        app.ts.drag = Drag::None;
+    }
     let Some(d) = app.doc_mut() else { return };
+    // characters picked in a text (#187)
+    if op == NodeOp::Delete && letters::delete(d) {
+        return;
+    }
     let groups = nodes_by_object(d);
     let paths = selected_paths(d);
     match op {
         NodeOp::SelectAll => {
             d.node_sel.clear();
+            for id in d.selection.clone() {
+                let chars = d.doc.find(id).map(|o| letters::nodes(d, o)).unwrap_or_default();
+                d.node_sel.extend(chars.into_iter().map(|(i, _)| (id, 0, i)));
+            }
             for id in &paths {
                 if let Some(ObjKind::Path(np)) = d.doc.find(*id).map(|o| &o.kind) {
                     for (si, sp) in np.subpaths.iter().enumerate() {
@@ -799,6 +841,7 @@ pub fn node_op(app: &mut AnyVectorApp, op: NodeOp) {
             };
             d.modify(label, |doc, _| {
                 for id in &paths {
+                    doc.nodes_reordered(*id);
                     if let Some(o) = doc.find_mut(*id) {
                         if let ObjKind::Path(np) = &mut o.kind {
                             match op {
@@ -850,6 +893,7 @@ pub fn node_op(app: &mut AnyVectorApp, op: NodeOp) {
             let mut new_sel = vec![];
             d.modify(label, |doc, sel| {
                 for (id, refs) in &groups {
+                    doc.nodes_reordered(*id);
                     let Some(o) = doc.find_mut(*id) else { continue };
                     let transform = o.transform;
                     let style = o.style.clone();
@@ -937,6 +981,7 @@ fn segment_op(d: &mut DocView, op: NodeOp, id: ObjId, si: usize, seg: usize) {
     };
     let mut added = None;
     d.modify(label, |doc, _| {
+        doc.nodes_reordered(id);
         let Some(ObjKind::Path(np)) = doc.find_mut(id).map(|o| &mut o.kind) else { return };
         match op {
             NodeOp::Add => added = np.insert_node(si, seg, 0.5),
@@ -960,8 +1005,9 @@ fn segment_op(d: &mut DocView, op: NodeOp, id: ObjId, si: usize, seg: usize) {
 pub fn nudge_nodes(app: &mut AnyVectorApp, delta: Vec2) {
     let Some(d) = app.doc_mut() else { return };
     let groups = nodes_by_object(d);
+    let letters = letters::Move::of(d);
     // no node selected: the segment clicked is nudged as a drag moves it (#122, #142)
-    if groups.is_empty() {
+    if groups.is_empty() && letters.is_none() {
         if let Some((id, si, seg)) = selected_segment(d) {
             nudge_segment(d, id, si, seg, delta);
         }
@@ -976,6 +1022,9 @@ pub fn nudge_nodes(app: &mut AnyVectorApp, delta: Vec2) {
                     move_nodes(np, refs, ld);
                 }
             }
+        }
+        if let Some(m) = &letters {
+            m.shift(doc, delta, false);
         }
     });
 }

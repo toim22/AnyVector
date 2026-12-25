@@ -1,11 +1,13 @@
 # AnyVector — Status
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-25.
 
 ## Version history
 
 | Version | Date | What it brings |
 | --- | --- | --- |
+| [0.8.0 for Windows](RELEASE-NOTES-0.8.0-windows.md) | 2026-12-25 | No more lost work (questions before a file is replaced or a window closes, backups of their own); typed values stay; Send to Cutter, Extrude handles, Toggle View, Quick Dimensions, Divide Rectangle, Distribute commands, templates and Esperanto; experimental `.cdr` for CorelDRAW X5 and later; blends, contours, guidelines, Interactive Fill, perspective, PowerClip, fonts and exports corrected. |
+| [0.2.0 for Linux](RELEASE-NOTES-0.2.0-linux.md) | 2026-12-25 | The same as 0.8.0 for Windows. |
 | [0.7.1 for Windows](RELEASE-NOTES-0.7.1-windows.md) | 2026-12-02 | Tracing a bitmap no longer freezes AnyVector and gives clean outlines (corners, smooth curves, the picture's own colors); Detailed Logo keeps more detail; the document palette's hint leaves its arrows free. |
 | [0.1.2 for Linux](RELEASE-NOTES-0.1.2-linux.md) | 2026-11-30 | Tracing a bitmap no longer freezes AnyVector and gives clean outlines (corners, smooth curves, the picture's own colors); Detailed Logo keeps more detail; "Open with" lists AnyVector once on GNOME; the document palette's hint leaves its arrows free. |
 | [0.1.1 for Linux](RELEASE-NOTES-0.1.1-linux.md) | 2026-11-25 | The AppImage carries the keyboard and X11 libraries that not every system has, so it starts there too. |
@@ -331,7 +333,8 @@ its status in AnyVector.
 - Object ▸ Insert ▸ Object follows the reference dialog:
   - Create New lists the document types Windows can create.
   - Create from File has Link and Display As Icon.
-  - Double-click opens the object in its program. When the file is saved there, the object updates.
+  - Double-click opens the object in its program. When the file is saved there, the object updates. A file that can
+    hold a program opens only after a question (also a linked bitmap's in the Sources docker).
   - Embedded objects are stored in the drawing; linked ones point to their file.
 
 **Batch 6 (Dockers), done:**
@@ -380,7 +383,8 @@ its status in AnyVector.
     Adjustment Lab (temperature, tint, saturation, brightness, contrast, highlights, shadows, midtones, Auto adjust,
     white and black points, rotation, snapshots, undo and redo, histogram).
   - Remove JPEG Artifacts, Remove Background and Crop Bitmap. Edit Bitmap opens the bitmap in the default image
-    editor, and saving it there updates it in AnyVector (also on double-click when Options ask for it).
+    editor, and saving it there updates it in AnyVector, also while another drawing is in front (also on double-click
+    when Options ask for it).
   - Resample: size in eight units, resolution, bicubic or nearest neighbor, file and pixel sizes.
   - Mode: Convert to 1 bit (Line Art, Ordered, Jarvis, Stucki, Floyd-Steinberg, Halftone screens,
     Cardinality-Distribution), Grayscale, Duotone (monotone to quadtone, ink curves, overprints, load and save),

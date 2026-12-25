@@ -5,7 +5,7 @@
 use super::coled::{self, ColorEd};
 use super::{bold_title, color_pick_w, drop_mark, separator, spin};
 use crate::app::AnyVectorApp;
-use crate::propbar::edit_sel;
+use crate::propbar::{edit_look, edit_sel, edit_whole};
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
 use vector_core::style::{ArrowHead, Gradient, GradientKind, GradientStop, LineCap, LineJoin, MergeMode, OutlinePosition, PatternFill, PatternKind, PatternSource, SpreadMode, VarWidth, WidthProfile};
@@ -26,6 +26,8 @@ pub struct PropsUi {
     pub fill_ed: ColorEd,
     /// The selected node of the fountain fill and of the fountain transparency.
     pub node: [usize; 2],
+    /// Lock ratio of the fountain fill's width and height.
+    pub grad_lock: bool,
     /// The selected node of the variable outline.
     pub vo_node: Option<usize>,
     /// The selected bitmap effect.
@@ -49,6 +51,7 @@ impl Default for PropsUi {
             open: [true; 3],
             fill_ed: ColorEd { model: 2, ..Default::default() },
             node: [0; 2],
+            grad_lock: false,
             vo_node: None,
             fx_sel: None,
             fx_search: String::new(),
@@ -156,7 +159,7 @@ pub fn new_fill(app: &mut AnyVectorApp, kind: u8, base: Color) -> Fill {
     match kind {
         0 => Fill::None,
         1 => Fill::Solid(base),
-        2 => Fill::Gradient(Gradient::linear(base, Color::WHITE)),
+        2 => Fill::Gradient(crate::fountain::new_fill(app.ts.fill_kind, base)),
         k @ 3..=5 => Fill::Pattern(default_pattern(app, k, base, Color::WHITE)),
         _ => Fill::Mesh(vector_core::style::MeshFill::new(3, 3, base)),
     }
@@ -204,13 +207,25 @@ pub fn color_edit(ui: &mut Ui, c: &mut Color, alpha: bool) -> bool {
         }
     });
     if open.is_none() {
-        coled::picker_closed(ui.ctx(), &key);
+        let mut v = Some(*c);
+        changed = coled::picker_closed(ui.ctx(), &key, &mut v);
+        *c = v.unwrap_or(*c);
     }
     changed
 }
 
-/// Continuous edits (dragging a slider, a color viewer) make one undo step a second.
+/// Continuous edits (dragging a slider, a color viewer) make one undo step a second. Like
+/// `propbar::edit_sel`, for effects and transparency.
 pub(crate) fn edit_live(app: &mut AnyVectorApp, label: &str, mut f: impl FnMut(&mut Object)) {
+    edit_a_second(app, label, |o| o.edit_shown(&mut f));
+}
+
+/// [`edit_live`] for the fill and the outline, like `propbar::edit_look`.
+fn edit_look_live(app: &mut AnyVectorApp, label: &str, mut f: impl FnMut(&mut Object)) {
+    edit_a_second(app, label, |o| o.each_styled(&mut f));
+}
+
+fn edit_a_second(app: &mut AnyVectorApp, label: &str, mut f: impl FnMut(&mut Object)) {
     let now = app.time();
     let merge = now - app.ts.last_coalesce < 1.0;
     app.ts.last_coalesce = now;
@@ -344,15 +359,44 @@ fn picker_box(ui: &mut Ui, w: f32, h: f32, paint: impl FnOnce(&egui::Painter, Re
     resp
 }
 
+/// The colors of a gradient from its start (left) to its end.
 fn paint_gradient(p: &egui::Painter, r: Rect, g: &Gradient) {
+    paint_colors(p, r, 96, 1, |x, _| g.color_at(x));
+}
+
+/// A gradient as an object of the size of `r` shows it (the thumbnails of the pickers).
+pub(crate) fn paint_fountain(p: &egui::Painter, r: Rect, g: &Gradient) {
+    let (w, h) = (r.width() as f64, r.height() as f64);
+    let (g, space) = g.placed(kurbo::Affine::scale_non_uniform(w, h));
+    let back = space.inverse();
+    paint_colors(p, r, 32, 32, |x, y| {
+        let q = back * kurbo::Point::new(x * w, y * h);
+        vector_render::gradient_color(&g, q.x, q.y)
+    });
+}
+
+/// Fills `r` with the colors `f` has across it (0..1 from the left and from the top), in one piece
+/// of `nx` by `ny` cells: single rectangles would leave seams between them.
+fn paint_colors(p: &egui::Painter, r: Rect, nx: u32, ny: u32, f: impl Fn(f64, f64) -> Color) {
+    use egui::emath::GuiRounding;
+    // whole pixels, or the checker would show along the edges
+    let r = r.round_to_pixels(p.pixels_per_point());
     crate::widgets::checker(p, r, 4.0);
-    let n = 48;
-    for i in 0..n {
-        let t = i as f64 / (n - 1) as f64;
-        let x0 = r.left() + r.width() * i as f32 / n as f32;
-        let x1 = r.left() + r.width() * (i + 1) as f32 / n as f32 + 0.5;
-        p.rect_filled(Rect::from_min_max(pos2(x0, r.top()), pos2(x1, r.bottom())), 0.0, theme::to_c32(g.color_at(t)));
+    let mut mesh = egui::Mesh::default();
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let (x, y) = (i as f32 / nx as f32, j as f32 / ny as f32);
+            mesh.colored_vertex(pos2(r.left() + x * r.width(), r.top() + y * r.height()), theme::to_c32(f(x as f64, y as f64)));
+        }
     }
+    for j in 0..ny {
+        for i in 0..nx {
+            let a = j * (nx + 1) + i;
+            mesh.add_triangle(a, a + 1, a + nx + 1);
+            mesh.add_triangle(a + 1, a + nx + 1, a + nx + 2);
+        }
+    }
+    p.add(mesh);
 }
 
 fn paint_pattern(app: &mut AnyVectorApp, p: &egui::Painter, r: Rect, pf: &PatternFill) {
@@ -459,10 +503,14 @@ fn object_tab(o: &Object) -> (&'static str, &'static str) {
 
 pub fn properties(app: &mut AnyVectorApp, ui: &mut Ui) {
     let o = first(app);
+    // what the sections show and change (#188): the fill and the outline of the object as it is
+    // seen, and the effects and settings of its shape. Those of a PowerClip are its frame's.
+    let look = o.as_ref().map(|o| o.look().clone());
+    let shown = o.as_ref().map(|o| o.shown().into_owned());
     let mut st = app.dockers.ui.pr.clone();
     // the toolbar: the sections, then the two view buttons
     ui.add_space(2.0);
-    let (obj_icon, obj_tip) = o.as_ref().map(object_tab).unwrap_or(("rectangle", "Jump to the rectangle properties."));
+    let (obj_icon, obj_tip) = shown.as_ref().map(object_tab).unwrap_or(("rectangle", "Jump to the rectangle properties."));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         let tabs: [(&str, &str); 7] = [
@@ -506,7 +554,7 @@ pub fn properties(app: &mut AnyVectorApp, ui: &mut Ui) {
         app.dockers.ui.pr = st;
         return super::no_doc(ui);
     }
-    let Some(o) = o else {
+    let (Some(o), Some(look), Some(shown)) = (o, look, shown) else {
         // nothing selected: the document's summary
         bold_title(ui, "Summary");
         ui.add_space(4.0);
@@ -518,7 +566,7 @@ pub fn properties(app: &mut AnyVectorApp, ui: &mut Ui) {
         st.tab = 4;
     }
     let sections: Vec<u8> = if st.tabbed { vec![st.tab] } else { (0..7).filter(|s| *s != 6 || st.summary).collect() };
-    let obj_title = match &o.kind {
+    let obj_title = match &shown.kind {
         ObjKind::Polygon(p) if p.kind != vector_core::object::PolygonKind::Polygon => "Star",
         k => k.type_name(),
     };
@@ -551,12 +599,12 @@ pub fn properties(app: &mut AnyVectorApp, ui: &mut Ui) {
             ui.add_space(4.0);
         }
         ui.push_id(("pr_section", s), |ui| match s {
-            0 => outline(app, ui, &o, &mut st),
-            1 => fill(app, ui, &o, &mut st),
-            2 => transparency(app, ui, &o, &mut st),
-            3 => effects(app, ui, &o, &mut st),
-            4 => object(app, ui, &o),
-            5 => brush(app, ui, &o),
+            0 => outline(app, ui, &look, &mut st),
+            1 => fill(app, ui, &look, &mut st),
+            2 => transparency(app, ui, &shown, &mut st),
+            3 => effects(app, ui, &shown, &mut st),
+            4 => object(app, ui, &shown),
+            5 => brush(app, ui, &look),
             _ => summary(app, ui, &o),
         });
     }
@@ -584,14 +632,15 @@ pub(crate) fn unit_choice(ui: &mut Ui, id: &str, u: &mut Unit, w: f32) -> bool {
 /// An outline width field: the width typed in `u` (or with its own unit, "None" or "Hairline")
 /// and the list of widths in `u`, Hairline first (`w`: `None` for no outline, 0 hairline).
 /// Gives the width chosen: `Some(None)` for no outline.
-pub(crate) fn width_field(ui: &mut Ui, id: &str, w: Option<f64>, u: Unit, dpi: f64, width: f32) -> Option<Option<f64>> {
+pub(crate) fn width_field(ui: &mut Ui, id: &str, w: Option<f64>, u: Unit, dpi: vector_core::units::Measure, width: f32) -> Option<Option<f64>> {
     let shown = match w {
         Some(w) => crate::lengths::width_text(w, u, dpi),
         None => "None".to_string(),
     };
     let id = ui.make_persistent_id(("ol_width_field", id));
     // the shown text is translated ("Hairline"), as the list is
-    let mut text = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| crate::i18n::t(&shown));
+    let shown = crate::i18n::t(&shown);
+    let mut text = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| shown.clone());
     let mut pick: Option<Option<f64>> = None;
     let r = ui.add_sized(vec2(width, 22.0), egui::TextEdit::singleline(&mut text).id(id.with("edit")));
     if r.has_focus() {
@@ -599,7 +648,8 @@ pub(crate) fn width_field(ui: &mut Ui, id: &str, w: Option<f64>, u: Unit, dpi: f
     } else {
         ui.data_mut(|m| m.remove::<String>(id));
     }
-    if r.lost_focus() {
+    // left with the text it showed, the width stays as it is (the text rounds it)
+    if r.lost_focus() && text.trim() != shown.trim() {
         pick = crate::lengths::parse_width(&text, u, dpi);
     }
     let (ar, aresp) = ui.allocate_exact_size(vec2(16.0, 22.0), Sense::click());
@@ -661,14 +711,14 @@ pub fn dash_line(p: &egui::Painter, r: Rect, dash: &[f64], c: Color32) {
 fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
     let ol = o.style.outline.clone();
     let has = ol.color.is_some();
-    let dpi = app.doc().map(|d| d.doc.settings.dpi).unwrap_or(300.0);
+    let dpi = crate::lengths::outline_unit(app).1;
     title(ui, "Outline");
     ui.add_space(4.0);
     // color
     row(ui, |ui| {
         let mut c = ol.color;
         if color_pick_tabs(ui, "pr_ol_color", &mut c, 84.0) {
-            edit_live(app, "Outline Color", |x| x.style.outline.color = c);
+            edit_look_live(app, "Outline Color", |x| x.style.outline.color = c);
         }
     });
     // width and its unit (the outline unit, which the property bar, the status bar and the
@@ -711,7 +761,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
             });
         });
         if let Some(d) = pick {
-            edit_sel(app, "Line Style", move |x| x.style.outline.dash = d.clone());
+            edit_look(app, "Line Style", move |x| x.style.outline.dash = d.clone());
         }
         ui.add_space(4.0);
         if super::icon_button(app, ui, "more", "Edit Line Style", true) {
@@ -723,7 +773,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         let dashed = !ol.dash.is_empty();
         for (i, (icon, tip)) in [("dash_default", "Default dashes"), ("dash_align", "Align dashes"), ("dash_fixed", "Fixed dashes")].iter().enumerate() {
             if tbtn(app, ui, icon, tip, dashed, dashed && ol.dash_mode == i as u8) {
-                edit_sel(app, "Dashes", |x| x.style.outline.dash_mode = i as u8);
+                edit_look(app, "Dashes", |x| x.style.outline.dash_mode = i as u8);
             }
         }
     });
@@ -739,14 +789,14 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         let mut ml = miter_degrees(ol.miter_limit);
         if spin(ui, &mut ml, 1.0..=180.0, 1.0, 1, "", 86.0) {
             let v = miter_from_degrees(ml);
-            edit_sel(app, "Miter Limit", |x| x.style.outline.miter_limit = v);
+            edit_look(app, "Miter Limit", |x| x.style.outline.miter_limit = v);
         }
     });
     row(ui, |ui| {
         rlabel(ui, "Corners:", lw, true);
         for (icon, tip, j) in [("join_miter", "Miter corners", LineJoin::Miter), ("join_round", "Round corners", LineJoin::Round), ("join_bevel", "Bevel corners", LineJoin::Bevel)] {
             if tbtn(app, ui, icon, tip, true, ol.join == j) {
-                edit_sel(app, "Corners", |x| x.style.outline.join = j);
+                edit_look(app, "Corners", |x| x.style.outline.join = j);
             }
         }
     });
@@ -754,7 +804,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         rlabel(ui, "Line caps:", lw, true);
         for (icon, tip, c) in [("cap_butt", "Square cap", LineCap::Butt), ("cap_round", "Round cap", LineCap::Round), ("cap_square", "Extended square cap", LineCap::Square)] {
             if tbtn(app, ui, icon, tip, true, ol.cap == c) {
-                edit_sel(app, "Line Caps", |x| x.style.outline.cap = c);
+                edit_look(app, "Line Caps", |x| x.style.outline.cap = c);
             }
         }
     });
@@ -762,7 +812,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         rlabel(ui, "Position:", lw, true);
         for (icon, tip, p) in [("pos_outside", "Outside outline", OutlinePosition::Outside), ("pos_center", "Centered outline", OutlinePosition::Center), ("pos_inside", "Inside outline", OutlinePosition::Inside)] {
             if tbtn(app, ui, icon, tip, true, ol.position == p) {
-                edit_sel(app, "Outline Position", |x| x.style.outline.position = p);
+                edit_look(app, "Outline Position", |x| x.style.outline.position = p);
             }
         }
     });
@@ -801,7 +851,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
                     ui.close();
                 }
                 if ui.add_enabled(custom, egui::Button::new("Delete")).clicked() {
-                    edit_sel(app, "Arrowhead", |x| {
+                    edit_look(app, "Arrowhead", |x| {
                         if start {
                             x.style.outline.start_arrow = None;
                         } else {
@@ -817,7 +867,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         ui.add_space(20.0);
         let mut share = ol.share_arrows;
         if ui.checkbox(&mut share, "Share Attributes").changed() {
-            edit_sel(app, "Arrowheads", |x| {
+            edit_look(app, "Arrowheads", |x| {
                 x.style.outline.share_arrows = share;
                 if share {
                     x.style.outline.end_arrow = x.style.outline.start_arrow;
@@ -845,7 +895,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(6.0);
             if super::icon_button(app, ui, "reset", "Default nib", (ol.stretch - 100.0).abs() > 1e-6 || ol.nib_angle != 0.0) {
-                edit_sel(app, "Calligraphy", |x| {
+                edit_look(app, "Calligraphy", |x| {
                     x.style.outline.stretch = 100.0;
                     x.style.outline.nib_angle = 0.0;
                 });
@@ -859,14 +909,14 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
                 super::icon_button(app, ui, "cal_stretch", "Stretch", false);
                 let mut s = ol.stretch;
                 if spin(ui, &mut s, 1.0..=100.0, 1.0, 0, "", 90.0) {
-                    edit_live(app, "Calligraphy", |x| x.style.outline.stretch = s);
+                    edit_look_live(app, "Calligraphy", |x| x.style.outline.stretch = s);
                 }
             });
             ui.horizontal(|ui| {
                 super::icon_button(app, ui, "cal_angle", "Angle", false);
                 let mut a = ol.nib_angle;
                 if spin(ui, &mut a, -360.0..=360.0, 1.0, 1, "", 90.0) {
-                    edit_live(app, "Calligraphy", |x| x.style.outline.nib_angle = a);
+                    edit_look_live(app, "Calligraphy", |x| x.style.outline.nib_angle = a);
                 }
             });
         });
@@ -880,7 +930,7 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.dragged()) {
             let d = p - r.center();
             let a = ((-d.y).atan2(d.x).to_degrees() as f64).round();
-            edit_live(app, "Calligraphy", |x| x.style.outline.nib_angle = a);
+            edit_look_live(app, "Calligraphy", |x| x.style.outline.nib_angle = a);
         }
         mark(ui);
     });
@@ -890,17 +940,17 @@ fn outline(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
     let mut over = o.style.overprint_outline;
     row(ui, |ui| {
         if ui.checkbox(&mut behind, "Behind fill").changed() {
-            edit_sel(app, "Behind Fill", |x| x.style.outline.behind_fill = behind);
+            edit_look(app, "Behind Fill", |x| x.style.outline.behind_fill = behind);
         }
     });
     row(ui, |ui| {
         if ui.checkbox(&mut scale, "Scale with object").changed() {
-            edit_sel(app, "Scale Outline", |x| x.style.outline.scale_with_object = scale);
+            edit_look(app, "Scale Outline", |x| x.style.outline.scale_with_object = scale);
         }
     });
     row(ui, |ui| {
         if ui.checkbox(&mut over, "Overprint outline").changed() {
-            edit_sel(app, "Overprint Outline", |x| x.style.overprint_outline = over);
+            edit_look(app, "Overprint Outline", |x| x.style.overprint_outline = over);
         }
     });
 }
@@ -950,7 +1000,7 @@ fn arrow_combo(app: &mut AnyVectorApp, ui: &mut Ui, cur: Option<ArrowHead>, star
         if let Some(a) = a {
             crate::dialogs::object::ensure_arrow(app, Some(a));
         }
-        edit_sel(app, "Arrowhead", |x| {
+        edit_look(app, "Arrowhead", |x| {
             if start || share {
                 x.style.outline.start_arrow = a;
             }
@@ -1012,7 +1062,7 @@ fn variable_outline(app: &mut AnyVectorApp, ui: &mut Ui, ol: &vector_core::style
     let (u, dpi) = crate::lengths::outline_unit(app);
     let set = |app: &mut AnyVectorApp, f: &dyn Fn(&mut VarWidth)| {
         if let Some(i) = sel {
-            edit_live(app, "Variable Outline", |x| {
+            edit_look_live(app, "Variable Outline", |x| {
                 if let Some(WidthProfile::Variable { nodes, .. }) = &mut x.style.outline.profile {
                     if let Some(n) = nodes.get_mut(i) {
                         f(n);
@@ -1064,7 +1114,7 @@ fn variable_outline(app: &mut AnyVectorApp, ui: &mut Ui, ol: &vector_core::style
     row(ui, |ui| {
         let mut s = scale;
         if ui.add_enabled(on, egui::Checkbox::new(&mut s, "Scale width with Stroke")).changed() {
-            edit_sel(app, "Variable Outline", |x| {
+            edit_look(app, "Variable Outline", |x| {
                 if let Some(WidthProfile::Variable { scale, .. }) = &mut x.style.outline.profile {
                     *scale = s;
                 }
@@ -1087,7 +1137,7 @@ pub(crate) fn color_pick_tabs(ui: &mut Ui, id: &str, c: &mut Option<Color>, w: f
         changed = coled::picker_ex(ui, id, c, true, true);
     });
     if open.is_none() {
-        coled::picker_closed(ui.ctx(), id);
+        changed = coled::picker_closed(ui.ctx(), id, c);
     }
     changed
 }
@@ -1119,7 +1169,7 @@ fn fill(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
                     ui.set_min_width(170.0);
                     if menu_icon_item(app, ui, "two_color_fill", "Two-color Pattern Fill", true) {
                         let nf = new_fill(app, 5, base);
-                        edit_sel(app, "Fill", move |x| x.style.fill = nf.clone());
+                        edit_look(app, "Fill", move |x| x.style.fill = nf.clone());
                         ui.close();
                     }
                     menu_icon_item(app, ui, "texture_fill", "Texture Fill", false);
@@ -1127,7 +1177,7 @@ fn fill(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
                 });
             } else if r.clicked() && kind != i as u8 {
                 let nf = new_fill(app, i as u8, base);
-                edit_sel(app, "Fill", move |x| x.style.fill = nf.clone());
+                edit_look(app, "Fill", move |x| x.style.fill = nf.clone());
             }
         }
     });
@@ -1145,11 +1195,11 @@ fn fill(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
             let (ch, act) = coled::bar(ui, "pr_fill", &mut c, None, true);
             changed |= ch;
             if act == coled::BarAction::NoColor {
-                edit_sel(app, "Fill", |x| x.style.fill = Fill::None);
+                edit_look(app, "Fill", |x| x.style.fill = Fill::None);
                 return;
             }
             if changed {
-                edit_live(app, "Fill Color", |x| x.style.fill = Fill::Solid(c));
+                edit_look_live(app, "Fill Color", |x| x.style.fill = Fill::Solid(c));
             }
             ui.add_space(2.0);
             fold(ui, &mut st.open[1]);
@@ -1190,14 +1240,14 @@ fn winding(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, overprint: bool) {
     let mut eo = !o.style.even_odd;
     row(ui, |ui| {
         if ui.checkbox(&mut eo, "Fill winding").changed() {
-            edit_sel(app, "Fill Winding", |x| x.style.even_odd = !eo);
+            edit_look(app, "Fill Winding", |x| x.style.even_odd = !eo);
         }
     });
     if overprint {
         let mut op = o.style.overprint_fill;
         row(ui, |ui| {
             if ui.checkbox(&mut op, "Overprint fill").changed() {
-                edit_sel(app, "Overprint Fill", |x| x.style.overprint_fill = op);
+                edit_look(app, "Overprint Fill", |x| x.style.overprint_fill = op);
             }
         });
     }
@@ -1219,37 +1269,54 @@ fn gradient_presets(gray: bool) -> Vec<Gradient> {
         Gradient::linear(c(70, 130, 200), Color::WHITE),
         Gradient::linear(Color::BLACK, Color::WHITE),
         Gradient::radial(Color::WHITE, c(70, 130, 200)),
-        Gradient { stops: vec![GradientStop { pos: 0.0, color: c(255, 0, 0) }, GradientStop { pos: 0.5, color: c(255, 255, 0) }, GradientStop { pos: 1.0, color: c(0, 160, 255) }], ..Gradient::linear(Color::BLACK, Color::WHITE) },
+        Gradient { stops: vec![GradientStop::new(0.0, c(255, 0, 0)), GradientStop::new(0.5, c(255, 255, 0)), GradientStop::new(1.0, c(0, 160, 255))], ..Gradient::linear(Color::BLACK, Color::WHITE) },
         Gradient { kind: GradientKind::Conical, ..Gradient::radial(c(255, 200, 0), c(200, 40, 40)) },
         Gradient { kind: GradientKind::Rectangular, ..Gradient::radial(Color::WHITE, c(40, 40, 40)) },
     ]
+}
+
+/// The built-in fountain fills in a picker's popup; the one clicked.
+pub(crate) fn preset_grid(ui: &mut Ui, gray: bool) -> Option<Gradient> {
+    let mut out = None;
+    egui::Grid::new("pr_grad_presets").spacing(vec2(4.0, 4.0)).show(ui, |ui| {
+        for (i, pg) in gradient_presets(gray).into_iter().enumerate() {
+            let (rr, rs) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
+            paint_fountain(ui.painter(), rr, &pg);
+            if rs.clicked() {
+                out = Some(pg);
+                ui.close();
+            }
+            if i % 3 == 2 {
+                ui.end_row();
+            }
+        }
+    });
+    out
 }
 
 /// The fountain fill (or transparency, `transp`): the picker, the nodes, the type, blend,
 /// arrangement, acceleration, steps and the transformations.
 fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &mut PropsUi, transp: bool) {
     let mut g = g;
+    // the nodes count in order, as on the canvas, where the selected one is the one here
+    g.sort_stops();
+    let space = crate::fountain::space(o);
     let mut ch = false;
     let k = if transp { 1 } else { 0 };
+    // (`o` can be the frame of the PowerClip selected)
+    let selected = app.doc().and_then(|d| d.selection.first().copied());
+    if let Some((_, i, _)) = crate::fountain::node(app).filter(|(id, ..)| !transp && Some(*id) == selected) {
+        st.node[k] = i;
+    }
     subtitle(app, ui, if transp { "Fountain Transparency" } else { "Fountain Fill" }, true);
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let r = picker_box(ui, 52.0, 52.0, |p, r| paint_gradient(p, r, &g));
+        let r = picker_box(ui, 52.0, 52.0, |p, r| paint_fountain(p, r, &g));
         egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            egui::Grid::new("pr_grad_presets").spacing(vec2(4.0, 4.0)).show(ui, |ui| {
-                for (i, pg) in gradient_presets(transp).into_iter().enumerate() {
-                    let (rr, rs) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
-                    paint_gradient(ui.painter(), rr, &pg);
-                    if rs.clicked() {
-                        g = pg;
-                        ch = true;
-                        ui.close();
-                    }
-                    if i % 3 == 2 {
-                        ui.end_row();
-                    }
-                }
-            });
+            if let Some(pg) = preset_grid(ui, transp) {
+                g = pg;
+                ch = true;
+            }
         });
         ui.add_space(8.0);
         super::icon_button(app, ui, if transp { "edit_transparency" } else { "edit_fill" }, if transp { "Edit transparency" } else { "Edit fill" }, false);
@@ -1259,10 +1326,11 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
     ui.add_space(6.0);
     let nsel = &mut st.node[k];
     *nsel = (*nsel).min(g.stops.len().saturating_sub(1));
-    row(ui, |ui| ch |= node_bar(ui, &mut g, nsel, transp));
-    let sel = *nsel;
-    let (lo, hi) = g.stops.iter().fold((f64::MAX, f64::MIN), |a, s| (a.0.min(s.pos), a.1.max(s.pos)));
-    let end = g.stops.get(sel).map(|s| s.pos == lo || s.pos == hi).unwrap_or(true);
+    let (edited, mut picked) = row(ui, |ui| node_bar(ui, &mut g, nsel, transp));
+    ch |= edited;
+    let mut sel = *nsel;
+    let end = g.is_end(sel);
+    let mut to = None;
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         if let Some(s) = g.stops.get_mut(sel) {
@@ -1283,8 +1351,7 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
                 ui.add_enabled_ui(!end, |ui| {
                     let mut p = (s.pos * 1000.0).round() / 10.0;
                     if plus_field_d(ui, &mut p, 0.0..=100.0, "", 64.0, 1) {
-                        s.pos = p / 100.0;
-                        ch = true;
+                        to = Some(p / 100.0);
                     }
                 });
             });
@@ -1311,6 +1378,12 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
         }
         mark(ui);
     });
+    if let Some(p) = to {
+        sel = g.move_stop(sel, p);
+        picked = true;
+        ch = true;
+    }
+    st.node[k] = sel;
     ui.add_space(6.0);
     let fk = if transp { 2 } else { 1 };
     fold(ui, &mut st.open[fk]);
@@ -1325,7 +1398,7 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
                 ui.add_space(14.0);
                 ui.vertical(|ui| {
                     label(ui, "Type:", true);
-                    ui.horizontal(|ui| ch |= gradient_types(app, ui, &mut g));
+                    ui.horizontal(|ui| ch |= gradient_types(app, ui, &mut g, transp));
                 });
                 mark(ui);
             });
@@ -1333,7 +1406,7 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     label(ui, "Type:", true);
-                    ui.horizontal(|ui| ch |= gradient_types(app, ui, &mut g));
+                    ui.horizontal(|ui| ch |= gradient_types(app, ui, &mut g, transp));
                 });
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
@@ -1366,9 +1439,10 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
                 ui.vertical(|ui| {
                     label(ui, "Reverse fill:", true);
                     if tbtn(app, ui, "reverse_fill", "Reverse fill", true, false) {
-                        for s in g.stops.iter_mut() {
-                            s.pos = 1.0 - s.pos;
-                        }
+                        g.reverse();
+                        // the selected node is at the other side now
+                        st.node[k] = g.stops.len().saturating_sub(1 + st.node[k]);
+                        picked = true;
                         ch = true;
                     }
                 });
@@ -1413,13 +1487,13 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
             row(ui, |ui| {
                 let mut f = g.free_scale;
                 if ui.checkbox(&mut f, "Free scale and skew").changed() {
-                    g.free_scale = f;
+                    g.set_free_scale(f, space);
                     ch = true;
                 }
             });
         } else {
             gap(ui);
-            ch |= gradient_transform(app, ui, &mut g);
+            ch |= gradient_transform(app, ui, &mut g, space, &mut st.grad_lock);
             gap(ui);
             winding(app, ui, o, true);
         }
@@ -1428,28 +1502,22 @@ fn fountain(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, g: Gradient, st: &m
         if transp {
             edit_live(app, "Transparency", |x| x.style.transparency = Transparency::Gradient(g.clone()));
         } else {
-            edit_live(app, "Fountain Fill", |x| x.style.fill = Fill::Gradient(g.clone()));
+            edit_look_live(app, "Fountain Fill", |x| x.style.fill = Fill::Gradient(g.clone()));
         }
+    }
+    if let Some(id) = selected.filter(|_| picked && !transp) {
+        crate::fountain::select(app, id, st.node[k]);
     }
 }
 
-fn gradient_types(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient) -> bool {
+fn gradient_types(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient, transp: bool) -> bool {
     let mut ch = false;
     for (icon, tip, k) in [("fountain_fill", "Linear fountain fill", GradientKind::Linear), ("fountain_elliptical", "Elliptical fountain fill", GradientKind::Elliptical), ("fountain_conical", "Conical fountain fill", GradientKind::Conical), ("fountain_rectangular", "Rectangular fountain fill", GradientKind::Rectangular)] {
         if tbtn(app, ui, icon, tip, true, g.kind == k) && g.kind != k {
-            let c = pos_mid(g);
-            let was_linear = g.kind == GradientKind::Linear;
-            g.kind = k;
-            if was_linear != (k == GradientKind::Linear) {
-                let v = g.end - g.start;
-                let len = (v.x * v.x + v.y * v.y).sqrt().max(0.05);
-                if k == GradientKind::Linear {
-                    g.start = kurbo::Point::new(c.x - len, c.y);
-                    g.end = kurbo::Point::new(c.x + len, c.y);
-                } else {
-                    g.start = c;
-                    g.end = kurbo::Point::new(c.x + len / 2.0, c.y);
-                }
+            g.set_kind(k);
+            if !transp {
+                // new fountain fills are of this kind too
+                app.ts.fill_kind = k;
             }
             ch = true;
         }
@@ -1457,30 +1525,32 @@ fn gradient_types(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient) -> bool
     ch
 }
 
-fn pos_mid(g: &Gradient) -> kurbo::Point {
-    match g.kind {
-        GradientKind::Linear => kurbo::Point::new((g.start.x + g.end.x) / 2.0, (g.start.y + g.end.y) / 2.0),
-        _ => g.start,
-    }
-}
-
 /// The color band with the nodes under it (click a node to select it, drag to move it,
-/// double-click the band to add a node, double-click a node to delete it).
-fn node_bar(ui: &mut Ui, g: &mut Gradient, sel: &mut usize, transp: bool) -> bool {
+/// double-click the band to add a node, double-click a node to delete it) and the midpoints of
+/// the colors above it (drag to move). The nodes of `g` are in order; the first and the last stay.
+/// Returns whether the gradient changed, and whether a node was picked.
+fn node_bar(ui: &mut Ui, g: &mut Gradient, sel: &mut usize, transp: bool) -> (bool, bool) {
     let mut ch = false;
+    let mut picked = false;
     let w = ui.available_width() - 26.0;
     let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
     let band = Rect::from_min_max(pos2(r.left() + 5.0, r.top() + 6.0), pos2(r.right() - 5.0, r.top() + 20.0));
     paint_gradient(ui.painter(), band, g);
     ui.painter().rect_stroke(band, 0.0, Stroke::new(1.0, Color32::from_gray(150)), egui::StrokeKind::Outside);
-    // the midpoint mark of the first two nodes
-    let stops = g.sorted_stops();
-    if stops.len() >= 2 {
-        let mid = (stops[0].pos + stops[1].pos) / 2.0;
-        let x = band.left() + band.width() * mid as f32;
-        ui.painter().add(egui::Shape::convex_polygon(vec![pos2(x - 4.0, band.top() - 5.0), pos2(x + 4.0, band.top() - 5.0), pos2(x, band.top())], theme::TEXT(), Stroke::NONE));
-    }
+    let along = |p: egui::Pos2| (((p.x - band.left()) / band.width()) as f64).clamp(0.0, 1.0);
     let n = g.stops.len();
+    for i in 0..n {
+        let Some(mid) = g.mid_pos(i) else { continue };
+        let x = band.left() + band.width() * mid as f32;
+        let mresp = ui.interact(Rect::from_center_size(pos2(x, band.top() - 2.5), vec2(9.0, 7.0)), ui.scope_id().with(("pr_mid", transp, i)), Sense::drag());
+        if let Some(p) = mresp.interact_pointer_pos().filter(|_| mresp.dragged()) {
+            g.move_mid(i, along(p));
+            ch = true;
+        }
+        let c = if mresp.hovered() || mresp.dragged() { theme::STRONG() } else { theme::TEXT() };
+        ui.painter().add(egui::Shape::convex_polygon(vec![pos2(x - 4.0, band.top() - 5.0), pos2(x + 4.0, band.top() - 5.0), pos2(x, band.top())], c, Stroke::NONE));
+    }
+    let mut slide = None;
     let mut remove = None;
     for i in 0..n {
         let x = band.left() + band.width() * g.stops[i].pos as f32;
@@ -1491,79 +1561,73 @@ fn node_bar(ui: &mut Ui, g: &mut Gradient, sel: &mut usize, transp: bool) -> boo
         ui.painter().rect_stroke(nr, 1.0, Stroke::new(if on { 2.0 } else { 1.0 }, if on { theme::FOCUS() } else { Color32::from_gray(160) }), egui::StrokeKind::Outside);
         if nresp.clicked() || nresp.drag_started() {
             *sel = i;
+            picked = true;
         }
-        if nresp.dragged() {
-            if let Some(p) = nresp.interact_pointer_pos() {
-                g.stops[i].pos = (((p.x - band.left()) / band.width()) as f64).clamp(0.0, 1.0);
-                ch = true;
-            }
+        // the node being dragged is the selected one, also after it passed another
+        if let Some(p) = nresp.interact_pointer_pos().filter(|_| nresp.dragged()) {
+            slide = Some(along(p));
         }
-        if nresp.double_clicked() && n > 2 {
+        if nresp.double_clicked() {
             remove = Some(i);
         }
     }
-    if let Some(i) = remove {
-        g.stops.remove(i);
-        *sel = 0;
+    if let Some(t) = slide.filter(|_| !g.is_end(*sel)) {
+        *sel = g.move_stop(*sel, t);
+        picked = true;
         ch = true;
     }
-    if resp.double_clicked() {
-        if let Some(p) = resp.interact_pointer_pos() {
-            let t = (((p.x - band.left()) / band.width()) as f64).clamp(0.0, 1.0);
-            let c = g.color_at(t);
-            g.stops.push(GradientStop { pos: t, color: c });
-            *sel = g.stops.len() - 1;
-            ch = true;
-        }
+    if let Some(i) = remove.filter(|i| !g.is_end(*i)) {
+        g.remove_stop(i);
+        *sel = i - 1;
+        picked = true;
+        ch = true;
     }
-    ch
+    if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.double_clicked()) {
+        *sel = g.add_stop(along(p), None);
+        picked = true;
+        ch = true;
+    }
+    (ch, picked)
 }
 
-/// Fill width and height (percent of the object), the center offset, rotation and Free scale
-/// and skew.
-fn gradient_transform(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient) -> bool {
+/// Fill width and height (percent of the object), the center offset, skew, rotation and Free
+/// scale and skew. The angles are the ones seen on the page (`space`: where the fill is on it);
+/// `lock` keeps the ratio of width and height, which only a free scale can change.
+fn gradient_transform(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient, space: kurbo::Affine, lock: &mut bool) -> bool {
     let mut ch = false;
     subtitle(app, ui, "Transformations", false);
     ui.add_space(4.0);
-    let c = pos_mid(g);
-    let v = g.end - g.start;
-    let len = (v.x * v.x + v.y * v.y).sqrt();
-    let size = if g.kind == GradientKind::Linear { len } else { len * 2.0 };
-    let ang = (-v.y).atan2(v.x).to_degrees();
-    let rebuild = |g: &mut Gradient, c: kurbo::Point, size: f64, ang: f64| {
-        let (s, co) = ang.to_radians().sin_cos();
-        if g.kind == GradientKind::Linear {
-            let h = size / 2.0;
-            g.start = kurbo::Point::new(c.x - co * h, c.y + s * h);
-            g.end = kurbo::Point::new(c.x + co * h, c.y - s * h);
-        } else {
-            g.start = c;
-            g.end = kurbo::Point::new(c.x + co * size / 2.0, c.y - s * size / 2.0);
-        }
-    };
+    let c = g.center();
+    // a linear fill is as wide as its line; the others reach both ways from their center
+    let k = if g.kind == GradientKind::Linear { 1.0 } else { 2.0 };
+    let (long, wide) = g.lengths(space);
+    let free = g.free_scale;
+    let keep = *lock || !free;
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            for lab in ["W:", "H:"] {
+            for (lab, size) in [("W:", long), ("H:", wide)] {
                 ui.horizontal(|ui| {
                     rlabel(ui, lab, 22.0, true);
-                    let mut w = (size * 1000.0).round() / 10.0;
-                    if spin(ui, &mut w, 1.0..=10000.0, 1.0, 1, " %", 76.0) {
-                        rebuild(g, c, w / 100.0, ang);
+                    let mut v = (size * k * 1000.0).round() / 10.0;
+                    if spin(ui, &mut v, 1.0..=10000.0, 1.0, 1, " %", 76.0) {
+                        let by = v / 100.0 / (size * k).max(1e-9);
+                        g.set_lengths(if keep || lab == "W:" { long * by } else { long }, if keep || lab == "H:" { wide * by } else { wide }, space);
                         ch = true;
                     }
                 });
             }
         });
-        super::icon_button(app, ui, "lock", "Lock ratio", false);
+        if tbtn(app, ui, if keep { "lock" } else { "unlock" }, "Lock ratio", free, free && *lock) {
+            *lock = !*lock;
+        }
         ui.vertical(|ui| {
             for (lab, axis) in [("X:", 0), ("Y:", 1)] {
                 ui.horizontal(|ui| {
                     rlabel(ui, lab, 18.0, true);
                     // the offset of the center from the object's center, y up
-                    let mut v = ((if axis == 0 { c.x - 0.5 } else { 0.5 - c.y }) * 1000.0).round() / 10.0;
+                    let mut v = ((if axis == 0 { c.x - 0.5 } else { 0.5 - c.y }) * 1000.0).round() / 10.0 + 0.0;
                     if spin(ui, &mut v, -1000.0..=1000.0, 1.0, 1, " %", 76.0) {
-                        let nc = if axis == 0 { kurbo::Point::new(v / 100.0 + 0.5, c.y) } else { kurbo::Point::new(c.x, 0.5 - v / 100.0) };
-                        rebuild(g, nc, size, ang);
+                        g.set_center(if axis == 0 { kurbo::Point::new(v / 100.0 + 0.5, c.y) } else { kurbo::Point::new(c.x, 0.5 - v / 100.0) });
                         ch = true;
                     }
                 });
@@ -1573,15 +1637,18 @@ fn gradient_transform(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient) -> 
     });
     ui.horizontal(|ui| {
         super::icon_button(app, ui, "skew", "Skew", false);
-        ui.add_enabled_ui(false, |ui| {
-            let mut s = 0.0;
-            spin(ui, &mut s, -89.0..=89.0, 1.0, 1, " °", 76.0);
+        ui.add_enabled_ui(free, |ui| {
+            let mut s = (g.skew(space) * 10.0).round() / 10.0 + 0.0;
+            if spin(ui, &mut s, -89.0..=89.0, 1.0, 1, " °", 76.0) {
+                g.set_skew(s, space);
+                ch = true;
+            }
         });
         ui.add_space(8.0);
         super::icon_button(app, ui, "rotate", "Rotate", false);
-        let mut a = (ang * 10.0).round() / 10.0;
+        let mut a = (g.angle(space) * 10.0).round() / 10.0 + 0.0;
         if spin(ui, &mut a, -360.0..=360.0, 1.0, 1, " °", 76.0) {
-            rebuild(g, c, size, a);
+            g.set_angle(a, space);
             ch = true;
         }
         mark(ui);
@@ -1589,7 +1656,7 @@ fn gradient_transform(app: &mut AnyVectorApp, ui: &mut Ui, g: &mut Gradient) -> 
     row(ui, |ui| {
         let mut f = g.free_scale;
         if ui.checkbox(&mut f, "Free scale and skew").changed() {
-            g.free_scale = f;
+            g.set_free_scale(f, space);
             ch = true;
         }
     });
@@ -1787,8 +1854,7 @@ fn pattern(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, p: PatternFill, kind
         gap(ui);
         subtitle(app, ui, "Transformations", false);
         ui.add_space(4.0);
-        let dpi = app.doc().map(|d| d.doc.settings.dpi).unwrap_or(300.0);
-        let unit = app.doc().map(|d| d.doc.settings.unit).unwrap_or(Unit::Inches);
+        let (unit, dpi) = crate::lengths::world(app);
         let sfx = format!(" {}", unit.suffix());
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -1856,7 +1922,7 @@ fn pattern(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, p: PatternFill, kind
         if transp {
             edit_live(app, "Transparency", |x| x.style.transparency = Transparency::Pattern { pattern: p.clone(), front, back });
         } else {
-            edit_live(app, "Pattern Fill", |x| x.style.fill = Fill::Pattern(p.clone()));
+            edit_look_live(app, "Pattern Fill", |x| x.style.fill = Fill::Pattern(p.clone()));
         }
     }
 }
@@ -2254,8 +2320,7 @@ fn apply_preset(app: &mut AnyVectorApp, name: &str) -> Option<usize> {
 
 fn object(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
     use vector_core::object::{CornerType, EllipseKind, PolygonKind};
-    let dpi = app.doc().map(|d| d.doc.settings.dpi).unwrap_or(300.0);
-    let unit = app.doc().map(|d| d.doc.settings.unit).unwrap_or(Unit::Inches);
+    let (unit, dpi) = crate::lengths::world(app);
     let sfx = format!(" {}", unit.suffix());
     match &o.kind {
         ObjKind::Rect(r) => {
@@ -2472,7 +2537,7 @@ fn brush(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
     row(ui, |ui| {
         let mut c = o.style.outline.color;
         if color_pick_tabs(ui, "pr_brush_color", &mut c, 84.0) {
-            edit_live(app, "Outline Color", |x| x.style.outline.color = c);
+            edit_look_live(app, "Outline Color", |x| x.style.outline.color = c);
         }
     });
     ui.add_space(10.0);
@@ -2483,7 +2548,7 @@ fn brush(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
         super::icon_button(app, ui, "brush_size", "Size", false);
         let b = spin(ui, &mut s, 0.5..=200.0, 0.5, 1, " pt", 80.0);
         if a || b {
-            edit_live(app, "Brush Size", |x| x.style.outline.width = s);
+            edit_look_live(app, "Brush Size", |x| x.style.outline.width = s);
         }
     });
     ui.add_space(6.0);
@@ -2540,7 +2605,7 @@ fn summary(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
     let Some(d) = app.doc() else { return };
     let n = d.selection.len();
     let u = d.doc.settings.unit;
-    let dpi = d.doc.settings.dpi;
+    let dpi = d.doc.settings.measure();
     let layer = d.doc.locate(o.id).map(|(p, l, _)| d.doc.pages[p].layers[l].name.clone()).unwrap_or_default();
     let bb = d.selection_bounds();
     let num = |v: f64| format!("{:.2}", u.to_unit(v, dpi));
@@ -2552,6 +2617,7 @@ fn summary(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
     ];
     if let Some(b) = bb {
         lines.push(("Selection dimension:", format!("{} {ab} x {} {ab}", num(b.width()), num(b.height()))));
+        lines.extend(crate::measures::texts(ui.ctx(), d).unwrap_or_else(|| [crate::measures::AREA, crate::measures::LENGTH].map(|k| (k, "...".to_string())).into()));
         lines.push(("Selection center:", format!("({}, {}) {ab}", num(b.center().x), num(b.center().y))));
         lines.push(("Rotation center:", format!("({}, {}) {ab}", num(b.center().x), num(b.center().y))));
     }
@@ -2571,12 +2637,12 @@ fn summary(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
         if super::choice(ui, "pr_wrap", &mut i, &names, 168.0) {
             let off = wrap.map(|w| w.offset).unwrap_or(8.0);
             let nw = if i == 0 { None } else { Some(vector_core::object::TextWrap { style: (i - 1) as u8, offset: off }) };
-            edit_sel(app, "Wrap Paragraph Text", |x| x.effects.wrap = nw);
+            edit_whole(app, "Wrap Paragraph Text", |x| x.effects.wrap = nw);
         }
         ui.add_enabled_ui(wrap.is_some(), |ui| {
             let mut off = wrap.map(|w| w.offset).unwrap_or(0.0);
             if spin(ui, &mut off, 0.0..=720.0, 1.0, 1, " pt", 96.0) {
-                edit_sel(app, "Text Wrap Offset", |x| {
+                edit_whole(app, "Text Wrap Offset", |x| {
                     if let Some(w) = &mut x.effects.wrap {
                         w.offset = off;
                     }
@@ -2595,7 +2661,7 @@ fn summary(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
     let locked = o.locked;
     let w = ui.available_width() - 20.0;
     if ui.add_sized(vec2(w, 24.0), egui::Button::new(if locked { "Unlock Object" } else { "Lock Object" })).clicked() {
-        edit_sel(app, if locked { "Unlock Object" } else { "Lock Object" }, |x| x.locked = !locked);
+        edit_whole(app, if locked { "Unlock Object" } else { "Lock Object" }, |x| x.locked = !locked);
     }
 }
 

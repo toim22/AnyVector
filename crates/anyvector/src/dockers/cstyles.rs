@@ -189,14 +189,19 @@ pub fn color_styles(app: &mut AnyVectorApp, ui: &mut Ui) {
     // the name, View Options and Convert
     ui.horizontal(|ui| {
         let one = (sel.len() == 1).then(|| sel[0]);
-        let mut name = match (one, harmony) {
+        let name = match (one, harmony) {
             (Some(r), _) => style(&doc, r).map(|s| s.name.clone()).unwrap_or_default(),
             (None, Some(h)) => doc.color_harmonies[h].name.clone(),
             _ => String::new(),
         };
         let on = one.is_some() || harmony.is_some();
-        let r = ui.add_enabled(on, egui::TextEdit::singleline(&mut name).desired_width(ui.available_width() - 60.0)).on_hover_text("Specify a new name for the color style.");
-        if r.lost_focus() && on {
+        let shown = name.clone();
+        let id = egui::Id::unique(("color_style_name", one, harmony));
+        let mut name = crate::widgets::field_text(ui, id, &shown);
+        let r = ui.add_enabled(on, egui::TextEdit::singleline(&mut name).id(id).desired_width(ui.available_width() - 60.0)).on_hover_text("Specify a new name for the color style.");
+        crate::widgets::keep_field_text(ui, &r, &name, &shown);
+        let name = name.trim().to_string();
+        if r.lost_focus() && on && !name.is_empty() && name != shown {
             if let Some(d) = app.doc_mut() {
                 d.modify("Rename Color Style", |doc, _| match (one, harmony) {
                     (Some(r), _) => {

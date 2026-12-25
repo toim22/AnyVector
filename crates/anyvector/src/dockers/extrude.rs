@@ -2,12 +2,14 @@
 //! Rotation, Lighting, Extrude color and Bevel pages are also the drop-down panels of the Extrude
 //! tool's property bar.
 
-use super::{bold_title, choice, color_pick_w, form_row, no_doc, radio, separator, spin};
+use super::{bold_title, color_pick_w, form_row, no_doc, radio, separator, spin};
 use crate::app::AnyVectorApp;
 use crate::icons::Icons;
 use crate::propbar::edit_sel;
 use crate::theme;
+use crate::tools::extrude::TURN;
 use egui::{pos2, vec2, Color32, Pos2, Rect, Sense, Stroke, Ui};
+use kurbo::Point;
 use vector_core::object::{ExtrudeEffect, LIGHT_OFF};
 
 /// The extrusion types, in the order of the property bar's list.
@@ -21,13 +23,12 @@ pub fn extrude(app: &mut AnyVectorApp, ui: &mut Ui) {
         no_doc(ui);
         return;
     }
-    let cur = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id)).map(|o| (o.effects.extrude.clone(), o.bounds())));
-    let (cur, bounds) = match cur {
-        Some((e, b)) => (e, Some(b)),
-        None => (None, None),
-    };
+    let cur = app.doc().and_then(|d| {
+        let o = d.doc.find(*d.selection.first()?)?.shown();
+        Some((o.effects.extrude.clone()?, vector_core::extrude::base_box(&o)?))
+    });
     let on = cur.is_some();
-    let mut e = cur.unwrap_or_default();
+    let (mut e, bb) = cur.unwrap_or_default();
     let tab = app.dockers.ui.ex_tab;
     ui.horizontal(|ui| {
         for (i, (icon, tip)) in [("ex_camera", "Camera"), ("ex_rotation", "Rotation"), ("ex_lighting", "Lighting"), ("ex_color", "Extrude color"), ("ex_bevel", "Bevel")].iter().enumerate() {
@@ -39,9 +40,9 @@ pub fn extrude(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.add_space(2.0);
     separator(ui);
     ui.add_space(4.0);
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     let changed = match app.dockers.ui.ex_tab {
-        0 => camera(app, ui, &mut e, on, bounds),
+        0 => camera(app, ui, &mut e, on, bb),
         1 => rotation_ui(&mut app.icons, ui, &mut e, on),
         2 => {
             let mut sel = app.dockers.ui.ex_light;
@@ -55,17 +56,20 @@ pub fn extrude(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.add_space(6.0);
     separator(ui);
     if changed && on {
+        // (a drag is one undo step)
+        app.ts.live_slider = super::textdk::live_key(ui);
         edit_sel(app, "Extrude", |o| {
             if o.effects.extrude.is_some() {
-                o.effects.extrude = Some(e.clone());
+                vector_core::extrude::put(o, &e);
             }
         });
     }
 }
 
-/// Camera: the extrusion type, the vanishing point and the depth.
-fn camera(app: &mut AnyVectorApp, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, bounds: Option<kurbo::Rect>) -> bool {
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+/// Camera: the extrusion type, the vanishing point and the depth. `bb` is the box the extrusion
+/// starts from.
+fn camera(app: &mut AnyVectorApp, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, bb: kurbo::Rect) -> bool {
+    let (un, dpi) = crate::lengths::world(app);
     let w = ui.available_width();
     let fw = w - 4.0;
     let mut ch = false;
@@ -77,12 +81,16 @@ fn camera(app: &mut AnyVectorApp, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, 
         type_preview(ui.painter(), r, e.kind);
     });
     ui.add_space(4.0);
-    let mut k = (e.kind as usize).min(5);
+    let k = e.kind.min(5);
     ui.add_enabled_ui(on, |ui| {
-        if choice(ui, "ex_type", &mut k, &TYPES, fw - 8.0) {
-            e.kind = k as u8;
-            ch = true;
-        }
+        egui::ComboBox::from_id_salt("ex_type").width(fw - 8.0).selected_text(TYPES[k as usize]).show_ui(ui, |ui| {
+            for (i, n) in (0u8..).zip(TYPES) {
+                if ui.selectable_label(i == k, (type_icon(i), n)).clicked() && i != k {
+                    e.set_kind(bb, i);
+                    ch = true;
+                }
+            }
+        });
     });
     ui.add_space(4.0);
     ui.label("Vanishing point:");
@@ -108,30 +116,25 @@ fn camera(app: &mut AnyVectorApp, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, 
     }
     ui.add_space(4.0);
     ui.label("Depth:");
-    let mut depth = if on { e.steps.clamp(1, 99) } else { 1 };
-    ui.add_enabled_ui(on, |ui| {
-        if spin(ui, &mut depth, 1..=99, 1.0, 0, "", fw) {
-            e.steps = depth;
+    // (a parallel one has none; a whole number, as a field forgets the text of one that comes back a bit different)
+    let depth = e.percent().filter(|_| on);
+    let mut percent = depth.map_or(1, |p| p.round() as i32);
+    ui.add_enabled_ui(depth.is_some(), |ui| {
+        if spin(ui, &mut percent, 1..=99, 1.0, 0, "", fw) {
+            e.set_percent(bb, percent.into());
             ch = true;
         }
     });
     // the vanishing point, from the page origin or from the object's center
     let from_center = app.dockers.ui.ex_from_center;
-    let c = if from_center { kurbo::Point::ZERO } else { bounds.map(|b| b.center()).unwrap_or_default() };
+    let zero = if from_center { bb.center() } else { app.doc().map(|d| d.doc.settings.ruler_origin).unwrap_or_default() };
+    let vp = if on { e.vanishing_point(bb) } else { zero };
+    let mut at = [vp.x - zero.x, vp.y - zero.y];
     for (i, n) in ["X:", "Y:"].iter().enumerate() {
         ui.add_space(4.0);
         ui.label(*n);
-        let mut v = match (on, i) {
-            (false, _) => 0.0,
-            (_, 0) => c.x + e.depth.x,
-            _ => c.y + e.depth.y,
-        };
-        if crate::widgets::unit_field(ui, egui::Id::unique(("ex_vp_xy", i)), &mut v, un, dpi, fw - 20.0, on) {
-            if i == 0 {
-                e.depth.x = v - c.x;
-            } else {
-                e.depth.y = v - c.y;
-            }
+        if crate::widgets::unit_field(ui, egui::Id::unique(("ex_vp_xy", i)), &mut at[i], un, dpi, fw - 20.0, on) {
+            e.set_vanishing_point(bb, Point::new(at[0] + zero.x, at[1] + zero.y));
             ch = true;
         }
     }
@@ -147,6 +150,41 @@ fn camera(app: &mut AnyVectorApp, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, 
         crate::propbar::press(app, "1d271da3");
     }
     ch
+}
+
+/// A small picture of an extrusion type for a list: the object's face filled, and the extrusion in
+/// lines, behind it or (the front types) over it.
+pub(crate) fn type_picture(p: &egui::Painter, r: Rect, kind: u8, ink: Color32) {
+    let (size, far) = match kind {
+        0 | 1 => (13.0, 6.0),
+        2 | 3 => (7.0, 14.0),
+        _ => (10.0, 10.0),
+    };
+    let in_front = matches!(kind, 1 | 3 | 5);
+    let way = vec2(11.0, -5.0) * if in_front { -1.0 } else { 1.0 };
+    let face = Rect::from_center_size(r.center() - way / 2.0, vec2(size, size));
+    let far = Rect::from_center_size(r.center() + way / 2.0, vec2(far, far));
+    let line = Stroke::new(1.0, ink);
+    let object = || _ = p.rect(face, 0.0, ink.lerp_to_gamma(theme::MENU_BG(), 0.5), line, egui::StrokeKind::Middle);
+    if in_front {
+        object();
+    }
+    for (a, b) in corners(face).into_iter().zip(corners(far)) {
+        p.line_segment([a, b], line);
+    }
+    p.rect_stroke(far, 0.0, line, egui::StrokeKind::Middle);
+    if !in_front {
+        object();
+    }
+}
+
+/// [`type_picture`] before the name in a row of a list.
+pub(crate) fn type_icon(kind: u8) -> egui::Atom<'static> {
+    egui::Atom::paint(vec2(30.0, 18.0), move |ui, a| type_picture(ui.painter(), a.rect, kind, theme::TEXT()))
+}
+
+fn corners(q: Rect) -> [Pos2; 4] {
+    [q.left_top(), q.right_top(), q.right_bottom(), q.left_bottom()]
 }
 
 /// The picture of an extrusion type: the object's face drawn thick, the extruded face and the
@@ -166,7 +204,6 @@ fn type_preview(p: &egui::Painter, r: Rect, kind: u8) {
     let fc = pos2(r.center().x + if front_kind { 30.0 } else { -30.0 }, r.center().y + if front_kind { -12.0 } else { 14.0 });
     let face = Rect::from_center_size(fc, vec2(58.0, 46.0));
     let ext = Rect::from_center_size(fc + dir, face.size() * scale);
-    let corners = |q: Rect| [q.left_top(), q.right_top(), q.right_bottom(), q.left_bottom()];
     for (a, b) in corners(face).into_iter().zip(corners(ext)) {
         p.line_segment([a, b], Stroke::new(1.5, white));
     }
@@ -179,10 +216,6 @@ fn type_preview(p: &egui::Painter, r: Rect, kind: u8) {
     }
 }
 
-fn wrap(a: f64) -> f64 {
-    (a + 180.0).rem_euclid(360.0) - 180.0
-}
-
 /// Rotation: a 3D figure turned with the extrusion (drag it to turn), Reset, and the angles.
 pub(crate) fn rotation_ui(icons: &mut Icons, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool) -> bool {
     let w = ui.available_width();
@@ -190,8 +223,7 @@ pub(crate) fn rotation_ui(icons: &mut Icons, ui: &mut Ui, e: &mut ExtrudeEffect,
     let (r, resp) = ui.allocate_exact_size(vec2(w, 130.0), if on { Sense::drag() } else { Sense::hover() });
     if resp.dragged() {
         let d = resp.drag_delta();
-        e.rotation[1] = wrap(e.rotation[1] + d.x as f64 * 0.8);
-        e.rotation[0] = wrap(e.rotation[0] - d.y as f64 * 0.8);
+        e.turn([d.y as f64 * TURN, d.x as f64 * TURN, 0.0]);
         ch = true;
     }
     draw_three(ui.painter(), r, e.rotation, on);
@@ -231,7 +263,8 @@ fn draw_three(p: &egui::Painter, r: Rect, rot: [f64; 3], on: bool) {
     let (rx, ry, rz) = (rot[0].to_radians(), rot[1].to_radians(), rot[2].to_radians());
     let s = r.height() as f64 * 0.75;
     let proj = |x: f64, y: f64, z: f64| -> Pos2 {
-        let (y1, z1) = (y * rx.cos() - z * rx.sin(), y * rx.sin() + z * rx.cos());
+        // (up and down as on the page, where the back goes down for angles over 0)
+        let (y1, z1) = (y * rx.cos() + z * rx.sin(), z * rx.cos() - y * rx.sin());
         let (x2, z2) = (x * ry.cos() + z1 * ry.sin(), -x * ry.sin() + z1 * ry.cos());
         let (x3, y3) = (x2 * rz.cos() - y1 * rz.sin(), x2 * rz.sin() + y1 * rz.cos());
         let f = 3.0 / (3.0 + z2);
@@ -416,7 +449,7 @@ pub(crate) fn color_ui(ui: &mut Ui, e: &mut ExtrudeEffect, on: bool) -> bool {
 
 /// Bevel: the bevel's profile (drag the marker: across is the depth, up the angle), its depth and
 /// angle, Show bevel only, and the bevel's color.
-pub(crate) fn bevel_ui(icons: &mut Icons, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, un: vector_core::Unit, dpi: f64) -> bool {
+pub(crate) fn bevel_ui(icons: &mut Icons, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, un: vector_core::Unit, dpi: vector_core::units::Measure) -> bool {
     const FULL: f64 = 36.0;
     let w = ui.available_width();
     let mut ch = false;

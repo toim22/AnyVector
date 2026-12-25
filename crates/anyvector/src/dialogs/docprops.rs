@@ -98,6 +98,7 @@ pub fn sections(doc: &Document, name: &str) -> Vec<(&'static str, Vec<(String, S
                         (e.extrude.is_some(), "Extrusions:"),
                         (e.distort.is_some(), "Distortions:"),
                         (e.envelope.is_some(), "Envelopes:"),
+                        (e.perspective.is_some(), "Perspectives:"),
                         (e.lens.is_some(), "Lenses:"),
                         (e.bevel.is_some(), "Bevels:"),
                         (!e.bitmap.is_empty(), "Bitmap effects:"),
@@ -200,9 +201,15 @@ pub fn page_size_name(w: f64, h: f64) -> String {
 pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(d) = app.doc() else {
         app.dialogs.doc_props = false;
+        app.dialogs.doc_props_info = None;
         return;
     };
-    let mut info = d.doc.info.clone();
+    // a copy is edited: only OK changes the drawing
+    let uid = d.uid;
+    let as_is = d.doc.info.clone();
+    let typed = app.dialogs.doc_props_info.take().filter(|(of, _)| *of == uid);
+    let Some(d) = app.doc() else { return };
+    let mut info = typed.map_or(as_is, |(_, info)| info);
     let name = d.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| d.title.trim_end_matches('*').to_string());
     let secs = sections(&d.doc, &name);
     let mut result = (false, false);
@@ -252,7 +259,8 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
                     egui::Grid::new(("dp_sec", *title)).num_columns(2).spacing(vec2(16.0, 8.0)).min_col_width(140.0).show(ui, |ui| {
                         for (k, v) in rows {
                             ui.label(k);
-                            ui.add(egui::Label::new(v).truncate()).on_hover_text(v);
+                            let v: egui::WidgetText = if k == "Fonts used:" { crate::widgets::verbatim(v, theme::TEXT(), 12.5).into() } else { v.into() };
+                            ui.add(egui::Label::new(v.clone()).truncate()).on_hover_text(v);
                             ui.end_row();
                         }
                     });
@@ -271,15 +279,43 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
         app.dialogs.doc_props = false;
     } else if cancel || dismissed {
         app.dialogs.doc_props = false;
-    } else if let Some(d) = app.doc_mut() {
-        // keep edits between frames without an undo step
-        d.doc.info = info;
+    } else {
+        app.dialogs.doc_props_info = Some((uid, info));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::Cmd;
+    use egui_kittest::{kittest::Queryable, Harness};
+
+    /// OK is a change to save and one step to undo, Cancel leaves the drawing as it was.
+    #[test]
+    fn ok_changes_the_drawing_and_cancel_does_not() {
+        for (button, title) in [("Cancel", ""), ("OK", "Poster")] {
+            let mut h = Harness::builder().with_accessibility_check(false).with_size(vec2(1600.0, 900.0)).build_eframe(|cc| {
+                let mut app = AnyVectorApp::new(cc);
+                app.splash = None;
+                app.pending.clear();
+                app.settings.language = "en-US".into();
+                app
+            });
+            h.state_mut().new_default_document();
+            h.state_mut().dialogs.new_doc = None;
+            h.run_steps(4);
+            h.state_mut().run(Cmd::DocumentProperties);
+            h.run_steps(4);
+            let typed = h.state_mut().dialogs.doc_props_info.as_mut().expect("a copy is edited");
+            typed.1.title = "Poster".into();
+            h.run_steps(2);
+            assert_eq!(h.state().doc().unwrap().doc.info.title, "", "not while it is typed");
+            h.get_by_label(button).click_accesskit();
+            h.run_steps(3);
+            let a = h.state();
+            assert_eq!((a.dialogs.doc_props, a.doc().unwrap().doc.info.title.as_str(), a.doc().unwrap().history.is_modified()), (false, title, button == "OK"));
+        }
+    }
 
     #[test]
     fn letter_and_sections() {

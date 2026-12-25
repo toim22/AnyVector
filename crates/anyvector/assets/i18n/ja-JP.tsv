@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	クラウド同期フォル
 The file {} no longer exists.	ファイル {} はもう存在しません。
 the cloud folder	クラウド フォルダ
 Templates	テンプレート
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW テンプレート (*.cdrt;*.cdt)
 Template saved	テンプレートを保存しました
 Save As Template	テンプレートとして保存
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	TWAIN ソースはサポートされていません。[WIA ソースの選択] を選択してください。WIA ドライバ付きのスキャナやカメラは Windows Image Acquisition で取り込まれます。
@@ -2879,7 +2878,6 @@ Get Started	はじめに
 What's New	新機能
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	メニュー、右クリック メニュー、ツールバー、ツールボックス、すべてのプロパティ バーがリファレンスのレイアウトに準拠
 The Welcome Screen with Get Started, Workspace and What's New	[はじめに]、[ワークスペース]、[新機能] を備えたようこそ画面
-CDR drawing format (.cdr); the older .vct format still opens	CDR 描画形式 (.cdr)。以前の .vct 形式も引き続き開けます
 PDF, SVG and bitmap export	PDF、SVG、ビットマップへのエクスポート
 PowerTRACE bitmap tracing	PowerTRACE によるビットマップのトレース
 Scripting with recording	記録機能付きのスクリプト
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	オブジェクトからドラッグして押�
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	オブジェクトをクリックし、プロパティ バーで透明の種類を選択します。ドラッグするとグラデーション透明を設定できます
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	クリックしてカラーをサンプリングし、オブジェクトをクリックして適用します (Shift+クリックでアウトラインに適用)
 Click an object to copy its properties, then click other objects to apply them	オブジェクトをクリックしてプロパティをコピーし、他のオブジェクトをクリックして適用します
-Click an object to select it; drag to set a gradient fill	オブジェクトをクリックして選択します。ドラッグするとグラデーション塗りつぶしを設定できます
 Click an object to create a mesh; click a patch and choose a color from the palette	オブジェクトをクリックしてメッシュを作成し、パッチをクリックしてパレットからカラーを選択します
 Click inside an enclosed area to create a filled object	囲まれた領域の内側をクリックして塗りつぶされたオブジェクトを作成します
 Drag to paint with realistic brush strokes	ドラッグしてリアルなブラシストロークでペイントします
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	CorelDRAW の描画ではありません
 the CorelDRAW drawing is empty or damaged	CorelDRAW の描画が空か、破損しています
 the CorelDRAW drawing has no pages	CorelDRAW の描画にページがありません
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW テンプレート (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} は元のファイルと次の点が異なる状態で開かれました:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	除外: AnyVector がまだ読み取れない種類 (タイプ {1}) のオブジェクト {0} 個
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	テクスチャ "{}" は CorelDRAW のテクスチャ ライブラリにないため、単純なテクスチャとして表示されます ({} 個の塗りつぶし)
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - CorelDRAW 互換のコピー (*.cm
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format、コピー (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics、コピー (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile、コピー (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector の .cdr ファイルは AnyVector で開きます。CorelDRAW で開くには、CMX、PDF、SVG、EMF のいずれかで保存してください。
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	CorelDRAW で開くには、CorelDRAW のバージョンを選択する (新機能: ファイルを CorelDRAW で確認してください) か、CMX、PDF、SVG、EMF のいずれかで保存してください。
 Saves a copy for other programs. The drawing keeps its own file.	他のプログラム用にコピーを保存します。描画は元のファイルのままです。
 Saving a .cdr drawing that CorelDRAW cannot open	CorelDRAW で開けない .cdr 描画を保存するとき
 Remind me that CorelDRAW cannot open AnyVector .cdr files	CorelDRAW では AnyVector の .cdr ファイルを開けないことを知らせる
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	このファイルは CorelDRAW では開けません。AnyVector の .cdr ファイルは AnyVector で開きます。
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	CorelDRAW で描画を開くには、ファイル ▸ 名前を付けて保存 で CMX (CorelDRAW 互換)、PDF、SVG、EMF のいずれかを選択してください。
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	このメッセージは一度だけ表示されます。ツール ▸ オプション ▸ AnyVector ▸ 保存 で再びオンにできます。
 {} was saved with these differences from the drawing:	{} は描画と次の点が異なる状態で保存されました:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} は AnyVector でも CorelDRAW でも作成されていないか、破損しています。
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	別のプログラムで作成されたファイルの場合は、代わりに PDF、SVG、EPS のコピーを開いてください。
@@ -5752,3 +5745,167 @@ Click a node of the start object	始点オブジェクトのノードをクリ�
 Click the matching node of the end object	終点オブジェクトの対応するノードをクリックしてください
 Child {}{} on {}	子オブジェクト: {}{} - {}
 Tracing the bitmap... {}%	ビットマップをトレースしています... {}%
+Not available yet	まだ使用できません
+Asked for the first time it is needed	初めて必要になったときに確認します
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	{} フォルダが見つからないか、開けません。元に戻るまで AnyVector は {} を使用します。
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	{} フォルダが見つからないか、開けません。AnyVector は必要になったときにフォルダを確認します。
+The settings could not be saved: what you change lasts until AnyVector closes.	設定を保存できませんでした。変更内容は AnyVector を閉じるまで有効です。
+The name of this folder can't be kept in the settings. Choose another folder.	このフォルダの名前は設定に保存できません。別のフォルダを選択してください。
+More items	その他の項目
+Nothing would be left, so nothing was changed	何も残らなくなるため、何も変更されませんでした
+The parts of a blend can't be shaped on their own: break the blend apart first	ブレンドの一部だけをシェイプすることはできません。先にブレンドを分割してください
+The object clicked isn't in the same group as the selected one	クリックしたオブジェクトは、選択したオブジェクトと同じグループにありません
+&Break Contour Apart	輪郭の分割(&B)
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector は描画を独自の .cdr 形式で保存します。この形式は CorelDRAW では開けません。
+For CorelDRAW, save a CMX copy next to the drawing.	CorelDRAW 用には、描画と同じ場所に CMX コピーを保存してください。
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	CorelDRAW を使用している相手に送る場合は、CMX コピーを送信してください。
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	コピーには、すべてのページのシェイプ、カラー、アウトラインが含まれます。テキストはカーブになり、ビットマップと透明は含まれません。
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} は CorelDRAW で保存されたファイルです。AnyVector で置き換えると、CorelDRAW では開けなくなります。
+Don't show this again	今後は表示しない
+Save CMX Copy	CMX コピーを保存
+Send CMX Copy	CMX コピーを送信
+Send Drawing	描画を送信
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector または CorelDRAW の描画 (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector または CorelDRAW のテンプレート (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector テンプレート (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	AnyVector 独自の描画形式 (.cdr) と、CorelDRAW で開ける CMX コピー
+Effects were converted to curves.	効果はカーブに変換されました。
+Elliptical, conical and rectangular fountain fills may look different.	楕円形、円錐、矩形のグラデーション塗りつぶしは、見た目が異なる場合があります。
+Painterly brush strokes were replaced by plain outlines.	ペインタリー ブラシストロークは通常のアウトラインに置き換えられました。
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	オブジェクト上をドラッグするとグラデーション塗りつぶしを設定できます。線をダブルクリックするとカラー ノードを追加、ノードをダブルクリックすると削除、Ctrl で角度を制限します
+The first and the last color of a fountain fill can't be removed.	グラデーション塗りつぶしの最初と最後のカラーは削除できません。
+Rotate Guideline	ガイドラインの回転
+{} guidelines selected	{} 本のガイドラインを選択
+2 Points	2 点
+Angle and 1 Point	角度と 1 点
+Guideline color:	ガイドラインのカラー:
+Preset guideline color:	プリセット ガイドラインのカラー:
+One inch margins	1 インチの余白
+Bleed area	裁ち落とし領域
+Page borders	ページ境界
+Printable area	印刷可能領域
+Three column newsletter	3 段組みのニュースレター
+Basic grid	基本グリッド
+Upper left grid	左上のグリッド
+(Perspective)	(遠近効果)
+Perspectives:	遠近効果:
+Edit Perspective	遠近効果の編集
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	段落テキスト、表、シンボル、ブレンド、寸法線、コネクタには遠近効果を適用できません。
+Drawing Scale	描画の縮尺
+Drawing Scale/Resolution	描画の縮尺/解像度
+Drawing scale/resolution	描画の縮尺/解像度
+Pixels have no drawing scale: choose another drawing unit to use one.	ピクセルには描画の縮尺がありません。縮尺を使用するには、別の描画単位を選択してください。
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	縮尺を選択するか、ページ側を先にして入力します: 1:75、5 cm = 1 m、1/4" = 1' など。
+No matching fonts	一致するフォントがありません
+Send to Cutter...	カッティング プロッタに送信...
+Send to Cutter	カッティング プロッタに送信
+Send the lines of the drawing to a vinyl cutter or plotter	描画の線をカッティング プロッタまたはプロッタに送信します
+Cutter	カッティング プロッタ
+Cutter:	カッティング プロッタ:
+Job	ジョブ
+Connection	接続
+Connection:	接続:
+Cut:	カット対象:
+Cut contour lines	カット輪郭の線
+Fill type:	塗りつぶしの種類:
+Outlines only	アウトラインのみ
+Filled objects as outlines	塗りつぶしをアウトラインとして
+Gap:	間隔:
+Text is cut as curves. Bitmaps are left out.	テキストはカーブとしてカットされます。ビットマップは除外されます。
+Blade offset:	刃先オフセット:
+Overcut:	オーバーカット:
+Cut inner shapes first	内側の形状を先にカット
+Speed:	速度:
+Force:	カット圧:
+Plotter default	プロッタのデフォルト
+Curve resolution:	カーブの解像度:
+Plotter units:	プロッタ単位:
+per inch	/インチ
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	ナイフは刃先オフセットの分だけ角を越えて進み、そこで向きを変えます。カッティング プロッタが自動で行う場合は、オフセットを 0 のままにしてください。
+(no printer)	(プリンタなし)
+The cutter gets the job as it is, not through its printer driver.	ジョブはプリンタ ドライバを通さず、そのままカッティング プロッタに送られます。
+Port:	ポート:
+Baud rate:	ボー レート:
+Parity:	パリティ:
+Handshake:	フロー制御:
+No parity	パリティなし
+Even parity	偶数パリティ
+Odd parity	奇数パリティ
+Hardware (RTS/CTS)	ハードウェア (RTS/CTS)
+Software (XON/XOFF)	ソフトウェア (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	データ ビット 8、ストップ ビット 1。カッティング プロッタも同じ値に設定する必要があります。
+Address:	アドレス:
+Device file:	デバイス ファイル:
+Device file	デバイス ファイル
+Printer	プリンタ
+Serial port	シリアル ポート
+Network	ネットワーク
+Plotter file (*.plt)	プロッタ ファイル (*.plt)
+You choose the file each time you send.	送信のたびにファイルを選択します。
+(none found)	(見つかりません)
+There is nothing to cut.	カットするものがありません。
+Cut length:	カット長:
+Without cutting:	カットなしの移動:
+Stop	停止
+Set up the connection of the cutter first.	先にカッティング プロッタの接続を設定してください。
+Stopping...	停止しています...
+Waiting for "{}"...	"{}" を待機しています...
+Sending to "{}"...	"{}" に送信しています...
+Sent to "{}".	"{}" に送信しました。
+Stopped sending to "{}".	"{}" への送信を停止しました。
+Delete the settings of "{}"?	"{}" の設定を削除しますか?
+The job could not be sent.	ジョブを送信できませんでした。
+The connection to the cutter was lost:	カッティング プロッタとの接続が切れました:
+The file could not be written:	ファイルを書き込めませんでした:
+There is no "{}" in the network:	ネットワークに "{}" がありません:
+No answer from "{}". Is the cutter switched on and in the same network?	"{}" から応答がありません。カッティング プロッタの電源が入っていて、同じネットワークにありますか?
+There is no "{}" on this computer. Is the cutter connected and switched on?	このコンピュータに "{}" はありません。カッティング プロッタは接続され、電源が入っていますか?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	"{}" を使用する権限がありません。ユーザーをグループ "{}" に追加し、ログアウトしてからもう一度ログインしてください。
+"{}" could not be opened:	"{}" を開けませんでした:
+Another program is using "{}".	別のプログラムが "{}" を使用しています。
+Toggle View	表示の切り替え
+Quick Dimensions	クイック寸法
+Divide Rectangle	矩形の分割
+The spacing leaves no room for the rectangles.	この間隔では矩形が入りません。
+Area:	面積:
+Outline length:	アウトラインの長さ:
+Distribute Left	左端を均等配置
+Distribute Centers Horizontally	水平方向に中心を均等配置
+Distribute Right	右端を均等配置
+Distribute Spacing Horizontally	水平方向に間隔を均等配置
+Distribute Top	上端を均等配置
+Distribute Centers Vertically	垂直方向に中心を均等配置
+Distribute Bottom	下端を均等配置
+Distribute Spacing Vertically	垂直方向に間隔を均等配置
+Gift Voucher Card	二つ折りギフト券
+Folded Card	二つ折りカード
+4 Gift Vouchers	ギフト券 4 枚
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	A5 の 4 面に、タイトルと、金額・名前・日付を書き込む行があります。A4 用紙に両面印刷し (短辺とじ)、二つ折りにします。
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	何も描かれていない A5 の 4 面です。A4 用紙に両面印刷し (短辺とじ)、二つ折りにします。
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	A4 用紙 1 枚に A6 のギフト券が 4 枚。2 回で切り分けるためのトンボ付きです。
+Back and Front	裏表紙と表紙
+Inside Pages	中面
+Gift Voucher	ギフト券
+Value:\nTo:\nFrom:\nValid until:	金額：\n宛名：\n贈り主：\n有効期限：
+Opening {}...	{} を開いています...
+the file is damaged	ファイルが破損しています
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	このコンピューターでは AnyVector のウィンドウを開けません。グラフィック カードの新しいドライバーで解決することがあります。
+&Break Extrude Group Apart	押し出しグループの分割(&B)
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	オブジェクトからドラッグして押し出しを適用します。x をドラッグすると消点が移動し、スライダをドラッグすると奥行きが変わります。オブジェクトをもう一度クリックすると押し出しを回転できます
+Open File	ファイルを開く
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} にはプログラムが含まれている可能性があります。この描画の作成者を信頼できる場合にのみ開いてください。
+Do you want to open it?	開きますか?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 以降 (試験的)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW で表示される {} は、描画と次の点が異なります:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	CorelDRAW 用の部分を作成できませんでした。CorelDRAW ではこのファイルを開けません。
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	次のものはビットマップに変換されました: ドロップ シャドウと内側シャドウ、レンズ、ベベル、ビットマップ効果、ブラシ ストローク、パターンとメッシュの塗りつぶし、一部のグラデーション塗りつぶしと透明。
+Merge modes were left out.	マージ モードは含まれていません。
+Hidden objects were left out.	非表示のオブジェクトは含まれていません。
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} は CorelDRAW で保存されたファイルです。AnyVector で置き換えると、CorelDRAW ではテキストがカーブ、効果がビットマップになり、AnyVector が認識できない内容は失われます。
+Master layers became layers of each page.	マスター レイヤーは各ページのレイヤーになりました。
+Spot colors became plain colors.	特色は通常の色になりました。
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	リンク、コメント、オブジェクト データ、ページ名、および個々のオブジェクトのロックと印刷しない設定は含まれていません。
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	この描画は AnyVector で保存した後に CorelDRAW で保存されています。CorelDRAW 用に変換されたもの (テキストはカーブ、効果はビットマップ) はそのままで、含まれなかったもの (非表示のオブジェクト、リンク、コメント、オブジェクト データ、ページ名) は失われています。
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	{} はここで開いた後に CorelDRAW で保存されました。AnyVector で置き換えると、CorelDRAW で保存した内容は失われます。
+CorelDRAW will not open the new file.	新しいファイルは CorelDRAW では開けません。
+{} is outside the Scripts folder. Do you want to run it?	{} は Scripts フォルダーの外にあります。実行しますか?

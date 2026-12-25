@@ -238,7 +238,7 @@ fn fill(cx: &Ctx, id: u32, bounds: Rect) -> Fill {
     match cx.fills.get(&id) {
         Some(RawFill::None) | None => Fill::None,
         Some(RawFill::Solid(c)) => Fill::Solid(*c),
-        Some(RawFill::Gradient { kind, angle, cx: x, cy: y, pad, stops }) => super::build::fit_gradient(*kind, *angle, *x, *y, *pad, stops, bounds, Affine::IDENTITY),
+        Some(RawFill::Gradient { kind, angle, cx: x, cy: y, pad, stops, matrix }) => super::build::fit_gradient(*kind, *angle, *x, *y, *pad, *matrix, stops, bounds, Affine::IDENTITY),
         Some(_) => Fill::Solid(Color::rgb(200, 200, 200)),
     }
 }

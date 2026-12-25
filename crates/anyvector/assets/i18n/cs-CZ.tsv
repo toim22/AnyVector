@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	Vyberte složku synchroniza
 The file {} no longer exists.	Soubor {} již neexistuje.
 the cloud folder	složka v cloudu
 Templates	Šablony
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - Šablona CorelDRAW (*.cdrt;*.cdt)
 Template saved	Šablona uložena
 Save As Template	Uložit jako šablonu
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	Zdroje TWAIN nejsou podporovány. Zvolte Vybrat zdroj WIA: skenery a fotoaparáty s ovladačem WIA se načítají přes Windows Image Acquisition.
@@ -2879,7 +2878,6 @@ Get Started	Začínáme
 What's New	Co je nového
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	Nabídky, místní nabídky, panely nástrojů, sada nástrojů a všechny panely vlastností odpovídají referenčnímu rozvržení
 The Welcome Screen with Get Started, Workspace and What's New	Úvodní obrazovka s kartami Začínáme, Pracovní prostor a Co je nového
-CDR drawing format (.cdr); the older .vct format still opens	Formát kresby CDR (.cdr); starší formát .vct lze stále otevřít
 PDF, SVG and bitmap export	Export do PDF, SVG a rastrových formátů
 PowerTRACE bitmap tracing	Trasování rastrů pomocí PowerTRACE
 Scripting with recording	Skriptování se záznamem
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	Tažením od objektu jej vysunete
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	Klikněte na objekt a zvolte typ průhlednosti na panelu vlastností; tažením nastavíte přechodovou průhlednost
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	Kliknutím navzorkujete barvu; potom kliknutím na objekt ji použijete (Shift+klik ji použije na obrys)
 Click an object to copy its properties, then click other objects to apply them	Kliknutím na objekt zkopírujete jeho vlastnosti, kliknutím na další objekty je použijete
-Click an object to select it; drag to set a gradient fill	Kliknutím na objekt jej vyberete; tažením nastavíte přechodovou výplň
 Click an object to create a mesh; click a patch and choose a color from the palette	Kliknutím na objekt vytvoříte síť; klikněte na plošku a zvolte barvu z palety
 Click inside an enclosed area to create a filled object	Kliknutím do uzavřené oblasti vytvoříte vyplněný objekt
 Drag to paint with realistic brush strokes	Tažením malujete realistickými tahy štětce
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	nejde o kresbu CorelDRAW
 the CorelDRAW drawing is empty or damaged	kresba CorelDRAW je prázdná nebo poškozená
 the CorelDRAW drawing has no pages	kresba CorelDRAW nemá žádné stránky
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - Šablona CorelDRAW (*.cdt;*.cdrt)
 {} came in with these differences from the original:	Soubor {} byl otevřen s těmito rozdíly oproti originálu:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	Vynecháno: objekty druhu, který AnyVector zatím nečte (počet: {0}, typ {1})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	Textura „{}“ není v knihovně textur CorelDRAW, proto se zobrazuje jako prostá textura (počet výplní: {})
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - Kopie kompatibilní s CorelDRAW (*
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format, kopie (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics, kopie (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile, kopie (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	Soubory .cdr z AnyVectoru se otevírají v AnyVectoru. Chcete-li je otevřít v CorelDRAW, uložte je jako CMX, PDF, SVG nebo EMF.
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	Pro CorelDRAW zvolte jeho verzi (novinka: soubor tam zkontrolujte) nebo uložte jako CMX, PDF, SVG nebo EMF.
 Saves a copy for other programs. The drawing keeps its own file.	Uloží kopii pro jiné programy. Kresba si ponechá svůj vlastní soubor.
 Saving a .cdr drawing that CorelDRAW cannot open	Ukládání kresby .cdr, kterou CorelDRAW nedokáže otevřít
 Remind me that CorelDRAW cannot open AnyVector .cdr files	Připomenout, že CorelDRAW nedokáže otevřít soubory .cdr z AnyVectoru
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW tento soubor nedokáže otevřít: soubory .cdr z AnyVectoru se otevírají v AnyVectoru.
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	Chcete-li kresbu otevřít v CorelDRAW, použijte Soubor ▸ Uložit jako a zvolte CMX (kompatibilní s CorelDRAW), PDF, SVG nebo EMF.
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	Tato poznámka se zobrazí jen jednou. Znovu ji zapnete v Nástroje ▸ Možnosti ▸ AnyVector ▸ Uložit.
 {} was saved with these differences from the drawing:	Soubor {} byl uložen s těmito rozdíly oproti kresbě:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	Soubor {} nevytvořil AnyVector ani CorelDRAW, nebo je poškozený.
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	Pokud pochází z jiného programu, otevřete místo něj jeho kopii ve formátu PDF, SVG nebo EPS.
@@ -5752,3 +5745,167 @@ Click a node of the start object	Klikněte na uzel počátečního objektu
 Click the matching node of the end object	Klikněte na odpovídající uzel koncového objektu
 Child {}{} on {}	Podřízený objekt: {}{} na {}
 Tracing the bitmap... {}%	Trasování rastru... {}%
+Not available yet	Zatím není k dispozici
+Asked for the first time it is needed	Zeptá se, až bude poprvé potřeba
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	Složka {} chybí nebo ji nelze otevřít. Dokud nebude zpět, AnyVector používá {}.
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	Složka {} chybí nebo ji nelze otevřít. AnyVector se na složku zeptá, až ji bude potřebovat.
+The settings could not be saved: what you change lasts until AnyVector closes.	Nastavení nelze uložit: změny platí jen do zavření AnyVectoru.
+The name of this folder can't be kept in the settings. Choose another folder.	Název této složky nelze uložit do nastavení. Zvolte jinou složku.
+More items	Další položky
+Nothing would be left, so nothing was changed	Nic by nezbylo, proto nebylo nic změněno
+The parts of a blend can't be shaped on their own: break the blend apart first	Části prolnutí nelze tvarovat samostatně: nejprve prolnutí rozdělte
+The object clicked isn't in the same group as the selected one	Objekt, na který jste klikli, není ve stejné skupině jako vybraný objekt
+&Break Contour Apart	&Rozdělit konturu
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector ukládá kresby ve vlastním formátu .cdr, který CorelDRAW nedokáže otevřít.
+For CorelDRAW, save a CMX copy next to the drawing.	Pro CorelDRAW uložte vedle kresby kopii CMX.
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	Pokud je kresba určena někomu, kdo používá CorelDRAW, odešlete kopii CMX.
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	Kopie obsahuje všechny stránky s tvary, barvami a obrysy. Text se změní na křivky; rastry a průhlednost se vynechají.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	Soubor {} uložil CorelDRAW. Pokud jej AnyVector nahradí, CorelDRAW jej už neotevře.
+Don't show this again	Příště již nezobrazovat
+Save CMX Copy	Uložit kopii CMX
+Send CMX Copy	Odeslat kopii CMX
+Send Drawing	Odeslat kresbu
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - Kresba AnyVector nebo CorelDRAW (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - Šablona AnyVector nebo CorelDRAW (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - Šablona AnyVector (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	Vlastní formát kreseb AnyVectoru (.cdr) a kopie CMX, které CorelDRAW otevře
+Effects were converted to curves.	Efekty byly převedeny na křivky.
+Elliptical, conical and rectangular fountain fills may look different.	Eliptické, kuželové a obdélníkové přechodové výplně mohou vypadat jinak.
+Painterly brush strokes were replaced by plain outlines.	Malířské tahy štětce byly nahrazeny jednoduchými obrysy.
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	Tažením na objektu nastavíte přechodovou výplň; poklepáním na čáru přidáte barevný uzel, poklepáním na uzel jej odstraníte; Ctrl omezuje úhel
+The first and the last color of a fountain fill can't be removed.	První a poslední barvu přechodové výplně nelze odstranit.
+Rotate Guideline	Otočit vodicí linku
+{} guidelines selected	Vybrané vodicí linky: {}
+2 Points	2 body
+Angle and 1 Point	Úhel a 1 bod
+Guideline color:	Barva vodicí linky:
+Preset guideline color:	Barva přednastavené vodicí linky:
+One inch margins	Okraje jeden palec
+Bleed area	Oblast spadávky
+Page borders	Okraje stránky
+Printable area	Tisknutelná oblast
+Three column newsletter	Zpravodaj se třemi sloupci
+Basic grid	Základní mřížka
+Upper left grid	Mřížka vlevo nahoře
+(Perspective)	(Perspektiva)
+Perspectives:	Perspektivy:
+Edit Perspective	Upravit perspektivu
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	Odstavcový text, tabulky, symboly, prolnutí, kótovací čáry a spojovníky nelze převést do perspektivy.
+Drawing Scale	Měřítko kresby
+Drawing Scale/Resolution	Měřítko kresby/rozlišení
+Drawing scale/resolution	Měřítko kresby/rozlišení
+Pixels have no drawing scale: choose another drawing unit to use one.	Pixely nemají měřítko kresby: chcete-li ho použít, zvolte jinou jednotku kreslení.
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	Zvolte měřítko nebo zadejte vlastní, stránka je první: 1:75, 5 cm = 1 m nebo 1/4" = 1'.
+No matching fonts	Žádná odpovídající písma
+Send to Cutter...	Odeslat do řezacího plotru...
+Send to Cutter	Odeslat do řezacího plotru
+Send the lines of the drawing to a vinyl cutter or plotter	Odeslat čáry kresby do řezacího nebo kreslicího plotru
+Cutter	Řezací plotr
+Cutter:	Řezací plotr:
+Job	Úloha
+Connection	Připojení
+Connection:	Připojení:
+Cut:	Řezat:
+Cut contour lines	Čáry řezacího obrysu
+Fill type:	Typ výplně:
+Outlines only	Pouze obrysy
+Filled objects as outlines	Vyplněné objekty jako obrysy
+Gap:	Mezera:
+Text is cut as curves. Bitmaps are left out.	Text se řeže jako křivky. Rastry se vynechají.
+Blade offset:	Offset nože:
+Overcut:	Přesah řezu:
+Cut inner shapes first	Nejprve řezat vnitřní tvary
+Speed:	Rychlost:
+Force:	Přítlak:
+Plotter default	Výchozí hodnota plotru
+Curve resolution:	Rozlišení křivek:
+Plotter units:	Jednotky plotru:
+per inch	na palec
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	Nůž přejede roh o offset nože a tam se otočí. Pokud to řezací plotr dělá sám, nechte offset na 0.
+(no printer)	(žádná tiskárna)
+The cutter gets the job as it is, not through its printer driver.	Řezací plotr dostane úlohu tak, jak je, ne přes svůj ovladač tiskárny.
+Port:	Port:
+Baud rate:	Přenosová rychlost:
+Parity:	Parita:
+Handshake:	Řízení toku:
+No parity	Bez parity
+Even parity	Sudá parita
+Odd parity	Lichá parita
+Hardware (RTS/CTS)	Hardwarové (RTS/CTS)
+Software (XON/XOFF)	Softwarové (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 datových bitů, 1 stop bit. Řezací plotr musí být nastaven na stejné hodnoty.
+Address:	Adresa:
+Device file:	Soubor zařízení:
+Device file	Soubor zařízení
+Printer	Tiskárna
+Serial port	Sériový port
+Network	Síť
+Plotter file (*.plt)	Soubor plotru (*.plt)
+You choose the file each time you send.	Soubor vybíráte při každém odeslání.
+(none found)	(nic nenalezeno)
+There is nothing to cut.	Není co řezat.
+Cut length:	Délka řezu:
+Without cutting:	Bez řezání:
+Stop	Zastavit
+Set up the connection of the cutter first.	Nejprve nastavte připojení řezacího plotru.
+Stopping...	Zastavování...
+Waiting for "{}"...	Čekání na „{}“...
+Sending to "{}"...	Odesílání do „{}“...
+Sent to "{}".	Odesláno do „{}“.
+Stopped sending to "{}".	Odesílání do „{}“ zastaveno.
+Delete the settings of "{}"?	Odstranit nastavení „{}“?
+The job could not be sent.	Úlohu se nepodařilo odeslat.
+The connection to the cutter was lost:	Spojení s řezacím plotrem bylo přerušeno:
+The file could not be written:	Soubor se nepodařilo zapsat:
+There is no "{}" in the network:	„{}“ v síti není:
+No answer from "{}". Is the cutter switched on and in the same network?	„{}“ neodpovídá. Je řezací plotr zapnutý a ve stejné síti?
+There is no "{}" on this computer. Is the cutter connected and switched on?	V tomto počítači není „{}“. Je řezací plotr připojený a zapnutý?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	Nemáte oprávnění používat „{}“. Přidejte svého uživatele do skupiny „{}“, pak se odhlaste a znovu přihlaste.
+"{}" could not be opened:	„{}“ nelze otevřít:
+Another program is using "{}".	„{}“ používá jiný program.
+Toggle View	Přepnout zobrazení
+Quick Dimensions	Rychlé kóty
+Divide Rectangle	Rozdělit obdélník
+The spacing leaves no room for the rectangles.	Rozestup nenechává na obdélníky žádné místo.
+Area:	Plocha:
+Outline length:	Délka obrysu:
+Distribute Left	Rozmístit levé okraje
+Distribute Centers Horizontally	Rozmístit středy vodorovně
+Distribute Right	Rozmístit pravé okraje
+Distribute Spacing Horizontally	Rozmístit mezery vodorovně
+Distribute Top	Rozmístit horní okraje
+Distribute Centers Vertically	Rozmístit středy svisle
+Distribute Bottom	Rozmístit dolní okraje
+Distribute Spacing Vertically	Rozmístit mezery svisle
+Gift Voucher Card	Skládaný poukaz
+Folded Card	Skládané přání
+4 Gift Vouchers	4 dárkové poukazy
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Čtyři strany A5 s nadpisem a řádky pro hodnotu, jména a datum. Vytiskněte na obě strany listu A4 s převrácením podél krátké strany a jednou přeložte.
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Čtyři prázdné strany A5. Vytiskněte na obě strany listu A4 s převrácením podél krátké strany a jednou přeložte.
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	Čtyři poukazy A6 na jednom listu A4 s ořezovými značkami pro dva řezy.
+Back and Front	Zadní a přední strana
+Inside Pages	Vnitřní strany
+Gift Voucher	Dárkový poukaz
+Value:\nTo:\nFrom:\nValid until:	Hodnota:\nPro:\nOd:\nPlatí do:
+Opening {}...	Otevírání souboru {}...
+the file is damaged	soubor je poškozený
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector nemůže v tomto počítači otevřít své okno. Může pomoci novější ovladač grafické karty.
+&Break Extrude Group Apart	&Rozdělit skupinu vysunutí
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	Tažením od objektu jej vysunete; tažením značky x přesunete úběžník a tažením posuvníku změníte hloubku; dalším kliknutím na objekt můžete vysunutí otočit
+Open File	Otevřít soubor
+{} can contain a program. Open it only if you trust the person who made this drawing.	Soubor {} může obsahovat program. Otevřete jej, jen pokud důvěřujete tomu, kdo tuto kresbu vytvořil.
+Do you want to open it?	Chcete jej otevřít?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 a novější (experimentální)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW zobrazí {} s těmito rozdíly oproti kresbě:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	Část pro CorelDRAW se nepodařilo vytvořit: CorelDRAW tento soubor neotevře.
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	Na rastry bylo převedeno: vržené a vnitřní stíny, čočky, zkosení, rastrové efekty, tahy štětce, výplně vzorkem a sítí, některé přechodové výplně a průhlednosti.
+Merge modes were left out.	Režimy sloučení byly vynechány.
+Hidden objects were left out.	Skryté objekty byly vynechány.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	Soubor {} uložil CorelDRAW. Pokud jej AnyVector nahradí, CorelDRAW v něm najde text jako křivky a efekty jako rastry a ztratí se to, co v něm AnyVector nezná.
+Master layers became layers of each page.	Hlavní vrstvy se změnily na vrstvy jednotlivých stránek.
+Spot colors became plain colors.	Přímé barvy se změnily na běžné barvy.
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	Odkazy, komentáře, data objektu, názvy stránek a to, které jednotlivé objekty jsou zamknuté nebo se netisknou, byly vynechány.
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	CorelDRAW tuto kresbu uložil až po programu AnyVector. Co bylo převedeno pro CorelDRAW (text na křivky, efekty na rastry), takové zůstává, a co bylo vynecháno (skryté objekty, odkazy, komentáře, data objektu, názvy stránek), je ztraceno.
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	CorelDRAW uložil soubor {} poté, co byl zde otevřen. Pokud jej AnyVector nahradí, ztratí se to, co CorelDRAW uložil.
+CorelDRAW will not open the new file.	CorelDRAW nový soubor neotevře.
+{} is outside the Scripts folder. Do you want to run it?	{} je mimo složku Scripts. Chcete jej spustit?

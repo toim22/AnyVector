@@ -2,7 +2,7 @@
 
 use super::{apply_bar, choice, form_row, icon_button, icon_button_resp, no_doc, section, spin};
 use crate::app::AnyVectorApp;
-use crate::propbar::edit_sel;
+use crate::propbar::edit_look;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Sense, Stroke, Ui};
 use kurbo::{Affine, BezPath, Point, Rect, Shape, Vec2};
@@ -233,7 +233,7 @@ fn use_stroke(app: &mut AnyVectorApp, p: WidthProfile) {
     fx.am_recent.truncate(12);
     if app.has_selection() {
         let w = app.ts.media_width.max(0.1);
-        edit_sel(app, "Artistic Media", |o| {
+        edit_look(app, "Artistic Media", |o| {
             if o.is_container() || matches!(o.kind, ObjKind::Text(_) | ObjKind::Image(_)) {
                 return;
             }
@@ -322,7 +322,7 @@ pub fn artistic_media(app: &mut AnyVectorApp, ui: &mut Ui) {
                 }
             }
         }
-        let cur = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id))).and_then(|o| o.style.outline.profile.clone());
+        let cur = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id))).and_then(|o| o.look().style.outline.profile.clone());
         if icon_button(app, ui, "save", "Save the stroke of the selected object as a custom stroke", cur.is_some()) {
             if let Some(p) = cur {
                 let n = app.settings.custom_strokes.len() + 1;

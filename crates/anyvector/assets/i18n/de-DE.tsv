@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	Wählen Sie Ihren Cloud-Syn
 The file {} no longer exists.	Die Datei {} existiert nicht mehr.
 the cloud folder	Cloud-Ordner
 Templates	Vorlagen
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW-Vorlage (*.cdrt;*.cdt)
 Template saved	Vorlage gespeichert
 Save As Template	Als Vorlage speichern
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	TWAIN-Quellen werden nicht unterstützt. Wählen Sie „WIA-Quelle auswählen“: Scanner und Kameras mit WIA-Treiber werden über Windows Image Acquisition erfasst.
@@ -2879,7 +2878,6 @@ Get Started	Erste Schritte
 What's New	Neuigkeiten
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	Menüs, Kontextmenüs, Symbolleisten, die Hilfsmittelpalette und alle Eigenschaftsleisten folgen dem Referenzlayout
 The Welcome Screen with Get Started, Workspace and What's New	Der Willkommensbildschirm mit Erste Schritte, Arbeitsbereich und Neuigkeiten
-CDR drawing format (.cdr); the older .vct format still opens	CDR-Zeichnungsformat (.cdr); das ältere .vct-Format lässt sich weiterhin öffnen
 PDF, SVG and bitmap export	Export als PDF, SVG und Bitmap
 PowerTRACE bitmap tracing	Bitmap-Nachzeichnung mit PowerTRACE
 Scripting with recording	Skripterstellung mit Aufzeichnung
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	Ziehen Sie von einem Objekt aus, um es zu extr
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	Klicken Sie auf ein Objekt und wählen Sie dann in der Eigenschaftsleiste einen Transparenztyp; ziehen Sie, um eine Verlaufstransparenz festzulegen
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	Klicken Sie, um eine Farbe aufzunehmen; klicken Sie dann auf ein Objekt, um sie anzuwenden (Shift+Klick wendet sie auf den Umriss an)
 Click an object to copy its properties, then click other objects to apply them	Klicken Sie auf ein Objekt, um seine Eigenschaften zu kopieren, und dann auf andere Objekte, um sie anzuwenden
-Click an object to select it; drag to set a gradient fill	Klicken Sie auf ein Objekt, um es auszuwählen; ziehen Sie, um eine Verlaufsfüllung festzulegen
 Click an object to create a mesh; click a patch and choose a color from the palette	Klicken Sie auf ein Objekt, um ein Gitter zu erstellen; klicken Sie auf ein Feld und wählen Sie eine Farbe aus der Palette
 Click inside an enclosed area to create a filled object	Klicken Sie in einen geschlossenen Bereich, um ein gefülltes Objekt zu erstellen
 Drag to paint with realistic brush strokes	Ziehen Sie, um mit realistischen Pinselstrichen zu malen
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	keine CorelDRAW-Zeichnung
 the CorelDRAW drawing is empty or damaged	die CorelDRAW-Zeichnung ist leer oder beschädigt
 the CorelDRAW drawing has no pages	die CorelDRAW-Zeichnung hat keine Seiten
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW-Vorlage (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} wurde mit diesen Abweichungen vom Original geöffnet:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	Ausgelassen: {} Objekt(e) eines Typs, den AnyVector noch nicht liest (Typ {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	Die Struktur „{}“ ist nicht in der Strukturbibliothek von CorelDRAW enthalten und wird daher als einfache Struktur angezeigt ({} Füllung(en))
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - CorelDRAW-kompatible Kopie (*.cmx)
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format, Kopie (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics, Kopie (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile, Kopie (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector-.cdr-Dateien werden in AnyVector geöffnet. Zum Öffnen in CorelDRAW als CMX, PDF, SVG oder EMF speichern.
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	Für CorelDRAW dessen Version wählen (neu: die Datei dort prüfen) oder als CMX, PDF, SVG oder EMF speichern.
 Saves a copy for other programs. The drawing keeps its own file.	Speichert eine Kopie für andere Programme. Die Zeichnung behält ihre eigene Datei.
 Saving a .cdr drawing that CorelDRAW cannot open	Speichern einer .cdr-Zeichnung, die CorelDRAW nicht öffnen kann
 Remind me that CorelDRAW cannot open AnyVector .cdr files	Daran erinnern, dass CorelDRAW AnyVector-.cdr-Dateien nicht öffnen kann
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW kann diese Datei nicht öffnen: AnyVector-.cdr-Dateien werden in AnyVector geöffnet.
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	Um die Zeichnung in CorelDRAW zu öffnen, wählen Sie Datei ▸ Speichern unter und dann CMX (CorelDRAW-kompatibel), PDF, SVG oder EMF.
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	Dieser Hinweis erscheint nur einmal. Unter Hilfsmittel ▸ Optionen ▸ AnyVector ▸ Speichern schalten Sie ihn wieder ein.
 {} was saved with these differences from the drawing:	{} wurde mit diesen Abweichungen von der Zeichnung gespeichert:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} wurde weder von AnyVector noch von CorelDRAW geschrieben oder ist beschädigt.
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	Wenn die Datei aus einem anderen Programm stammt, öffnen Sie stattdessen eine PDF-, SVG- oder EPS-Kopie davon.
@@ -5752,3 +5745,167 @@ Click a node of the start object	Klicken Sie auf einen Knoten des Anfangsobjekts
 Click the matching node of the end object	Klicken Sie auf den passenden Knoten des Endobjekts
 Child {}{} on {}	Untergeordnetes Objekt: {}{} auf {}
 Tracing the bitmap... {}%	Bitmap wird nachgezeichnet... {}%
+Not available yet	Noch nicht verfügbar
+Asked for the first time it is needed	Wird beim ersten Bedarf abgefragt
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	Der Ordner „{}“ fehlt oder kann nicht geöffnet werden. AnyVector verwendet {}, bis er wieder da ist.
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	Der Ordner „{}“ fehlt oder kann nicht geöffnet werden. AnyVector fragt nach einem Ordner, sobald einer benötigt wird.
+The settings could not be saved: what you change lasts until AnyVector closes.	Die Einstellungen konnten nicht gespeichert werden: Ihre Änderungen gelten nur, bis AnyVector geschlossen wird.
+The name of this folder can't be kept in the settings. Choose another folder.	Der Name dieses Ordners kann nicht in den Einstellungen gespeichert werden. Wählen Sie einen anderen Ordner.
+More items	Weitere Elemente
+Nothing would be left, so nothing was changed	Es würde nichts übrig bleiben, daher wurde nichts geändert
+The parts of a blend can't be shaped on their own: break the blend apart first	Die Teile einer Überblendung können nicht einzeln geformt werden: Teilen Sie die Überblendung zuerst auf
+The object clicked isn't in the same group as the selected one	Das angeklickte Objekt befindet sich nicht in derselben Gruppe wie das ausgewählte
+&Break Contour Apart	Kontur &aufteilen
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector speichert Zeichnungen in einem eigenen .cdr-Format, das CorelDRAW nicht öffnen kann.
+For CorelDRAW, save a CMX copy next to the drawing.	Speichern Sie für CorelDRAW eine CMX-Kopie neben der Zeichnung.
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	Wenn die Zeichnung für jemanden ist, der CorelDRAW verwendet, senden Sie eine CMX-Kopie.
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	Die Kopie enthält alle Seiten mit ihren Formen, Farben und Umrissen. Text wird zu Kurven; Bitmaps und Transparenz werden weggelassen.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} wurde von CorelDRAW gespeichert. Wenn AnyVector die Datei ersetzt, kann CorelDRAW sie nicht mehr öffnen.
+Don't show this again	Nicht mehr anzeigen
+Save CMX Copy	CMX-Kopie speichern
+Send CMX Copy	CMX-Kopie senden
+Send Drawing	Zeichnung senden
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector- oder CorelDRAW-Zeichnung (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector- oder CorelDRAW-Vorlage (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector-Vorlage (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	AnyVectors eigenes Zeichnungsformat (.cdr) und CMX-Kopien, die CorelDRAW öffnet
+Effects were converted to curves.	Effekte wurden in Kurven umgewandelt.
+Elliptical, conical and rectangular fountain fills may look different.	Elliptische, konische und rechteckige Verlaufsfüllungen können anders aussehen.
+Painterly brush strokes were replaced by plain outlines.	Malpinselstriche wurden durch einfache Umrisse ersetzt.
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	Ziehen Sie auf einem Objekt, um eine Verlaufsfüllung festzulegen; doppelklicken Sie auf die Linie, um einen Farbknoten hinzuzufügen, und auf einen Knoten, um ihn zu entfernen; Ctrl beschränkt den Winkel
+The first and the last color of a fountain fill can't be removed.	Die erste und die letzte Farbe einer Verlaufsfüllung können nicht entfernt werden.
+Rotate Guideline	Hilfslinie drehen
+{} guidelines selected	{} Hilfslinien ausgewählt
+2 Points	2 Punkte
+Angle and 1 Point	Winkel und 1 Punkt
+Guideline color:	Farbe der Hilfslinien:
+Preset guideline color:	Farbe der vordefinierten Hilfslinien:
+One inch margins	Ränder von einem Zoll
+Bleed area	Anschnittbereich
+Page borders	Seitenränder
+Printable area	Druckbarer Bereich
+Three column newsletter	Dreispaltiger Newsletter
+Basic grid	Einfaches Raster
+Upper left grid	Raster oben links
+(Perspective)	(Perspektive)
+Perspectives:	Perspektiven:
+Edit Perspective	Perspektive bearbeiten
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	Mengentext, Tabellen, Symbole, Überblendungen, Maßlinien und Verbindungslinien können nicht perspektivisch dargestellt werden.
+Drawing Scale	Zeichnungsmaßstab
+Drawing Scale/Resolution	Zeichnungsmaßstab/Auflösung
+Drawing scale/resolution	Zeichnungsmaßstab/Auflösung
+Pixels have no drawing scale: choose another drawing unit to use one.	Pixel haben keinen Zeichnungsmaßstab: Wählen Sie eine andere Zeichnungseinheit, um einen zu verwenden.
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	Wählen Sie einen Maßstab oder geben Sie einen eigenen ein, die Seite zuerst: 1:75, 5 cm = 1 m oder 1/4" = 1'.
+No matching fonts	Keine passenden Schriften
+Send to Cutter...	An Schneideplotter senden...
+Send to Cutter	An Schneideplotter senden
+Send the lines of the drawing to a vinyl cutter or plotter	Die Linien der Zeichnung an einen Schneideplotter oder Plotter senden
+Cutter	Schneideplotter
+Cutter:	Schneideplotter:
+Job	Auftrag
+Connection	Verbindung
+Connection:	Verbindung:
+Cut:	Schneiden:
+Cut contour lines	Schnittkonturlinien
+Fill type:	Füllungstyp:
+Outlines only	Nur Umrisse
+Filled objects as outlines	Gefüllte Objekte als Umrisse
+Gap:	Abstand:
+Text is cut as curves. Bitmaps are left out.	Text wird als Kurven geschnitten. Bitmaps werden ausgelassen.
+Blade offset:	Klingen-Offset:
+Overcut:	Überschnitt:
+Cut inner shapes first	Innere Formen zuerst schneiden
+Speed:	Geschwindigkeit:
+Force:	Anpressdruck:
+Plotter default	Plotter-Standard
+Curve resolution:	Kurvenauflösung:
+Plotter units:	Plottereinheiten:
+per inch	pro Zoll
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	Das Messer fährt um den Klingen-Offset über die Ecke hinaus und dreht sich dort. Lassen Sie den Offset auf 0, wenn der Schneideplotter das selbst macht.
+(no printer)	(kein Drucker)
+The cutter gets the job as it is, not through its printer driver.	Der Schneideplotter erhält den Auftrag unverändert, nicht über seinen Druckertreiber.
+Port:	Port:
+Baud rate:	Baudrate:
+Parity:	Parität:
+Handshake:	Flusssteuerung:
+No parity	Keine Parität
+Even parity	Gerade Parität
+Odd parity	Ungerade Parität
+Hardware (RTS/CTS)	Hardware (RTS/CTS)
+Software (XON/XOFF)	Software (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 Datenbits, 1 Stoppbit. Der Schneideplotter muss auf dieselben Werte eingestellt sein.
+Address:	Adresse:
+Device file:	Gerätedatei:
+Device file	Gerätedatei
+Printer	Drucker
+Serial port	Serielle Schnittstelle
+Network	Netzwerk
+Plotter file (*.plt)	Plotterdatei (*.plt)
+You choose the file each time you send.	Sie wählen die Datei bei jedem Senden.
+(none found)	(nichts gefunden)
+There is nothing to cut.	Es gibt nichts zu schneiden.
+Cut length:	Schnittlänge:
+Without cutting:	Ohne Schneiden:
+Stop	Anhalten
+Set up the connection of the cutter first.	Richten Sie zuerst die Verbindung des Schneideplotters ein.
+Stopping...	Wird angehalten...
+Waiting for "{}"...	Warten auf „{}“...
+Sending to "{}"...	Wird an „{}“ gesendet...
+Sent to "{}".	An „{}“ gesendet.
+Stopped sending to "{}".	Senden an „{}“ angehalten.
+Delete the settings of "{}"?	Einstellungen von „{}“ löschen?
+The job could not be sent.	Der Auftrag konnte nicht gesendet werden.
+The connection to the cutter was lost:	Die Verbindung zum Schneideplotter wurde unterbrochen:
+The file could not be written:	Die Datei konnte nicht geschrieben werden:
+There is no "{}" in the network:	„{}“ wurde im Netzwerk nicht gefunden:
+No answer from "{}". Is the cutter switched on and in the same network?	Keine Antwort von „{}“. Ist der Schneideplotter eingeschaltet und im selben Netzwerk?
+There is no "{}" on this computer. Is the cutter connected and switched on?	„{}“ gibt es auf diesem Computer nicht. Ist der Schneideplotter angeschlossen und eingeschaltet?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	Sie dürfen „{}“ nicht verwenden. Fügen Sie Ihren Benutzer der Gruppe „{}“ hinzu und melden Sie sich dann ab und wieder an.
+"{}" could not be opened:	„{}“ konnte nicht geöffnet werden:
+Another program is using "{}".	Ein anderes Programm verwendet „{}“.
+Toggle View	Ansicht umschalten
+Quick Dimensions	Schnellbemaßung
+Divide Rectangle	Rechteck teilen
+The spacing leaves no room for the rectangles.	Der Abstand lässt keinen Platz für die Rechtecke.
+Area:	Fläche:
+Outline length:	Umrisslänge:
+Distribute Left	Links verteilen
+Distribute Centers Horizontally	Mittelpunkte horizontal verteilen
+Distribute Right	Rechts verteilen
+Distribute Spacing Horizontally	Abstände horizontal verteilen
+Distribute Top	Oben verteilen
+Distribute Centers Vertically	Mittelpunkte vertikal verteilen
+Distribute Bottom	Unten verteilen
+Distribute Spacing Vertically	Abstände vertikal verteilen
+Gift Voucher Card	Gutscheinkarte
+Folded Card	Klappkarte
+4 Gift Vouchers	4 Gutscheine
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Vier A5-Seiten mit Titel und Zeilen für Wert, Namen und Datum. Beidseitig auf ein A4-Blatt drucken, an kurzer Kante wenden und einmal falten.
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Vier leere A5-Seiten. Beidseitig auf ein A4-Blatt drucken, an kurzer Kante wenden und einmal falten.
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	Vier A6-Gutscheine auf einem A4-Blatt, mit Schnittmarken für die beiden Schnitte.
+Back and Front	Rück- und Vorderseite
+Inside Pages	Innenseiten
+Gift Voucher	Gutschein
+Value:\nTo:\nFrom:\nValid until:	Wert:\nFür:\nVon:\nGültig bis:
+Opening {}...	{} wird geöffnet...
+the file is damaged	die Datei ist beschädigt
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector kann auf diesem Computer kein Fenster öffnen. Ein neuerer Treiber für die Grafikkarte kann helfen.
+&Break Extrude Group Apart	Extrusionsgruppe &aufteilen
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	Ziehen Sie von einem Objekt aus, um es zu extrudieren; ziehen Sie das x, um den Fluchtpunkt zu verschieben, und den Schieberegler, um die Tiefe zu ändern; klicken Sie erneut auf das Objekt, um die Extrusion zu drehen
+Open File	Datei öffnen
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} kann ein Programm enthalten. Öffnen Sie die Datei nur, wenn Sie der Person vertrauen, die diese Zeichnung erstellt hat.
+Do you want to open it?	Möchten Sie die Datei öffnen?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 und neuer (experimentell)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW zeigt {} mit diesen Abweichungen von der Zeichnung:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	Der Teil für CorelDRAW konnte nicht erstellt werden: CorelDRAW wird diese Datei nicht öffnen.
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	In Bitmaps umgewandelt wurden: Schlagschatten und innere Schatten, Linsen, Abschrägungen, Bitmapeffekte, Pinselstriche, Muster- und Gitterfüllungen, einige Verlaufsfüllungen und Transparenzen.
+Merge modes were left out.	Zusammenführungsmodi wurden weggelassen.
+Hidden objects were left out.	Ausgeblendete Objekte wurden weggelassen.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} wurde von CorelDRAW gespeichert. Wenn AnyVector die Datei ersetzt, findet CorelDRAW darin Text als Kurven und Effekte als Bitmaps, und was AnyVector darin nicht kennt, geht verloren.
+Master layers became layers of each page.	Masterebenen wurden zu Ebenen jeder Seite.
+Spot colors became plain colors.	Volltonfarben wurden zu gewöhnlichen Farben.
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	Links, Kommentare, Objektdaten, Seitennamen und welche einzelnen Objekte gesperrt sind oder nicht gedruckt werden, wurden weggelassen.
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	CorelDRAW hat diese Zeichnung nach AnyVector gespeichert. Was für CorelDRAW umgewandelt wurde (Text in Kurven, Effekte in Bitmaps), bleibt so, und was weggelassen wurde (ausgeblendete Objekte, Links, Kommentare, Objektdaten, Seitennamen), ist verloren.
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	CorelDRAW hat {} gespeichert, seit die Datei hier geöffnet wurde. Wenn AnyVector sie ersetzt, geht verloren, was CorelDRAW gespeichert hat.
+CorelDRAW will not open the new file.	CorelDRAW wird die neue Datei nicht öffnen.
+{} is outside the Scripts folder. Do you want to run it?	{} liegt außerhalb des Ordners „Scripts“. Möchten Sie es ausführen?

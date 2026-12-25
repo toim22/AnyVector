@@ -43,7 +43,7 @@ pub(crate) fn origin_grid(ui: &mut Ui, anchor: &mut usize, enabled: bool) {
 
 /// A length field of the Transform docker.
 fn t_len(app: &AnyVectorApp, ui: &mut Ui, id: &str, v: &mut f64) -> bool {
-    let (u, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (u, dpi) = crate::lengths::world(app);
     crate::widgets::unit_field(ui, egui::Id::unique(("tr", id)), v, u, dpi, 80.0, true)
 }
 
@@ -318,7 +318,7 @@ pub fn align(app: &mut AnyVectorApp, ui: &mut Ui) {
             for (k, l) in ["X:", "Y:"].into_iter().enumerate() {
                 let mut v = app.dockers.ui.align_xy[k];
                 form_row(ui, 28.0, l, pt, |ui| {
-                    let (u, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+                    let (u, dpi) = crate::lengths::world(app);
                     crate::widgets::unit_field(ui, egui::Id::unique(("ad_xy", k)), &mut v, u, dpi, 104.0, pt)
                 });
                 app.dockers.ui.align_xy[k] = v;
@@ -395,7 +395,7 @@ pub fn align(app: &mut AnyVectorApp, ui: &mut Ui) {
     for (k, l) in ["H:", "V:"].into_iter().enumerate() {
         let mut v = app.dockers.ui.dist_gap[k];
         form_row(ui, 28.0, l, sp, |ui| {
-            let (u, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+            let (u, dpi) = crate::lengths::world(app);
             crate::widgets::unit_field(ui, egui::Id::unique(("ad_gap", k)), &mut v, u, dpi, 104.0, sp)
         });
         app.dockers.ui.dist_gap[k] = v;
@@ -561,7 +561,7 @@ pub fn step_repeat(app: &mut AnyVectorApp, ui: &mut Ui) {
         super::choice(ui, &format!("sr_mode{k}"), &mut u.step_mode[k], &STEP_MODES, full_w - 12.0);
         let mode = u.step_mode[k];
         sr_row(ui, "Distance:", 70.0, mode != 0, |ui| {
-            let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+            let (un, dpi) = crate::lengths::world(app);
             let w = ui.available_width() - 20.0;
             crate::widgets::unit_field(ui, egui::Id::unique(("sr_dist", k)), &mut u.step_offset[k], un, dpi, w, mode != 0)
         });
@@ -772,17 +772,21 @@ pub fn shaping(app: &mut AnyVectorApp, ui: &mut Ui) {
         app.apply_shaping(SHAPE_OPS[cur].0, ids, op, ls, lt);
         return;
     }
+    if clicked && op != Shaping::Boundary {
+        let ids = app.doc().map(|d| d.selection.clone()).unwrap_or_default();
+        app.apply_shaping(SHAPE_OPS[cur].0, ids, op, false, false);
+        return;
+    }
     if clicked {
         let (behind, leave) = (app.dockers.ui.boundary_behind, app.dockers.ui.boundary_leave);
         let Some(d) = app.doc() else { return };
-        if !ops::shaping_has_effect(&d.doc, &d.selection, op) {
-            app.flash(crate::exec::NO_OVERLAP);
+        if let Err(r) = ops::shaping_check(&d.doc, &d.selection, op, false, false) {
+            app.flash(crate::exec::shaping_refusal(r));
             return;
         }
         let Some(d) = app.doc_mut() else { return };
         let sel = d.selection.clone();
         d.modify(SHAPE_OPS[cur].0, |doc, selection| {
-            // Simplify and Boundary delete nothing; Front/Back Minus consume the others
             let r = ops::shaping(doc, &sel, op, false, false);
             if op == Shaping::Boundary {
                 if let Some(&b) = r.first() {
@@ -879,7 +883,7 @@ pub fn corners(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.add_space(4.0);
     separator(ui);
     let chamfer = u.corner_kind == 2;
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     sr_row(ui, "      Radius:", 66.0, !chamfer, |ui| crate::widgets::unit_field(ui, egui::Id::unique("corner_r"), &mut u.corner_radius, un, dpi, 92.0, !chamfer));
     separator(ui);
     ui.label(egui::RichText::new("Chamfer Distance").color(theme::TEXT()));
@@ -1010,7 +1014,7 @@ pub fn join_curves(app: &mut AnyVectorApp, ui: &mut Ui) {
         join_preview(ui, u.join_mode);
     });
     ui.add_space(4.0);
-    let (un, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (un, dpi) = crate::lengths::world(app);
     let fillet = u.join_mode == 2;
     ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(egui::vec2(92.0, 22.0), egui::Sense::hover());

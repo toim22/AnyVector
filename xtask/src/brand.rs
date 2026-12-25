@@ -12,8 +12,9 @@ use image::{ExtendedColorType, RgbaImage};
 use resvg::{tiny_skia, usvg};
 use std::path::Path;
 
-/// Sizes stored in the .ico (Windows picks the closest one for each place it shows the icon).
-const ICO_SIZES: [u32; 10] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
+/// Sizes stored in the .ico: what Windows needs for a small icon (16 px at 100 %), a taskbar button (24 px) and a large
+/// icon (32 px) on displays of 100, 125, 150, 175, 200, 225, 250 and 300 %, so that it never has to scale one.
+const ICO_SIZES: [u32; 19] = [16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 54, 56, 60, 64, 72, 80, 96, 128, 256];
 /// Sizes of the Linux packages' icons (the hicolor theme's; the SVG itself is its `scalable` one).
 const HICOLOR_SIZES: [u32; 9] = [16, 22, 24, 32, 48, 64, 128, 256, 512];
 /// The name of the Linux icons: the program's application id (`APP_ID` in the anyvector crate).

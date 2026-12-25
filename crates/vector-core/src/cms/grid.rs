@@ -1,6 +1,7 @@
-//! CMYK as CorelDRAW 2026 shows it on screen, sampled from CorelDRAW itself for each CMYK profile
+//! CMYK as CorelDRAW 2026 converts it to RGB, sampled from CorelDRAW itself for each CMYK profile
 //! it comes with: the fallback of the color engine when the ICC profile file of a document's
-//! CMYK profile is not installed.
+//! CMYK profile is not installed. On screen CorelDRAW shows the same colors with the black point
+//! compensated (see [`press_black`]).
 
 /// Ink levels sampled per channel (every eighth of each ink).
 pub const LEVELS: usize = 9;
@@ -47,6 +48,18 @@ pub fn profile_names() -> Vec<String> {
     v
 }
 
+/// The inks (each 0..1) of the darkest neutral black of a sampled profile, which its perceptual
+/// table would give for RGB black: the European builds (FOGRA, ISO, PSO, ECI) carry more ink than
+/// the American and Japanese ones. Checked against the K100 the profiles are known to show.
+pub fn press_black(name: &str) -> [f64; 4] {
+    let n = name.to_uppercase();
+    if ["FOGRA", "ISO", "PSO", "(ECI)"].iter().any(|k| n.contains(k)) {
+        [0.91, 0.79, 0.62, 0.97]
+    } else {
+        [0.75, 0.68, 0.67, 0.9]
+    }
+}
+
 /// CMYK inks (each 0..1) to sRGB (each 0..255, not rounded), interpolating the grid.
 pub fn sample(grid: &[u8], cmyk: [f64; 4]) -> [f64; 3] {
     if cmyk.iter().all(|v| *v <= 0.0) {
@@ -73,17 +86,29 @@ pub fn sample(grid: &[u8], cmyk: [f64; 4]) -> [f64; 3] {
     rgb
 }
 
+/// The light of an sRGB value (both 0..1).
+pub fn srgb_to_linear(v: f64) -> f64 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The sRGB value of an amount of light (both 0..1, clipped).
+pub fn linear_to_srgb(v: f64) -> f64 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.003_130_8 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 /// sRGB (each 0..1) to CIE L*a*b* (D50, Bradford adapted), as ICC profiles connect.
 pub fn srgb_to_lab(rgb: [f64; 3]) -> [f64; 3] {
-    let lin = rgb.map(|v| {
-        let v = v.clamp(0.0, 1.0);
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    });
-    let [r, g, b] = lin;
+    let [r, g, b] = rgb.map(srgb_to_linear);
     // linear sRGB to XYZ D50 (Bradford)
     let x = 0.436_074_7 * r + 0.385_064_9 * g + 0.143_080_4 * b;
     let y = 0.222_504_5 * r + 0.716_878_6 * g + 0.060_616_9 * b;
@@ -103,14 +128,7 @@ pub fn lab_to_srgb(lab: [f64; 3]) -> [f64; 3] {
     let r = 3.133_856_1 * x - 1.616_866_7 * y - 0.490_614_6 * z;
     let g = -0.978_768_4 * x + 1.916_141_5 * y + 0.033_454_0 * z;
     let b = 0.071_945_3 * x - 0.228_991_4 * y + 1.405_242_7 * z;
-    [r, g, b].map(|v| {
-        let v = v.clamp(0.0, 1.0);
-        if v <= 0.003_130_8 {
-            12.92 * v
-        } else {
-            1.055 * v.powf(1.0 / 2.4) - 0.055
-        }
-    })
+    [r, g, b].map(linear_to_srgb)
 }
 
 /// The black of a color with GCR: none for light colors, rising to 90% for black.

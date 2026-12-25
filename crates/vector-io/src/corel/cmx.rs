@@ -29,7 +29,7 @@ use vector_core::color::Color;
 use vector_core::document::{Document, ImageData, Layer, Page};
 use vector_core::object::{EllipseKind, EllipseShape, ImageAdjust, ImageObj, ObjKind, Object, RectShape};
 use vector_core::path::NodePath;
-use vector_core::style::{Fill, Gradient, GradientKind, GradientStop, LineCap, LineJoin, Outline, PatternFill, PatternKind, PatternSource, SpreadMode, Style, Transparency};
+use vector_core::style::{Fill, GradientKind, GradientStop, LineCap, LineJoin, Outline, PatternFill, PatternKind, PatternSource, Style, Transparency};
 use vector_core::text::{CharFormat, TextObj};
 
 /// Whether the bytes are a CMX metafile (`RIFF`/`RIFX` with a `CMX?` or `CDRX` form type).
@@ -955,14 +955,14 @@ impl<'a> Cmx<'a> {
                 Some(RawFill::Solid(self.color(index)))
             }
             2 => {
-                let (mut gkind, mut pad, mut angle, mut cx, mut cy) = (0u16, 0.0, 0.0, 0.0, 0.0);
+                let (mut gkind, mut pad, mut angle, mut cx, mut cy, mut midpoint) = (0u16, 0.0, 0.0, 0.0, 0.0, 0);
                 let mut stops = vec![];
                 let read_stops = |s: &Self, r: &mut Rd, stops: &mut Vec<GradientStop>| {
                     let n = r.u16() as usize;
                     for _ in 0..n.min(256) {
                         let c = s.color(r.u16());
                         let at = r.u16() as f64 / 100.0;
-                        stops.push(GradientStop { pos: at.clamp(0.0, 1.0), color: c });
+                        stops.push(GradientStop::new(at.clamp(0.0, 1.0), c));
                     }
                 };
                 if self.wide {
@@ -976,6 +976,9 @@ impl<'a> Cmx<'a> {
                                 angle = self.angle(&mut t);
                                 cx = t.i32() as f64;
                                 cy = t.i32() as f64;
+                                // the steps, the blend and the rate
+                                t.skip(6);
+                                midpoint = t.u16();
                             }
                             2 => read_stops(self, &mut t, &mut stops),
                             _ => {}
@@ -1001,6 +1004,9 @@ impl<'a> Cmx<'a> {
                 };
                 if stops.len() < 2 {
                     return Some(stops.first().map(|s| RawFill::Solid(s.color)).unwrap_or(RawFill::None));
+                }
+                if stops.len() == 2 && (1..100).contains(&midpoint) {
+                    stops[0].mid = midpoint as f64 / 100.0;
                 }
                 Some(RawFill::Gradient { kind, angle, cx: cx / 100.0, cy: cy / 100.0, pad: (pad / 100.0).clamp(0.0, 0.49), stops })
             }
@@ -1152,6 +1158,7 @@ impl<'a> Cmx<'a> {
             if let Some(d) = dash.checked_sub(1).and_then(|i| self.dashes.get(i as usize)) {
                 if d.iter().any(|v| *v > 0.0) {
                     o.dash = d.clone();
+                    super::build::measure_dashes(&mut o);
                 }
             }
         }
@@ -1164,7 +1171,7 @@ impl<'a> Cmx<'a> {
         let mut st = Style::default();
         st.fill = match &a.fill {
             Some(RawFill::Solid(c)) => Fill::Solid(*c),
-            Some(RawFill::Gradient { kind, angle, cx, cy, pad, stops }) => fit_gradient(*kind, *angle, *cx, *cy, *pad, stops, bounds, world),
+            Some(RawFill::Gradient { kind, angle, cx, cy, pad, stops }) => super::build::fit_gradient(*kind, *angle, *cx, *cy, *pad, None, stops, bounds, world),
             &Some(RawFill::Vector { proc, w, h, relative, frame }) => {
                 let (w, h) = if relative { (w * bounds.width(), h * bounds.height()) } else { (w, h) };
                 match self.pattern_tile(proc, w, h, frame, doc) {
@@ -1193,43 +1200,6 @@ impl<'a> Cmx<'a> {
         }
         st
     }
-}
-
-/// Place a fountain fill on an object. Gradients are positioned in the object's local bounding
-/// box, so the page-space line is taken back through the object's transform.
-fn fit_gradient(kind: GradientKind, angle: f64, cx: f64, cy: f64, pad: f64, stops: &[GradientStop], bounds: Rect, world: Affine) -> Fill {
-    let (w, h) = (bounds.width().max(1e-6), bounds.height().max(1e-6));
-    let c = bounds.center();
-    let a = angle.to_radians();
-    let dir = kurbo::Vec2::new(a.cos(), -a.sin());
-    let (start, end) = match kind {
-        GradientKind::Linear => {
-            let half = (w * dir.x.abs() + h * dir.y.abs()) / 2.0;
-            let span = half * (1.0 - 2.0 * pad);
-            (c - dir * span, c + dir * span)
-        }
-        _ => {
-            let center = Point::new(c.x + cx * w, c.y - cy * h);
-            let reach = (w.max(h) / 2.0) * (1.0 - 2.0 * pad).max(0.05);
-            let dir = if kind == GradientKind::Conical { -dir } else { dir };
-            (center, center + dir * reach)
-        }
-    };
-    let inv = world.inverse();
-    let local = (inv * bounds.to_path(0.1)).bounding_box();
-    let unit = |p: Point| {
-        let q = inv * p;
-        Point::new((q.x - local.x0) / local.width().max(1e-9), (q.y - local.y0) / local.height().max(1e-9))
-    };
-    let mut st: Vec<GradientStop> = stops.to_vec();
-    if !matches!(kind, GradientKind::Linear | GradientKind::Conical) {
-        // radial and square fountain fills run from the edge to the center
-        for s in st.iter_mut() {
-            s.pos = 1.0 - s.pos;
-        }
-        st.reverse();
-    }
-    Fill::Gradient(Gradient { kind, stops: st, start: unit(start), end: unit(end), spread: SpreadMode::Pad, steps: 0, accel: 0.0, blend: 0, smooth: false, free_scale: true })
 }
 
 // ------------------------------------------------------------------------------------------

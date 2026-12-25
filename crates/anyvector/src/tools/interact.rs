@@ -42,6 +42,8 @@ struct Out {
     cmds: Vec<Cmd>,
     /// In-place text editing to start once the tool switch (which ends editing) is done.
     text_edit: Option<crate::docview::TextEdit>,
+    /// The contour just made: the next one starts with its values.
+    contour: Option<ContourEffect>,
 }
 
 pub fn handle_input(app: &mut AnyVectorApp, inp: &Input) {
@@ -85,6 +87,9 @@ pub fn handle_input(app: &mut AnyVectorApp, inp: &Input) {
     }
     if let Some(m) = out.flash {
         app.flash(m);
+    }
+    if let Some(c) = out.contour {
+        app.settings.topts.contour = c;
     }
     for c in out.cmds {
         app.run(c);
@@ -417,6 +422,15 @@ pub fn warp_bbox(o: &Object) -> Rect {
     (o.transform * o.local_path()).bounding_box()
 }
 
+/// Where a point of the geometry before the perspective is drawn, and the way back (#189).
+pub fn on_plane(o: &Object, p: Point) -> Point {
+    o.perspective_map().map_or(p, |m| m.apply(p))
+}
+
+fn off_plane(o: &Object, p: Point) -> Point {
+    o.perspective_map().and_then(|m| m.unapply(p)).unwrap_or(p)
+}
+
 pub const ENVELOPE_BASE: [(f64, f64); 8] = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0), (0.0, 1.0), (0.0, 0.5)];
 
 pub fn envelope_handle(bb: Rect, env: &EnvelopeEffect, i: usize) -> Point {
@@ -478,7 +492,8 @@ impl<'a> Cx<'a> {
     fn shadow_part(&self, id: ObjId, p: Point) -> Option<ShadowPart> {
         let o = self.d.doc.find(id)?;
         let filled = self.s.treat_as_filled;
-        if self.d.doc.hit_body(o, p, self.tol(), filled) {
+        // (its contour and its extrusion lie over them)
+        if self.d.doc.hit_body(o, p, self.tol(), filled) || vector_core::contour::hit(o, p, self.tol()) || vector_core::extrude::hit(o, p, self.tol()) {
             return None;
         }
         self.d.doc.shadow_at(o, p, self.tol(), filled)
@@ -653,7 +668,8 @@ impl<'a> Cx<'a> {
     }
 
     fn snap(&mut self, p: Point, exclude: &[ObjId]) -> Point {
-        let (q, label, lines) = snap_point_ex(self.d, self.s, p, exclude);
+        let own = super::dimension::spot_near(self.d, self.s, self.tool, p);
+        let (q, label, lines) = snap_point_ex(self.d, self.s, p, exclude, own);
         self.ts.snap_mark = label.map(|l| (q, l));
         self.ts.guide_lines = lines;
         q
@@ -663,7 +679,7 @@ impl<'a> Cx<'a> {
     /// counts too (its nodes, the corners, midpoints and center of each object and of the
     /// whole selection), as in CorelDRAW.
     fn snap_rot_center(&mut self, p: Point) -> Point {
-        let (q, label, lines) = snap_point_ex(self.d, self.s, p, &[]);
+        let (q, label, lines) = snap_point_ex(self.d, self.s, p, &[], None);
         let (q, label, lines) = match self.d.rot_center_snap(self.s, p) {
             Some((own, l)) if label.is_none() || (own - p).hypot() < (q - p).hypot() => (own, Some(l), vec![]),
             _ => (q, label, lines),
@@ -764,6 +780,10 @@ impl<'a> Cx<'a> {
         use ToolId::*;
         if self.tool == Table && self.table_press() {
             return;
+        }
+        // (drawing or zooming leaves the selected guidelines alone)
+        if matches!(self.tool, FreehandPick | Shape) && !self.mods().shift {
+            crate::guides::clear(self.d);
         }
         match self.tool {
             Pick | FreeTransform => self.pick_press(),
@@ -902,19 +922,26 @@ impl<'a> Cx<'a> {
                 self.ts.cur = start;
             }
             EditAnchor => self.edit_anchor_press(),
-            Transparency | InteractiveFill if self.gradient_handle_at(p).is_some() => {
-                if let Some((obj, end)) = self.gradient_handle_at(p) {
-                    self.ts.drag = Drag::GradientHandle { obj, end, moved: false };
+            Transparency | InteractiveFill if crate::fountain::part_at(self.d, self.tool, p).is_some() => {
+                if let Some((obj, part)) = crate::fountain::part_at(self.d, self.tool, p) {
+                    crate::fountain::press(self.d, self.ts, obj, part);
+                    self.ts.drag = Drag::GradientHandle { obj, part, moved: false };
                     self.ts.cur = p;
                 }
             }
+            Extrude if super::extrude::grab(self.d, p).is_some() => {
+                self.ts.drag = super::extrude::grab(self.d, p).map_or(Drag::None, Drag::Extrude);
+                self.ts.cur = p;
+            }
             DropShadow | InnerShadow | BlockShadow | Contour | Distort | Extrude | Transparency | InteractiveFill => {
                 // dragging from an object makes its effect anew: not from its shadow (#106)
-                let target = self.hit(p).filter(|id| self.shadow_part(*id, p).is_none()).or_else(|| self.d.selection.first().copied().filter(|id| self.d.doc.find(*id).map(|o| o.bounds().inflate(self.tol(), self.tol()).contains(p)).unwrap_or(false)));
+                let line = (self.tool == InteractiveFill).then(|| crate::fountain::pressed_line(self.d, p)).flatten();
+                self.ts.fill_node = None;
+                let target = line.or_else(|| self.hit(p).filter(|id| self.shadow_part(*id, p).is_none())).or_else(|| self.d.selection.first().copied().filter(|id| self.d.doc.find(*id).map(|o| self.d.doc.bounds_of(o).inflate(self.tol(), self.tol()).contains(p)).unwrap_or(false)));
                 match target {
                     Some(id) => {
+                        self.ts.drag = if self.tool == Extrude { Drag::Extrude(super::extrude::press(self.d, id, p)) } else { Drag::Effect { start: p, obj: id } };
                         self.d.selection = vec![id];
-                        self.ts.drag = Drag::Effect { start: p, obj: id };
                         self.ts.cur = p;
                     }
                     None => {
@@ -939,16 +966,21 @@ impl<'a> Cx<'a> {
     fn pick_press(&mut self) {
         let p = self.raw;
         let pos = self.inp.pos;
-        // a click on a guideline selects it (Delete removes it), a drag moves it
-        if let Some((idx, vertical)) = guide_at(self.d, pos) {
-            if self.hit(p).is_none() {
-                self.d.guide_sel = Some((self.d.page, idx));
-                self.d.selection.clear();
-                self.ts.drag = Drag::Guide { index: Some(idx), vertical };
+        // a click on a guideline selects it, a second one shows its rotation handles, a drag moves
+        // or turns it (#190)
+        if crate::guides::over(self.d, pos).is_some() {
+            let covered = self.hit(p).is_some();
+            if let Some((drag, was)) = crate::guides::press(self.d, pos, self.mods().shift, covered) {
+                self.ts.drag = drag;
+                self.ts.cur = p;
+                self.ts.was_selected = was;
+                self.ts.copy_on_drop = false;
                 return;
             }
         }
-        self.d.guide_sel = None;
+        if !self.mods().shift {
+            crate::guides::clear(self.d);
+        }
         // rotate mode: the rotation center marker moves (issue 79)
         if self.d.rotate_mode && self.tool == ToolId::Pick {
             if let Some(c) = self.d.rotation_center() {
@@ -1086,11 +1118,15 @@ impl<'a> Cx<'a> {
         let p = self.raw;
         let tol = self.tol();
         let shift = self.mods().shift;
+        if let Some(g) = super::perspective::grab(self.d, p, tol) {
+            self.ts.drag = Drag::Perspective(g);
+            return;
+        }
         // control points, nodes, then segments of the selected objects (see `shape_hit`)
         let hit = super::shape_hit(self.d, p, tol);
         let kind = hit.and_then(|h| {
             let obj = match h {
-                ShapeHit::Control { obj, .. } | ShapeHit::Node { obj, .. } | ShapeHit::Corner { obj, .. } | ShapeHit::PolygonNode { obj, .. } | ShapeHit::EllipseNode { obj, .. } | ShapeHit::Segment { obj, .. } | ShapeHit::TextSpacing { obj, .. } => obj,
+                ShapeHit::Control { obj, .. } | ShapeHit::Node { obj, .. } | ShapeHit::Corner { obj, .. } | ShapeHit::PolygonNode { obj, .. } | ShapeHit::EllipseNode { obj, .. } | ShapeHit::Segment { obj, .. } | ShapeHit::TextSpacing { obj, .. } | ShapeHit::Letter { obj, .. } => obj,
             };
             self.d.doc.find(obj).map(|o| o.kind.clone())
         });
@@ -1148,8 +1184,23 @@ impl<'a> Cx<'a> {
             (Some(ShapeHit::TextSpacing { obj, vertical }), Some(ObjKind::Text(t))) => {
                 // Shift as the drag starts: word spacing, or the space after paragraphs (#110)
                 let kind = super::TextSpacing::of_handle(vertical, shift);
-                let per = kind.rate(obj, &t);
+                let per = kind.rate(&t);
                 self.ts.drag = Drag::TextSpacing { obj, kind, start: p, orig: t, per, moved: false };
+            }
+            (Some(ShapeHit::Letter { obj, index }), Some(ObjKind::Text(_))) => {
+                // picked as the nodes of curves are; the ones picked are dragged together (#187)
+                let r = (obj, 0, index);
+                let picked = self.d.node_sel.contains(&r);
+                match (shift, picked) {
+                    (true, true) => self.d.node_sel.retain(|x| *x != r),
+                    (true, false) => self.d.node_sel.push(r),
+                    (false, false) => self.d.node_sel = vec![r],
+                    (false, true) => {}
+                }
+                self.d.seg_sel = None;
+                if let Some(letters) = super::letters::Move::of(self.d) {
+                    self.ts.drag = Drag::Letters { start: p, letters, moved: false };
+                }
             }
             _ => {
                 if !shift {
@@ -1160,8 +1211,15 @@ impl<'a> Cx<'a> {
                         if !self.d.selection.contains(&id) {
                             self.d.selection = vec![id];
                             self.d.node_sel.clear();
-                        } else if !shift {
-                            self.d.node_sel.clear();
+                        } else {
+                            if !shift {
+                                self.d.node_sel.clear();
+                            }
+                            // a marquee around letters can start on the text (#187)
+                            if matches!(self.d.doc.find(id).map(|o| &o.kind), Some(ObjKind::Text(_))) {
+                                self.ts.drag = Drag::NodeMarquee { start: p };
+                                self.ts.cur = p;
+                            }
                         }
                     }
                     None => {
@@ -1233,7 +1291,7 @@ impl<'a> Cx<'a> {
         let p = self.raw;
         let tol = self.tol();
         for id in self.d.selection.clone() {
-            let Some(o) = self.d.doc.find(id) else { continue };
+            let Some(o) = self.d.doc.find(id).filter(|o| o.perspective_map().is_none()) else { continue };
             let ObjKind::Path(np) = &o.kind else { continue };
             let t = o.transform;
             for (si, sp) in np.subpaths.iter().enumerate() {
@@ -1274,7 +1332,7 @@ impl<'a> Cx<'a> {
         let tol = self.tol();
         let mut target = None;
         for id in self.d.selection.clone() {
-            let Some(o) = self.d.doc.find(id) else { continue };
+            let Some(o) = self.d.doc.find(id).map(|o| o.shown()) else { continue };
             if o.is_container() {
                 continue;
             }
@@ -1298,7 +1356,7 @@ impl<'a> Cx<'a> {
             }
             return;
         };
-        let Some(o) = self.d.doc.find(id) else { return };
+        let Some(o) = self.d.doc.find(id).map(|o| o.shown()) else { return };
         let mut nodes = match &o.style.outline.profile {
             Some(WidthProfile::Variable { nodes, .. }) => nodes.clone(),
             _ => vec![],
@@ -1316,7 +1374,7 @@ impl<'a> Cx<'a> {
                 let i = nodes.iter().position(|w| w.t == t).unwrap_or(0);
                 let scale = self.s.topts.vo_scale;
                 self.d.modify("Add Node", |doc, _| {
-                    if let Some(o) = doc.find_mut(id) {
+                    doc.edit_shown(id, |o| {
                         let scale = match &o.style.outline.profile {
                             Some(WidthProfile::Variable { scale, .. }) => *scale,
                             _ => scale,
@@ -1325,7 +1383,7 @@ impl<'a> Cx<'a> {
                         if o.style.outline.color.is_none() {
                             o.style.outline.color = Some(Color::BLACK);
                         }
-                    }
+                    });
                 });
                 i
             }
@@ -1342,7 +1400,7 @@ impl<'a> Cx<'a> {
         if matches!(o.kind, ObjKind::Connector(_) | ObjKind::Dimension(_)) {
             return None;
         }
-        let b = self.d.doc.bounds_of(o);
+        let b = self.d.doc.own_bounds(o);
         if b.width() <= 0.0 || b.height() <= 0.0 {
             return None;
         }
@@ -1353,7 +1411,7 @@ impl<'a> Cx<'a> {
     /// The anchor of an object under the pointer: (index, document point).
     fn anchor_under(&self, id: ObjId, p: Point) -> Option<usize> {
         let o = self.d.doc.find(id)?;
-        let b = self.d.doc.bounds_of(o);
+        let b = self.d.doc.own_bounds(o);
         let tol = self.tol();
         o.effects.anchor_list().iter().position(|a| (Point::new(b.x0 + a.pos.x * b.width(), b.y0 + a.pos.y * b.height()) - p).hypot() <= tol)
     }
@@ -1442,7 +1500,7 @@ impl<'a> Cx<'a> {
         let (a, b) = (sp.nodes[0].p, sp.nodes[sp.nodes.len() - 1].p);
         let mut best: Option<(ObjId, bool, bool, f64)> = None;
         for o in self.d.page_ref().all_objects() {
-            if o.locked || !o.visible {
+            if o.locked || !o.visible || o.perspective_map().is_some() {
                 continue;
             }
             let ObjKind::Path(op) = &o.kind else { continue };
@@ -1513,7 +1571,7 @@ impl<'a> Cx<'a> {
         if let Some(id) = self.hit(p) {
             if let Some(o) = self.d.doc.find(id) {
                 if let ObjKind::Text(t) = &o.kind {
-                    let local = o.transform.inverse() * p;
+                    let local = o.local_point(p);
                     let caret = vector_core::text::layout(t).hit(local);
                     self.d.selection = vec![id];
                     self.d.text_edit = Some(crate::docview::TextEdit { obj: id, caret, anchor: caret, blink: self.inp.time });
@@ -1595,15 +1653,15 @@ impl<'a> Cx<'a> {
         let p = self.raw;
         let tol = self.tol();
         if let Some(&id) = self.d.selection.first() {
-            if let Some(o) = self.d.doc.find(id) {
+            if let Some(o) = self.d.doc.find(id).map(|o| o.shown()) {
                 if let Some(env) = &o.effects.envelope {
-                    let bb = warp_bbox(o);
+                    let bb = warp_bbox(&o);
                     for i in 0..8 {
                         // straight-line envelopes have no middle nodes
                         if env.mode == 0 && i % 2 == 1 {
                             continue;
                         }
-                        if (envelope_handle(bb, env, i) - p).hypot() <= tol {
+                        if (on_plane(&o, envelope_handle(bb, env, i)) - p).hypot() <= tol {
                             self.ts.drag = Drag::Envelope { obj: id, handle: i, start: p, orig: env.handles, moved: false };
                             return;
                         }
@@ -1614,15 +1672,13 @@ impl<'a> Cx<'a> {
         match self.hit(p) {
             Some(id) => {
                 self.d.selection = vec![id];
-                let has = self.d.doc.find(id).map(|o| o.effects.envelope.is_some()).unwrap_or(true);
-                let container = self.d.doc.find(id).map(|o| o.is_container()).unwrap_or(true);
+                let has = self.d.doc.find(id).map(|o| o.shown().effects.envelope.is_some()).unwrap_or(true);
+                let container = self.d.doc.find(id).map(|o| o.shown().is_container()).unwrap_or(true);
                 if !has && !container {
                     let t = &self.s.topts;
                     let env = EnvelopeEffect { handles: [Vec2::ZERO; 8], mode: t.env_mode, mapping: t.env_mapping, keep_lines: t.env_keep_lines };
                     self.d.modify("Envelope", |doc, _| {
-                        if let Some(o) = doc.find_mut(id) {
-                            o.effects.envelope = Some(env);
-                        }
+                        doc.edit_shown(id, |o| o.effects.envelope = Some(env));
                     });
                 }
             }
@@ -1652,7 +1708,7 @@ impl<'a> Cx<'a> {
                     if let Some(te) = self.d.text_edit.clone() {
                         if let Some(o) = self.d.doc.find(te.obj) {
                             if let ObjKind::Text(t) = &o.kind {
-                                let local = o.transform.inverse() * p;
+                                let local = o.local_point(p);
                                 let c = vector_core::text::layout(t).hit(local);
                                 if let Some(te) = self.d.text_edit.as_mut() {
                                     te.caret = c;
@@ -1907,6 +1963,16 @@ impl<'a> Cx<'a> {
                     self.d.history.touch();
                 }
             }
+            Drag::Letters { start, letters, moved: started } => {
+                if !*started && moved {
+                    self.d.checkpoint("Move Nodes");
+                    *started = true;
+                }
+                if *started {
+                    letters.shift(&mut self.d.doc, p - *start, self.inp.mods.ctrl);
+                    self.d.history.touch();
+                }
+            }
             Drag::TableCells { obj } => {
                 if let Some(o) = self.d.doc.find(*obj) {
                     if let ObjKind::Table(tb) = &o.kind {
@@ -1922,8 +1988,15 @@ impl<'a> Cx<'a> {
                 let dv = self.inp.pos - *last;
                 self.d.origin += dv;
                 *last = self.inp.pos;
+                crate::picture::moved(self.d);
             }
-            Drag::Guide { .. } => self.ts.cur = p,
+            Drag::Guide(grab) => {
+                let center = matches!(grab, crate::guides::Grab::Center);
+                self.ts.cur = if center && moved { self.snap(p, &[]) } else { p };
+                if center && moved {
+                    self.d.guide_sel.center = Some(self.ts.cur);
+                }
+            }
             Drag::RotCenter => {
                 // the center snaps like objects do (to nodes, the grid, guides), and also to the
                 // selection's own nodes, corners and midpoints (issue 126)
@@ -1981,10 +2054,10 @@ impl<'a> Cx<'a> {
                     *started = true;
                 }
                 if *started {
-                    if let Some(o) = self.d.doc.find_mut(*obj) {
+                    self.d.doc.edit_shown(*obj, |o| {
                         let bb = warp_bbox(o);
                         if bb.width() > 1e-9 && bb.height() > 1e-9 {
-                            let mut dv = p - *start;
+                            let mut dv = off_plane(o, p) - off_plane(o, *start);
                             // straight line, single arc and double arc nodes move across or up and down only
                             if o.effects.envelope.as_ref().map(|e| e.mode <= 2).unwrap_or(false) {
                                 if dv.x.abs() > dv.y.abs() {
@@ -1999,8 +2072,26 @@ impl<'a> Cx<'a> {
                                 env.handles = h;
                             }
                         }
-                    }
+                    });
                     self.d.history.touch();
+                }
+            }
+            Drag::Perspective(g) => {
+                // a corner snaps as a node does
+                self.ts.cur = if matches!(g.grip, super::perspective::Grip::Corner(_)) { self.snap(p, &[g.obj]) } else { p };
+                if moved {
+                    let mods = self.mods();
+                    g.drag(self.d, self.ts.cur, mods);
+                }
+            }
+            Drag::Extrude(g) => {
+                self.ts.cur = p;
+                if moved {
+                    // (it goes where the pointer is, not to what the press was near)
+                    self.ts.snap_mark = None;
+                    self.ts.guide_lines.clear();
+                    let mods = self.mods();
+                    g.drag(self.d, p, mods, self.s.constrain_angle);
                 }
             }
             Drag::VarWidth { obj, node, base, normal, moved: started } => {
@@ -2012,7 +2103,7 @@ impl<'a> Cx<'a> {
                     let off = (p - *base).dot(*normal);
                     let w = off.abs();
                     let lock = self.s.topts.vo_lock;
-                    if let Some(o) = self.d.doc.find_mut(*obj) {
+                    self.d.doc.edit_shown(*obj, |o| {
                         if let Some(WidthProfile::Variable { nodes, .. }) = &mut o.style.outline.profile {
                             if let Some(n) = nodes.get_mut(*node) {
                                 if lock {
@@ -2031,34 +2122,26 @@ impl<'a> Cx<'a> {
                                 }
                             }
                         }
-                    }
+                    });
                     self.d.history.touch();
                 }
                 self.ts.cur = p;
             }
-            Drag::GradientHandle { obj, end, moved: started } => {
+            Drag::GradientHandle { obj, part, moved: started } => {
                 if moved {
                     if !*started {
                         self.d.checkpoint(if self.tool == ToolId::Transparency { "Transparency" } else { "Fill" });
                         *started = true;
                     }
-                    let q = self.snap(p, &[*obj]);
-                    let transparency = self.tool == ToolId::Transparency;
-                    if let Some(o) = self.d.doc.find_mut(*obj) {
-                        let uv = fill_uv(o, q);
-                        let g = match (transparency, &mut o.style.fill, &mut o.style.transparency) {
-                            (false, Fill::Gradient(g), _) => Some(g),
-                            (true, _, Transparency::Gradient(g)) => Some(g),
-                            _ => None,
-                        };
-                        if let Some(g) = g {
-                            if *end {
-                                g.end = uv;
-                            } else {
-                                g.start = uv;
-                            }
+                    let q = if part.slides() { p } else { self.snap(p, &[*obj]) };
+                    let (tool, mods, step) = (self.tool, self.mods(), self.s.constrain_angle);
+                    self.d.doc.edit_shown(*obj, |o| {
+                        let space = crate::fountain::space(o);
+                        if let Some(g) = crate::fountain::gradient_mut(o, tool) {
+                            *part = crate::fountain::drag(g, *part, q, space, mods, step);
                         }
-                    }
+                    });
+                    crate::fountain::press(self.d, self.ts, *obj, *part);
                     self.d.history.touch();
                 }
                 self.ts.cur = p;
@@ -2234,10 +2317,18 @@ impl<'a> Cx<'a> {
                 self.ts.was_selected = false;
             }
             Drag::Create { start } => self.release_create(start, moved),
-            Drag::Nodes { moved: started, .. } | Drag::Control { moved: started, .. } | Drag::Corner { moved: started, .. } | Drag::PolygonNode { moved: started, .. } | Drag::EllipseNode { moved: started, .. } | Drag::Segment { moved: started, .. } | Drag::TextSpacing { moved: started, .. } | Drag::Envelope { moved: started, .. } | Drag::VarWidth { moved: started, .. } | Drag::Anchor { moved: started, .. } | Drag::GradientHandle { moved: started, .. } => {
+            Drag::Nodes { moved: started, .. } | Drag::Control { moved: started, .. } | Drag::Corner { moved: started, .. } | Drag::PolygonNode { moved: started, .. } | Drag::EllipseNode { moved: started, .. } | Drag::Segment { moved: started, .. } | Drag::TextSpacing { moved: started, .. } | Drag::Letters { moved: started, .. } | Drag::Envelope { moved: started, .. } | Drag::Perspective(super::perspective::Grab { moved: started, .. }) | Drag::VarWidth { moved: started, .. } | Drag::Anchor { moved: started, .. } | Drag::GradientHandle { moved: started, .. } => {
                 if started {
                     self.d.after_change();
                     self.d.history.touch();
+                }
+            }
+            Drag::Extrude(g) => {
+                if g.moved {
+                    self.d.after_change();
+                    self.d.history.touch();
+                } else if g.again && !moved {
+                    self.d.rotate_mode = !self.d.rotate_mode;
                 }
             }
             Drag::NodeMarquee { start } => {
@@ -2248,7 +2339,7 @@ impl<'a> Cx<'a> {
                         self.d.seg_sel = None;
                     }
                     for id in self.d.selection.clone() {
-                        if let Some(o) = self.d.doc.find(id) {
+                        if let Some(o) = self.d.doc.find(id).filter(|o| o.perspective_map().is_none()) {
                             if let ObjKind::Path(np) = &o.kind {
                                 for (si, sp) in np.subpaths.iter().enumerate() {
                                     for (ni, n) in sp.nodes.iter().enumerate() {
@@ -2256,6 +2347,12 @@ impl<'a> Cx<'a> {
                                             self.d.node_sel.push((id, si, ni));
                                         }
                                     }
+                                }
+                            }
+                            // the characters of a text (#187)
+                            for (i, q) in super::letters::nodes(self.d, o) {
+                                if r.contains(q) && !self.d.node_sel.contains(&(id, 0, i)) {
+                                    self.d.node_sel.push((id, 0, i));
                                 }
                             }
                         }
@@ -2267,12 +2364,12 @@ impl<'a> Cx<'a> {
                             self.d.selection = ids;
                         }
                     }
-                } else if !mods.shift {
+                } else if !mods.shift && self.hit(start).is_none() {
                     self.d.selection.clear();
                 }
             }
             Drag::Pan { .. } => {}
-            Drag::Guide { index, vertical } => self.release_guide(index, vertical),
+            Drag::Guide(grab) => self.release_guide(grab, moved),
             Drag::RotCenter => {}
             Drag::Stroke { points, times } => self.release_stroke(points, times, moved),
             Drag::Brush { started, .. } => {
@@ -2447,42 +2544,16 @@ impl<'a> Cx<'a> {
         }
     }
 
-    fn release_guide(&mut self, index: Option<usize>, vertical: bool) {
-        let p = self.raw;
-        let inside = self.d.canvas_rect.contains(self.inp.pos);
-        let page = self.d.page;
-        // a click without moving only selects the guideline
-        if index.is_some() && !self.ts.moved {
-            return;
+    fn release_guide(&mut self, grab: crate::guides::Grab, moved: bool) {
+        if moved {
+            let inside = self.d.canvas_rect.contains(self.inp.pos);
+            let select = matches!(self.tool, ToolId::Pick | ToolId::FreehandPick | ToolId::FreeTransform);
+            crate::guides::drop(self.d, self.ts, self.s, grab, self.raw, inside, select);
+        } else if self.ts.was_selected && !self.mods().shift {
+            crate::guides::toggle_rotate(self.d);
         }
-        if index.is_some() && !inside {
-            self.d.guide_sel = None;
-        }
-        self.d.modify(if index.is_some() { "Move Guideline" } else { "Add Guideline" }, |doc, _| {
-            let guides = &mut doc.pages[page].guides;
-            match index {
-                Some(i) if i < guides.len() => {
-                    if !inside {
-                        guides.remove(i);
-                    } else if guides[i].locked {
-                    } else if vertical {
-                        guides[i].pos.x = p.x;
-                    } else {
-                        guides[i].pos.y = p.y;
-                    }
-                }
-                _ => {
-                    if inside {
-                        guides.push(vector_core::Guide {
-                            kind: if vertical { vector_core::GuideKind::Vertical } else { vector_core::GuideKind::Horizontal },
-                            pos: p,
-                            locked: false,
-                            color: Color::rgb(self.s.guide_color[0], self.s.guide_color[1], self.s.guide_color[2]),
-                        });
-                    }
-                }
-            }
-        });
+        self.ts.was_selected = false;
+        self.ts.copy_on_drop = false;
     }
 
     fn release_stroke(&mut self, points: Vec<Point>, times: Vec<f64>, moved: bool) {
@@ -2681,6 +2752,13 @@ impl<'a> Cx<'a> {
                 });
                 self.ts.anchor_sel = Some((id, n));
             }
+            // on a guideline the second click was for its rotation handles
+            Pick if !crate::guides::selected(self.d).is_empty() => {}
+            InteractiveFill => {
+                if let Some(m) = crate::fountain::double_click(self.d, self.ts, p) {
+                    self.out.flash = Some(m.into());
+                }
+            }
             Pick => {
                 // an object selected inside a group or a blend (Ctrl+click, #151, #149) is what a
                 // double-click on it opens; PowerClip contents picked with Alt+click are not (a
@@ -2704,7 +2782,7 @@ impl<'a> Cx<'a> {
                     }
                     // text: edit in place, the caret at the character clicked
                     let caret = self.d.doc.find(id).and_then(|o| match &o.kind {
-                        ObjKind::Text(t) => Some(vector_core::text::layout(t).hit(o.transform.inverse() * p)),
+                        ObjKind::Text(t) => Some(vector_core::text::layout(t).hit(o.local_point(p))),
                         _ => None,
                     });
                     if let Some(caret) = caret {
@@ -2740,7 +2818,7 @@ impl<'a> Cx<'a> {
                 // gets a node there
                 let tol = self.tol();
                 let node = self.d.selection.iter().find_map(|&id| {
-                    let o = self.d.doc.find(id)?;
+                    let o = self.d.doc.find(id).filter(|o| o.perspective_map().is_none())?;
                     let ObjKind::Path(np) = &o.kind else { return None };
                     np.all_refs().into_iter().find(|&r| np.node(r).is_some_and(|n| ((o.transform * n.p) - p).hypot() <= tol)).map(|(si, ni)| (id, si, ni))
                 });
@@ -2760,7 +2838,7 @@ impl<'a> Cx<'a> {
                     return;
                 }
                 for id in self.d.selection.clone() {
-                    let Some(o) = self.d.doc.find(id) else { continue };
+                    let Some(o) = self.d.doc.find(id).filter(|o| o.perspective_map().is_none()) else { continue };
                     let ObjKind::Path(np) = &o.kind else { continue };
                     let local = o.transform.inverse() * p;
                     if let Some((si, seg, t, q, _)) = np.nearest(local) {
@@ -2806,13 +2884,13 @@ impl<'a> Cx<'a> {
 
     fn secondary(&mut self) {
         use ToolId::*;
-        if matches!(self.ts.drag, Drag::Transform { .. }) {
+        if matches!(self.ts.drag, Drag::Transform { .. } | Drag::Guide(crate::guides::Grab::Move { .. } | crate::guides::Grab::Turn { .. })) {
             self.ts.copy_on_drop = true;
             self.out.flash = Some("A copy will be left at the original position".into());
             return;
         }
         match self.tool {
-            Zoom => self.d.zoom_at(self.inp.pos, 0.5),
+            Zoom if self.s.zoom_right_click_out => self.d.zoom_at(self.inp.pos, 0.5),
             Bezier | Pen | Polyline | BSpline if !self.ts.curve.is_empty() => {
                 self.auto_close_polyline();
                 super::finish(self.ts, self.d, self.s);
@@ -2823,6 +2901,16 @@ impl<'a> Cx<'a> {
                 // an object selected inside the one under the pointer (#151, #149, #111) keeps
                 // its selection: the menu and a right-button drag are for it
                 let hit = self.selected_inside(self.raw).or_else(|| self.hit(self.raw));
+                // a guideline under the pointer is selected too, for its own menu (#190)
+                match crate::guides::over(self.d, self.inp.pos) {
+                    Some(crate::guides::Over::Handle(_) | crate::guides::Over::Center) => return,
+                    Some(crate::guides::Over::Line(g)) if crate::guides::is_selected(self.d, g) => return,
+                    Some(crate::guides::Over::Line(g)) if hit.is_none() => {
+                        crate::guides::select(self.d, g, false);
+                        return;
+                    }
+                    _ => crate::guides::clear(self.d),
+                }
                 match hit {
                     Some(t) if !self.d.selection.contains(&t) => self.d.selection = vec![t],
                     Some(_) => {}
@@ -2970,7 +3058,7 @@ impl<'a> Cx<'a> {
             }
             let wp = o.world_path();
             if outer {
-                self.ts.impact_outer = Some(self.d.doc.bounds_of(o));
+                self.ts.impact_outer = Some(self.d.doc.own_bounds(o));
             } else {
                 self.ts.impact_inner = Some(wp);
             }
@@ -2984,8 +3072,9 @@ impl<'a> Cx<'a> {
         }
         match target {
             PickTarget::PowerClip => {
+                let center = self.s.powerclip_autocenter;
                 self.d.modify("PowerClip Inside", |doc, s| {
-                    if let Some(id) = ops::powerclip(doc, &sel, t) {
+                    if let Some(id) = ops::powerclip_centered(doc, &sel, t, center) {
                         *s = vec![id];
                     }
                 });
@@ -3000,14 +3089,25 @@ impl<'a> Cx<'a> {
             }
             PickTarget::CopyEffect { kind, clone } => {
                 let Some(src) = self.d.doc.find(t).cloned() else { return };
+                if kind == 0 {
+                    self.out.flash = super::perspective::copy(self.d, &src, &sel).map(Into::into);
+                    return;
+                }
                 let name = if clone { "Clone Effect" } else { "Copy Effect" };
+                // a fill or an outline goes to every object of a group; a PowerClip gives and takes
+                // all of them on its frame (#188)
+                let look = matches!(kind, 8 | 10 | 11);
+                let own = src.effects.perspective.clone();
+                let mut src = if look { src.look().clone() } else { src.shown().into_owned() };
+                // (a PowerClip has its perspective for all it holds, not on its frame)
+                src.effects.perspective = None;
                 let ok = self.d.modify(name, |doc, _| {
                     let e = &src.effects;
                     let mut ok = false;
                     for id in &sel {
                         let Some(o) = doc.find_mut(*id) else { continue };
-                        match kind {
-                            0 | 1 if e.envelope.is_some() => {
+                        let mut copy = |o: &mut Object| match kind {
+                            1 if e.envelope.is_some() => {
                                 o.effects.envelope = e.envelope.clone();
                                 ok = true;
                             }
@@ -3025,7 +3125,7 @@ impl<'a> Cx<'a> {
                                 }
                             }
                             3 if e.extrude.is_some() => {
-                                o.effects.extrude = e.extrude.clone();
+                                e.extrude.iter().for_each(|e| vector_core::extrude::put(o, e));
                                 ok = true;
                             }
                             4 if e.contour.is_some() => {
@@ -3033,7 +3133,7 @@ impl<'a> Cx<'a> {
                                 ok = true;
                             }
                             5 if e.lens.is_some() => {
-                                o.effects.lens = e.lens.clone();
+                                o.copy_lens(src.shown_lens());
                                 ok = true;
                             }
                             6 if e.drop_shadow.is_some() || e.inner_shadow.is_some() || e.block_shadow.is_some() => {
@@ -3066,10 +3166,21 @@ impl<'a> Cx<'a> {
                                 ok = true;
                             }
                             255 => {
-                                o.effects = e.clone();
+                                e.copy_to(o);
                                 ok = true;
                             }
                             _ => {}
+                        };
+                        if look {
+                            o.each_styled(&mut copy);
+                        } else {
+                            o.edit_shown(copy);
+                        }
+                        if kind == 255 {
+                            match &own {
+                                Some(p) => _ = o.copy_perspective(p),
+                                None => _ = o.clear_perspective(),
+                            }
                         }
                     }
                     ok
@@ -3079,7 +3190,19 @@ impl<'a> Cx<'a> {
                 }
             }
             PickTarget::Order { in_front } => {
-                self.d.modify(if in_front { "In Front Of" } else { "Behind" }, |doc, _| ops::place_relative(doc, &sel, t, in_front));
+                // the innermost object clicked: one picked inside a group or a PowerClip goes by an
+                // object of that group (#185)
+                let (p, tol, filled) = (self.raw, self.tol(), self.s.treat_as_filled);
+                let inner = self.d.doc.find(t).and_then(|o| self.d.doc.chain_at(o, p, tol, filled).pop()).unwrap_or(t);
+                let inner = self.d.doc.find(inner).and_then(|o| self.d.doc.powerclip_content_at(o, p, tol, filled)).unwrap_or(inner);
+                if !ops::can_place_by(&self.d.doc, &sel, inner) {
+                    self.out.flash = Some("The object clicked isn't in the same group as the selected one".into());
+                    return;
+                }
+                let mut doc = self.d.doc.clone();
+                if ops::place_relative(&mut doc, &sel, inner, in_front) {
+                    self.d.modify(if in_front { "In Front Of" } else { "Behind" }, |d, _| *d = doc);
+                }
             }
             PickTarget::CopyPowerClip => {
                 let Some(src) = self.d.doc.find(t).cloned() else { return };
@@ -3093,17 +3216,9 @@ impl<'a> Cx<'a> {
                     let mut out = vec![];
                     for id in &sel {
                         let Some((p, l, i)) = doc.locate(*id) else { continue };
-                        let o = doc.pages[p].layers[l].objects[i].clone();
-                        let (frame, fb) = match o.kind {
-                            ObjKind::PowerClip { frame, .. } => {
-                                let fb = frame.bounds();
-                                (*frame, fb)
-                            }
-                            _ => {
-                                let fb = o.bounds();
-                                (o, fb)
-                            }
-                        };
+                        let mut o = doc.pages[p].layers[l].objects[i].clone();
+                        let frame = o.take_apart().map(|(f, _)| f).unwrap_or(o);
+                        let fb = frame.bounds();
                         let mut contents = sc.clone();
                         for c in contents.iter_mut() {
                             doc.reassign_ids(c);
@@ -3121,7 +3236,7 @@ impl<'a> Cx<'a> {
             PickTarget::ImpactBoundary { .. } | PickTarget::SampleColor | PickTarget::TileShape | PickTarget::Measure { .. } | PickTarget::DockerPoint | PickTarget::DockerObject | PickTarget::Blend(_) => {}
             PickTarget::EnvelopeFrom => {
                 let Some(src) = self.d.doc.find(t) else { return };
-                let Some(handles) = envelope_from_shape(&src.world_path()) else {
+                let Some(handles) = envelope_from_shape(&src.shown().world_path()) else {
                     self.out.flash = Some("The object clicked has no shape to take".into());
                     return;
                 };
@@ -3129,11 +3244,11 @@ impl<'a> Cx<'a> {
                 let env = EnvelopeEffect { handles, mode: 3, mapping: tt.env_mapping, keep_lines: tt.env_keep_lines };
                 self.d.modify("Create Envelope From", |doc, _| {
                     for id in &sel {
-                        if let Some(o) = doc.find_mut(*id) {
+                        doc.edit_shown(*id, |o| {
                             if !o.is_container() {
                                 o.effects.envelope = Some(env.clone());
                             }
-                        }
+                        });
                     }
                 });
             }
@@ -3150,55 +3265,26 @@ impl<'a> Cx<'a> {
     // ------------------------------------------------------------------------------ tool actions
 
     fn add_dimension(&mut self, pts: Vec<Point>) {
-        let kind = match self.tool {
-            ToolId::HvDim => DimensionKind::HorizontalVertical,
-            ToolId::AngularDim => DimensionKind::Angular,
-            ToolId::SegmentDim => DimensionKind::Segment,
-            ToolId::Callout => DimensionKind::Callout,
-            _ => DimensionKind::Parallel,
-        };
-        let angular = kind == DimensionKind::Angular;
-        let t = &self.s.topts;
-        if t.dim_successive && pts.len() == 3 && matches!(kind, DimensionKind::Parallel | DimensionKind::HorizontalVertical) {
-            self.ts.dim_chain = Some((pts[1], pts[2] - pts[1]));
+        let chain = (pts.len() == 3).then(|| (pts[1], pts[2] - pts[1]));
+        let mut dim = super::dimension::drawn(self.d, self.s, self.tool, pts);
+        if self.s.topts.dim_successive && chain.is_some() && matches!(dim.kind, DimensionKind::Parallel | DimensionKind::HorizontalVertical) {
+            self.ts.dim_chain = chain;
         }
-        let mut dim = DimensionObj {
-            kind,
-            points: pts,
-            text: String::new(),
-            precision: if angular { self.s.angular_precision } else { self.s.dim_precision } as usize,
-            prefix: self.s.dim_prefix.clone(),
-            suffix: self.s.dim_suffix.clone(),
-            show_units: !angular && t.dim_units,
-            font_size: 12.0,
-            unit: self.d.doc.settings.unit,
-            leading_zero: t.dim_leading_zero,
-            dynamic: t.dim_dynamic,
-            ext_gap: t.dim_ext_gap,
-            ext_len: t.dim_ext_len,
-            arrow: t.dim_arrow,
-            callout_shape: t.callout_shape,
-            callout_gap: t.callout_gap,
-            placement: t.dim_placement,
-            text_centered: t.dim_text_centered,
-            horizontal_text: t.dim_horizontal_text,
-            boxed_text: t.dim_boxed_text,
-        };
-        if !dim.dynamic {
-            dim.text = dimension_label(&dim).0;
+        if super::dimension::attaches(self.d, self.s, dim.kind) {
+            self.d.doc.attach_dimension(self.d.page, &mut dim);
         }
-        let id = self.d.doc.new_id();
-        let mut st = self.ts.new_style();
-        st.fill = Fill::Solid(Color::BLACK);
-        st.outline.color = Some(Color::BLACK);
+        let o = super::dimension::object(self.d, self.ts, dim);
         let label = format!("Create {}", self.tool.name());
-        self.d.add_objects(&label, vec![Object::new(id, ObjKind::Dimension(dim), Affine::IDENTITY, st)]);
+        self.d.add_objects(&label, vec![o]);
     }
 
-    /// The straight chord of the segment of a curve under the pointer (document coordinates).
+    /// The straight chord of the segment of a curve under the pointer (document coordinates), of a
+    /// part of a group too.
     fn segment_at(&self, p: Point) -> Option<(Point, Point)> {
-        let id = self.hit(p)?;
-        let o = self.d.doc.find(id)?;
+        let o = self.d.doc.find(self.hit(p)?)?;
+        let part = self.d.doc.chain_at(o, p, self.tol(), self.s.treat_as_filled).last().copied();
+        let o = part.and_then(|id| o.find(id)).unwrap_or(o);
+        let o = if let ObjKind::PowerClip { frame, .. } = &o.kind { frame } else { o };
         // to_curve() is already in document coordinates
         let np = o.to_curve()?;
         let (si, seg, _, _, _) = np.nearest(p)?;
@@ -3213,7 +3299,7 @@ impl<'a> Cx<'a> {
         if matches!(o.kind, ObjKind::Connector(_) | ObjKind::Dimension(_)) {
             return None;
         }
-        let b = self.d.doc.bounds_of(o);
+        let b = self.d.doc.own_bounds(o);
         if b.width() <= 0.0 || b.height() <= 0.0 {
             return None;
         }
@@ -3229,62 +3315,42 @@ impl<'a> Cx<'a> {
         Some((id, best.1, best.2))
     }
 
-    /// The gradient handle (object, end handle) under the pointer, of the fill (Interactive Fill)
-    /// or the transparency (Transparency tool) of a selected object.
-    fn gradient_handle_at(&self, p: Point) -> Option<(ObjId, bool)> {
-        let tol = self.tol() * 1.5;
-        self.d.selection.iter().find_map(|id| {
-            let o = self.d.doc.find(*id)?;
-            let g = match (self.tool, &o.style.fill, &o.style.transparency) {
-                (ToolId::InteractiveFill, Fill::Gradient(g), _) => g,
-                (ToolId::Transparency, _, Transparency::Gradient(g)) => g,
-                _ => return None,
-            };
-            let space = vector_render::Renderer::fill_space(o, &o.world_path());
-            [(false, g.start), (true, g.end)].into_iter().find(|(_, uv)| ((space * *uv) - p).hypot() <= tol).map(|(end, _)| (*id, end))
-        })
-    }
-
     fn apply_effect(&mut self, obj: ObjId, start: Point, end: Point) {
+        // Ctrl holds the line of a gradient to the constrain-angle steps
+        let end = if matches!(self.tool, ToolId::Transparency | ToolId::InteractiveFill) { constrain_line(start, end, self.mods(), self.s.constrain_angle).1 } else { end };
         let dv = end - start;
         let tool = self.tool;
-        let Some(o) = self.d.doc.find(obj) else { return };
+        let Some(o) = self.d.doc.find(obj).map(|o| o.shown()) else { return };
+        let o = &*o;
         let bb = o.bounds();
         let center = bb.center();
         let main = o.style.fill.main_color().unwrap_or(Color::rgb(0x80, 0x80, 0x80));
-        let uv0 = fill_uv(o, start);
-        let uv1 = fill_uv(o, end);
         let wbb = warp_bbox(o);
         let distort_kind = self.ts.distort_kind;
+        let outward = (end - center).hypot() > (start - center).hypot();
+        let contour = crate::contour::dragged(o.effects.contour.as_ref(), &self.s.topts.contour, outward, dv);
+        if tool == ToolId::Contour {
+            self.out.contour = Some(contour.clone());
+        }
+        let fill_kind = self.ts.fill_kind;
         let label = match tool {
             ToolId::DropShadow => "Drop Shadow",
             ToolId::InnerShadow => "Inner Shadow",
             ToolId::BlockShadow => "Block Shadow",
             ToolId::Contour => "Contour",
             ToolId::Distort => "Distortion",
-            ToolId::Extrude => "Extrude",
             ToolId::Transparency => "Transparency",
             _ => "Fill",
         };
         self.d.modify(label, |doc, _| {
-            let Some(o) = doc.find_mut(obj) else { return };
-            match tool {
+            doc.edit_shown(obj, |o| match tool {
                 ToolId::DropShadow => o.effects.drop_shadow = Some(DropShadow { offset: dv, feather: 8.0, color: Color::BLACK, opacity: 50.0, inner: false, ..Default::default() }),
                 ToolId::InnerShadow => o.effects.inner_shadow = Some(DropShadow { offset: dv, feather: 6.0, color: Color::BLACK, opacity: 70.0, inner: true, ..Default::default() }),
                 ToolId::BlockShadow => o.effects.block_shadow = Some(BlockShadow { offset: dv, color: Color::rgb(0x40, 0x40, 0x40), ..Default::default() }),
-                ToolId::Contour => {
-                    let outward = (end - center).hypot() > (start - center).hypot();
-                    let steps = 4;
-                    o.effects.contour = Some(ContourEffect {
-                        dir: if outward { ContourDir::Outside } else { ContourDir::Inside },
-                        steps,
-                        offset: (dv.hypot() / steps as f64).max(0.5),
-                        end_fill: Color::WHITE,
-                        end_outline: Color::BLACK, ..Default::default()
-                    });
-                }
+                ToolId::Contour => o.effects.contour = Some(contour),
                 ToolId::Distort => {
                     let rmax = (wbb.width().max(wbb.height()) / 2.0).max(1.0);
+                    let start = off_plane(o, start);
                     let c = Point::new(((start.x - wbb.x0) / wbb.width().max(1e-9)).clamp(0.0, 1.0), ((start.y - wbb.y0) / wbb.height().max(1e-9)).clamp(0.0, 1.0));
                     let amount = match distort_kind {
                         DistortKind::Twister => dv.x / rmax * 360.0,
@@ -3292,24 +3358,18 @@ impl<'a> Cx<'a> {
                     };
                     o.effects.distort = Some(DistortEffect { kind: distort_kind, amount, frequency: 6.0, center: c });
                 }
-                ToolId::Extrude => {
-                    let shade = Color::rgb((main.r as f64 * 0.45) as u8, (main.g as f64 * 0.45) as u8, (main.b as f64 * 0.45) as u8);
-                    o.effects.extrude = Some(ExtrudeEffect { depth: dv, color: main, shade, steps: 24, ..Default::default() });
-                }
                 ToolId::Transparency => {
                     let mut g = Gradient::linear(Color::WHITE, Color::BLACK);
-                    g.start = uv0;
-                    g.end = uv1;
+                    g.place_square(start, end, crate::fountain::space(o));
                     o.style.transparency = Transparency::Gradient(g);
                 }
-                _ => {
-                    let mut g = Gradient::linear(main, Color::WHITE);
-                    g.start = uv0;
-                    g.end = uv1;
-                    o.style.fill = Fill::Gradient(g);
-                }
-            }
+                _ => o.style.fill = Fill::Gradient(crate::fountain::dragged_fill(o, fill_kind, main, start, end)),
+            });
         });
+        if tool == ToolId::InteractiveFill {
+            // its last color is ready to be changed, as in CorelDRAW
+            crate::fountain::press(self.d, self.ts, obj, crate::fountain::Part::End);
+        }
     }
 
     fn color_eyedropper(&mut self, outline: bool) {
@@ -3319,17 +3379,21 @@ impl<'a> Cx<'a> {
             let n = [1, 2, 5][self.s.topts.eye_area.min(2) as usize];
             let step = self.d.doc_len(1.0);
             let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
+            // one color all over: kept as it is, with its inks
+            let mut same: Option<Color> = None;
+            let mut mixed = false;
             for i in 0..n {
                 for j in 0..n {
                     let q = p + Vec2::new((i as f64 - (n - 1) as f64 / 2.0) * step, (j as f64 - (n - 1) as f64 / 2.0) * step);
                     let c = sample_color(self.ts, self.d, q);
+                    mixed |= *same.get_or_insert(c) != c;
                     r += c.r as u32;
                     g += c.g as u32;
                     b += c.b as u32;
                 }
             }
             let k = (n * n) as u32;
-            let c = Color::rgb((r / k) as u8, (g / k) as u8, (b / k) as u8);
+            let c = same.filter(|_| !mixed).unwrap_or(Color::rgb((r / k) as u8, (g / k) as u8, (b / k) as u8));
             self.ts.eyedrop_color = Some(c);
             self.ts.eye_apply = true;
             // Linux: a click in the drawing ends "Select from Desktop", as the click
@@ -3345,11 +3409,13 @@ impl<'a> Cx<'a> {
         if let Some(id) = self.hit(p) {
             self.d.modify(if outline { "Outline Color" } else { "Fill Color" }, |doc, _| {
                 if let Some(o) = doc.find_mut(id) {
-                    if outline {
-                        o.style.outline.color = Some(c);
-                    } else {
-                        o.style.fill = Fill::Solid(c);
-                    }
+                    o.each_styled(&mut |o| {
+                        if outline {
+                            o.style.outline.color = Some(c);
+                        } else {
+                            o.style.fill = Fill::Solid(c);
+                        }
+                    });
                 }
             });
         }
@@ -3360,7 +3426,9 @@ impl<'a> Cx<'a> {
         let Some(id) = self.hit(p) else { return };
         if !self.ts.attr_apply || self.ts.eyedrop_attrs.is_none() || self.mods().shift {
             if let Some(o) = self.d.doc.find(id) {
-                self.ts.eyedrop_attrs = Some((o.style.clone(), o.effects.clone()));
+                let shown = o.shown();
+                let style = vector_core::Style { transparency: shown.style.transparency.clone(), ..o.look().style.clone() };
+                self.ts.eyedrop_attrs = Some((style, shown.effects.clone()));
                 self.ts.eyedrop_source = Some(o.clone());
                 self.ts.attr_apply = true;
                 self.out.flash = Some("Attributes sampled; click objects to apply them".into());
@@ -3374,18 +3442,27 @@ impl<'a> Cx<'a> {
         self.d.modify("Apply Attributes", |doc, _| {
             let Some(b) = doc.find(id).map(|o| doc.bounds_of(o)) else { return };
             let Some(o) = doc.find_mut(id) else { return };
-            // properties: outline, fill, text
-            if t.eye_props[0] {
-                o.style.outline = st.outline.clone();
-            }
+            // properties: outline, fill, text (of a PowerClip's frame, #188)
+            o.each_styled(&mut |o| {
+                if t.eye_props[0] {
+                    o.style.outline = st.outline.clone();
+                }
+                if t.eye_props[1] {
+                    o.style.fill = st.fill.clone();
+                }
+            });
             if t.eye_props[1] {
-                o.style.fill = st.fill.clone();
-                o.style.transparency = st.transparency.clone();
+                o.edit_shown(|o| o.style.transparency = st.transparency.clone());
             }
             if t.eye_props[2] {
-                if let (ObjKind::Text(dst), Some(ObjKind::Text(from))) = (&mut o.kind, src.as_ref().map(|s| &s.kind)) {
-                    dst.format = from.format.clone();
-                    dst.spans.clear();
+                let from = src.as_ref().map(|s| s.shown());
+                if let Some(ObjKind::Text(from)) = from.as_ref().map(|s| &s.kind) {
+                    o.edit_shown(|o| {
+                        if let ObjKind::Text(dst) = &mut o.kind {
+                            dst.format = from.format.clone();
+                            dst.spans.clear();
+                        }
+                    });
                 }
             }
             // transformations: size, rotation, position
@@ -3400,37 +3477,49 @@ impl<'a> Cx<'a> {
                         o.apply_transform(Affine::rotate_about(d, b.center()));
                     }
                 }
-                let b = o.bounds();
+                // the sizes the selection frames show, contours included
+                let frame = |o: &Object| vector_core::contour::frame(o, &|_| None);
+                let b = frame(o);
                 if t.eye_xforms[0] && b.width() > 1e-9 && b.height() > 1e-9 {
                     let a = Affine::translate(b.center().to_vec2()) * Affine::scale_non_uniform(sb.width() / b.width(), sb.height() / b.height()) * Affine::translate(-b.center().to_vec2());
                     o.apply_transform(a);
                 }
                 if t.eye_xforms[2] {
-                    let b = o.bounds();
+                    let b = frame(o);
                     o.apply_transform(Affine::translate(sb.center() - b.center()));
                 }
             }
             // effects: perspective, envelope, blend, extrude, contour, lens, PowerClip, drop shadow, distortion
             let e = &t.eye_effects;
-            if e[1] {
-                o.effects.envelope = fx.envelope.clone();
-            }
-            if e[3] {
-                o.effects.extrude = fx.extrude.clone();
-            }
-            if e[4] {
-                o.effects.contour = fx.contour.clone();
-            }
-            if e[5] {
-                o.effects.lens = fx.lens.clone();
-            }
-            if e[7] {
-                o.effects.drop_shadow = fx.drop_shadow.clone();
-                o.effects.inner_shadow = fx.inner_shadow.clone();
-                o.effects.block_shadow = fx.block_shadow.clone();
-            }
-            if e[8] {
-                o.effects.distort = fx.distort.clone();
+            o.edit_shown(|o| {
+                if e[1] {
+                    o.effects.envelope = fx.envelope.clone();
+                }
+                if e[3] {
+                    o.effects.extrude = None;
+                    fx.extrude.iter().for_each(|e| vector_core::extrude::put(o, e));
+                }
+                if e[4] {
+                    o.effects.contour = fx.contour.clone();
+                }
+                if e[5] {
+                    o.copy_lens(src.as_ref().and_then(|s| s.shown().shown_lens()));
+                }
+                if e[7] {
+                    o.effects.drop_shadow = fx.drop_shadow.clone();
+                    o.effects.inner_shadow = fx.inner_shadow.clone();
+                    o.effects.block_shadow = fx.block_shadow.clone();
+                }
+                if e[8] {
+                    o.effects.distort = fx.distort.clone();
+                }
+            });
+            // (last: it is made to fit the object; a PowerClip has it for all it holds)
+            if e[0] {
+                match src.as_ref().and_then(|s| s.effects.perspective.as_deref()) {
+                    Some(p) => _ = o.copy_perspective(p),
+                    None => _ = o.clear_perspective(),
+                }
             }
         });
     }
@@ -3444,7 +3533,7 @@ impl<'a> Cx<'a> {
             let Some(&id) = self.d.selection.first() else { return };
             let cell = self.ts.table_cell;
             self.d.modify("Mesh Fill Color", |doc, _| {
-                if let Some(o) = doc.find_mut(id) {
+                doc.edit_shown(id, |o| {
                     if let Fill::Mesh(m) = &mut o.style.fill {
                         let n = m.cols + 1;
                         let nodes: Vec<usize> = match cell.filter(|(r, c)| *r < m.rows && *c < m.cols) {
@@ -3457,7 +3546,7 @@ impl<'a> Cx<'a> {
                             }
                         }
                     }
-                }
+                });
             });
             return;
         }
@@ -3467,10 +3556,10 @@ impl<'a> Cx<'a> {
         };
         self.d.selection = vec![id];
         let (cols, rows) = (self.s.mesh_cols.max(1) as usize, self.s.mesh_rows.max(1) as usize);
-        let Some(o) = self.d.doc.find(id) else { return };
+        let Some(o) = self.d.doc.find(id).map(|o| o.shown()) else { return };
         if let Fill::Mesh(m) = &o.style.fill {
             // select the patch under the pointer (used by palette clicks)
-            let uv = fill_uv(o, p);
+            let uv = fill_uv(&o, p);
             let c = ((uv.x * m.cols as f64).floor().max(0.0) as usize).min(m.cols.saturating_sub(1));
             let r = ((uv.y * m.rows as f64).floor().max(0.0) as usize).min(m.rows.saturating_sub(1));
             self.ts.table_cell = Some((r, c));
@@ -3478,9 +3567,7 @@ impl<'a> Cx<'a> {
         }
         let base = o.style.fill.main_color().unwrap_or(Color::WHITE);
         self.d.modify("Mesh Fill", |doc, _| {
-            if let Some(o) = doc.find_mut(id) {
-                o.style.fill = Fill::Mesh(vector_core::style::MeshFill::new(cols, rows, base));
-            }
+            doc.edit_shown(id, |o| o.style.fill = Fill::Mesh(vector_core::style::MeshFill::new(cols, rows, base)));
         });
     }
 
@@ -3554,9 +3641,9 @@ impl<'a> Cx<'a> {
             let Some(o) = self.d.doc.find_mut(id) else { continue };
             let t = o.transform;
             let inv = t.inverse();
-            let lp = inv * p;
-            let ld = inv * Point::new(delta.x, delta.y) - inv * Point::ZERO;
-            let scale = (inv * Point::new(radius, 0.0) - inv * Point::ZERO).hypot();
+            let lp = o.local_point(p);
+            let ld = lp - o.local_point(p - delta);
+            let scale = (o.local_point(p + Vec2::new(radius, 0.0)) - lp).hypot();
             let r = scale.max(1e-6);
             let ObjKind::Path(np) = &mut o.kind else { continue };
             if tool == ToolId::Roughen {
@@ -3940,7 +4027,7 @@ fn impact_group(d: &mut DocView, t: &crate::settings::ToolOpts, frame: Rect, inn
     let kids = impact_objects(&mut d.doc, paths, color);
     let mut g = Object::new(id, ObjKind::Group(kids), Affine::IDENTITY, Style::default());
     g.name = "Impact Effect".into();
-    let b = d.doc.bounds_of(&g);
+    let b = d.doc.own_bounds(&g);
     g.special = Some(vector_core::codes::Special::Impact { frame: [frame.x0, frame.y0, frame.x1, frame.y1], bounds: [b.x0, b.y0, b.x1, b.y1], seed });
     Some(g)
 }
@@ -3955,7 +4042,7 @@ fn regen_selected_impacts(d: &mut DocView, t: &crate::settings::ToolOpts, inner:
             let o = d.doc.find(*id)?;
             let Some(Special::Impact { frame, bounds, seed }) = &o.special else { return None };
             // the frame follows the effect where it was moved or sized
-            let now = d.doc.bounds_of(o);
+            let now = o.flat_bounds();
             let was = Rect::new(bounds[0], bounds[1], bounds[2], bounds[3]);
             let k = |a: f64, b: f64| if a > 1e-9 { b / a } else { 1.0 };
             let (sx, sy) = (k(was.width(), now.width()), k(was.height(), now.height()));
@@ -3978,8 +4065,9 @@ fn regen_selected_impacts(d: &mut DocView, t: &crate::settings::ToolOpts, inner:
             if let Some(o) = doc.find_mut(id) {
                 o.kind = ObjKind::Group(kids);
                 o.transform = Affine::IDENTITY;
+                o.place_children();
             }
-            let Some(b) = doc.find(id).map(|o| doc.bounds_of(o)) else { continue };
+            let Some(b) = doc.find(id).map(|o| o.flat_bounds()) else { continue };
             if let Some(o) = doc.find_mut(id) {
                 o.special = Some(Special::Impact { frame: [frame.x0, frame.y0, frame.x1, frame.y1], bounds: [b.x0, b.y0, b.x1, b.y1], seed });
             }
@@ -4287,17 +4375,33 @@ fn rdp(points: &[Point], eps: f64) -> Vec<Point> {
     }
 }
 
-/// Render one pixel of the page to sample its color.
+/// Render one pixel of the page to sample its color. Where the plain CMYK color of an object shows
+/// there, it is that color with its inks: their RGB looks different on screen (#181).
 fn sample_color(ts: &mut ToolState, d: &DocView, p: Point) -> Color {
     let Some(mut pm) = tiny_skia::Pixmap::new(1, 1) else { return Color::WHITE };
     let view = Affine::translate((0.5 - p.x, 0.5 - p.y));
     let opts = vector_render::RenderOptions { desktop: Color::WHITE, ..Default::default() };
+    let _screen = vector_core::cms::on_screen();
     ts.renderer.render_page(&d.doc, d.page, view, &mut pm, &opts);
-    let px = pm.pixel(0, 0).map(|c| c.demultiply());
-    match px {
-        Some(c) => Color::rgb(c.red(), c.green(), c.blue()),
-        None => Color::WHITE,
+    let Some(px) = pm.pixel(0, 0).map(|c| c.demultiply()) else { return Color::WHITE };
+    let seen = Color::rgb(px.red(), px.green(), px.blue());
+    let mut own = None;
+    for (_, _, layer) in d.doc.layers_on_page(d.page) {
+        for o in layer.objects.iter().filter(|o| layer.visible && o.visible) {
+            o.walk(&mut |x| {
+                if !x.visual_bounds().contains(p) {
+                    return;
+                }
+                let fill = if let Fill::Solid(c) = &x.style.fill { Some(*c) } else { None };
+                for c in [fill, x.style.outline.color].into_iter().flatten().filter(|c| c.is_cmyk()) {
+                    if vector_core::cms::display(c) == seen {
+                        own = Some(c);
+                    }
+                }
+            });
+        }
     }
+    own.unwrap_or(seen)
 }
 
 /// Snap a document point to grid, guides, page and object points. Returns the label of the snap.
@@ -4331,15 +4435,26 @@ fn anchors_near(d: &DocView, p: Point, reach: f64, exclude: &[ObjId], groups: bo
     out
 }
 
-/// Snap a point, also returning the alignment or dynamic guide lines it snapped to.
-pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> (Point, Option<&'static str>, Vec<(Point, Point, u8)>) {
+/// Snap a point, also returning the alignment or dynamic guide lines it snapped to. `own` is a
+/// place on an object that only the tool in use knows.
+pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId], own: Option<(Point, &'static str)>) -> (Point, Option<&'static str>, Vec<(Point, Point, u8)>) {
     let ds = &d.doc.settings;
     if ds.snap_off {
         return (p, None, vec![]);
     }
     let r = d.doc_len(s.snap_radius.max(2.0) as f32);
     let mut best: Option<(f64, Point, &'static str)> = None;
+    // Options ▸ Snap to Objects ▸ Modes
+    let on = |label: &str| match label {
+        "Node" => s.snap_modes[0],
+        "Midpoint" => s.snap_modes[2],
+        "Center" => s.snap_modes[7],
+        _ => true,
+    };
     let mut consider = |q: Point, label: &'static str| {
+        if !on(label) {
+            return;
+        }
         let dist = (q - p).hypot();
         if dist <= r && best.map_or(true, |b| dist < b.0) {
             best = Some((dist, q, label));
@@ -4348,6 +4463,9 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
     // View ▸ Snap To ▸ Symmetry Lines: on while a symmetry is edited
     if let Some(q) = crate::dialogs::symmetry::snap_symmetry(d, p, r) {
         consider(q, if d.symmetry_edit.is_some() { "Symmetry line" } else { "Perspective line" });
+    }
+    if let Some((q, label)) = own {
+        consider(q, label);
     }
     let page = d.page_ref();
     if ds.snap_to_objects && s.snap_to_objects {
@@ -4364,12 +4482,16 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
                 if !b.inflate(r, r).contains(p) {
                     continue;
                 }
-                for q in [Point::new(b.x0, b.y0), Point::new(b.x1, b.y0), Point::new(b.x1, b.y1), Point::new(b.x0, b.y1)] {
-                    consider(q, "Corner");
-                }
-                consider(b.center(), "Center");
-                for q in [Point::new(b.center().x, b.y0), Point::new(b.x1, b.center().y), Point::new(b.center().x, b.y1), Point::new(b.x0, b.center().y)] {
-                    consider(q, "Midpoint");
+                // by its frame, and with a contour by the object itself too
+                let own = d.doc.own_bounds(o);
+                for b in std::iter::once(b).chain((own != b).then_some(own)) {
+                    for q in [Point::new(b.x0, b.y0), Point::new(b.x1, b.y0), Point::new(b.x1, b.y1), Point::new(b.x0, b.y1)] {
+                        consider(q, "Corner");
+                    }
+                    consider(b.center(), "Center");
+                    for q in [Point::new(b.center().x, b.y0), Point::new(b.x1, b.center().y), Point::new(b.center().x, b.y1), Point::new(b.x0, b.center().y)] {
+                        consider(q, "Midpoint");
+                    }
                 }
                 if let ObjKind::Path(np) = &o.kind {
                     for sp in &np.subpaths {
@@ -4378,7 +4500,7 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
                                 break;
                             }
                             budget -= 1;
-                            consider(o.transform * n.p, "Node");
+                            consider(o.drawn_point(n.p), "Node");
                         }
                     }
                 }
@@ -4401,23 +4523,12 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
     let mut q = p;
     let mut label = None;
     let mut lines = vec![];
+    // the coordinates a guideline settled: the grid has no say in them
+    let mut settled = [false; 2];
     if ds.snap_to_guides && ds.show_guides {
-        for g in page.guides.iter().chain(d.doc.master_guides.iter()) {
-            match g.kind {
-                vector_core::GuideKind::Horizontal => {
-                    if (p.y - g.pos.y).abs() <= r {
-                        q.y = g.pos.y;
-                        label = Some("Guideline");
-                    }
-                }
-                vector_core::GuideKind::Vertical => {
-                    if (p.x - g.pos.x).abs() <= r {
-                        q.x = g.pos.x;
-                        label = Some("Guideline");
-                    }
-                }
-                vector_core::GuideKind::Angled(_) => {}
-            }
+        if let Some((g, by)) = crate::guides::snap(d, p, r) {
+            (q, settled) = (g, by);
+            label = Some("Guideline");
         }
     }
     if ds.snap_to_grid {
@@ -4425,13 +4536,13 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
         let o = ds.ruler_origin;
         let sx = ((p.x - o.x) / gx).round() * gx + o.x;
         let sy = ((p.y - o.y) / gy).round() * gy + o.y;
-        if (sx - p.x).abs() <= r && label.is_none() {
+        if (sx - p.x).abs() <= r && !settled[0] {
             q.x = sx;
-            label = Some("Grid");
+            label = label.or(Some("Grid"));
         }
-        if (sy - p.y).abs() <= r {
+        if (sy - p.y).abs() <= r && !settled[1] {
             q.y = sy;
-            label = Some("Grid");
+            label = label.or(Some("Grid"));
         }
     }
     // View ▸ Snap To ▸ Baseline Grid: the lines from the top of the page
@@ -4464,8 +4575,8 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
                     for sp in np.subpaths.iter().filter(|sp| !sp.closed && sp.nodes.len() > 1) {
                         let n = sp.nodes.len();
                         for (end, prev) in [(n - 1, n - 2), (0, 1)] {
-                            let a = o.transform * sp.nodes[end].p;
-                            let v = a - o.transform * sp.nodes[prev].p;
+                            let a = o.drawn_point(sp.nodes[end].p);
+                            let v = a - o.drawn_point(sp.nodes[prev].p);
                             if v.hypot() > 1e-9 && (a - p).hypot() <= reach {
                                 rays.push((a, v / v.hypot()));
                             }
@@ -4565,29 +4676,6 @@ pub fn snap_point_ex(d: &DocView, s: &Settings, p: Point, exclude: &[ObjId]) -> 
     (q, label, lines)
 }
 
-/// A guide under the pointer: (index into the page guides, vertical).
-pub fn guide_at(d: &DocView, pos: Pos2) -> Option<(usize, bool)> {
-    if !d.doc.settings.show_guides {
-        return None;
-    }
-    for (i, g) in d.page_ref().guides.iter().enumerate() {
-        match g.kind {
-            vector_core::GuideKind::Horizontal => {
-                if (d.to_screen(Point::new(0.0, g.pos.y)).y - pos.y).abs() <= 3.0 {
-                    return Some((i, false));
-                }
-            }
-            vector_core::GuideKind::Vertical => {
-                if (d.to_screen(Point::new(g.pos.x, 0.0)).x - pos.x).abs() <= 3.0 {
-                    return Some((i, true));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 // ------------------------------------------------------------------------------------------
 // Text editing keys
 // ------------------------------------------------------------------------------------------
@@ -4672,11 +4760,6 @@ pub fn handle_text_keys(app: &mut AnyVectorApp, ctx: &egui::Context) {
             _ => {}
         }
     }
-    if let Some(d) = app.docs.get_mut(ai) {
-        if d.text_edit.is_some() || app.ts.pending_text.is_some() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(500));
-        }
-    }
 }
 
 /// The Table tool has one cell of the selected table chosen: typing goes into that cell.
@@ -4721,6 +4804,7 @@ pub fn handle_table_keys(app: &mut AnyVectorApp, ctx: &egui::Context) {
             egui::Event::Text(s) | egui::Event::Paste(s) => (0, s.replace("\r\n", "\n")),
             egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. } if !modifiers.ctrl => (0, "\n".to_string()),
             egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => (1, String::new()),
+            egui::Event::Key { key: egui::Key::Tab, pressed: true, .. } if !app.settings.table_tab_moves => (0, "\t".to_string()),
             egui::Event::Key { key: egui::Key::Tab, pressed: true, modifiers, .. } => {
                 let i = anchors.iter().position(|a| *a == cell).unwrap_or(0);
                 let n = anchors.len().max(1);
@@ -4761,6 +4845,7 @@ pub fn handle_table_keys(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 t.fit_rows();
             }
         }
+        d.doc.update_dimensions();
         d.history.touch();
         super::ime::retarget(app);
     }

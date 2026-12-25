@@ -5,23 +5,8 @@ use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
 use vector_core::ObjKind;
 
 /// A font list of `w` points; returns the font picked.
-fn font_combo(ui: &mut Ui, id: &str, cur: &str, w: f32) -> Option<String> {
-    let families: Vec<String> = vector_core::text::fonts().lock().families().to_vec();
-    let mut out = None;
-    egui::ComboBox::from_id_salt(id)
-        .width(w)
-        .height(420.0)
-        .selected_text(cur)
-        .show_ui(ui, |ui| {
-            for f in &families {
-                if ui.selectable_label(f == cur, f).clicked() {
-                    out = Some(f.clone());
-                }
-            }
-        })
-        .response
-        .on_hover_text("Choose a typeface for new or selected text.");
-    out
+fn font_combo(ui: &mut Ui, id: &'static str, cur: &str, w: f32) -> Option<String> {
+    crate::fontlist::show(ui, egui::Id::unique(id), cur, &[], w, true, "Choose a typeface for new or selected text.").chosen
 }
 
 /// The size controls: small A, a slider, big A.
@@ -142,7 +127,8 @@ pub fn font_sampler(app: &mut AnyVectorApp, ui: &mut Ui) {
                 }
             }
             if named {
-                p.text(pos2(r.left() + 6.0, r.bottom() - 5.0), egui::Align2::LEFT_BOTTOM, format!("{font} Normal"), egui::FontId::proportional(11.0), crate::theme::TEXT_DIM());
+                let g = p.layout_job(crate::widgets::verbatim(&format!("{font} {}", crate::i18n::t("Normal")), crate::theme::TEXT_DIM(), 11.0));
+                p.galley(pos2(r.left() + 6.0, r.bottom() - 5.0 - g.size().y), g, crate::theme::TEXT_DIM());
             }
             if resp.clicked() {
                 st.sel = i;

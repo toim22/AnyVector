@@ -5,14 +5,16 @@ use super::{heading, note, separator};
 use crate::app::AnyVectorApp;
 use crate::commands::{Cmd, OptionsPage};
 use crate::icons::Tone;
+use crate::locations::{self, Place};
 use crate::settings::{ButtonSize, MenuBarMode, NodeSize, Settings, StartupAction, WheelAction};
 use crate::theme;
 use crate::tools::ToolId;
 use egui::{pos2, vec2, Align2, Color32, FontId, Id, Rect, Sense, Stroke, Ui, UiBuilder};
 use vector_core::document::{DocInfo, DocSettings, GridKind};
-use vector_core::{Color, Guide, GuideKind, Unit};
+use vector_core::{Color, Unit};
 
 pub(crate) mod commands_page;
+pub(crate) mod guidelines;
 pub(crate) mod search;
 
 pub const SIZE: egui::Vec2 = egui::vec2(806.0, 681.0);
@@ -25,7 +27,7 @@ pub struct DocEdit {
     pub height: f64,
     pub background: Option<Color>,
     pub info: DocInfo,
-    pub guides: Vec<Guide>,
+    pub guides: Vec<guidelines::GuideEdit>,
     pub all_pages: bool,
 }
 
@@ -38,6 +40,8 @@ pub struct OptionsState {
     pub backup: Option<Settings>,
     pub doc_edit: Option<DocEdit>,
     pub tab: usize,
+    /// The tab the page asked for opens on.
+    pub first_tab: usize,
     pub replace_from: String,
     pub replace_with: String,
     pub replace_sel: Option<usize>,
@@ -51,8 +55,7 @@ pub struct OptionsState {
     pub plugin_sel: Option<usize>,
     pub file_loc_sel: Option<usize>,
     pub workspace_sel: Option<usize>,
-    pub guide_pos: f64,
-    pub guide_sel: Option<usize>,
+    pub guides: guidelines::GuideFields,
     pub pen_strokes: Vec<Vec<egui::Pos2>>,
     pub security_dialog: bool,
     pub zoom_calibrate: bool,
@@ -215,7 +218,7 @@ impl DocEdit {
             height: p.height,
             background: p.background,
             info: d.doc.info.clone(),
-            guides: p.guides.clone(),
+            guides: guidelines::from_doc(d),
             all_pages: true,
         })
     }
@@ -227,7 +230,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
         app.dialogs.options.open = true;
         app.dialogs.options.backup = Some(app.settings.clone());
         app.dialogs.options.doc_edit = DocEdit::from_app(app);
-        app.dialogs.options.tab = 0;
+        app.dialogs.options.tab = app.dialogs.options.first_tab;
     }
     let st = &mut app.dialogs.options;
     let mut cat = st.category.unwrap_or(OptionsPage::App);
@@ -253,8 +256,15 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
         result = body(app, ui, cat, &page);
     });
     let (ok, cancel) = result;
-    if ok {
+    // Enter is OK on the pages of the drawing, as in the dialogs for one thing (a value typed
+    // before it is taken first), unless something still has the keys: a field of several lines.
+    // What is typed on the page of the guidelines waits for its Add and Move buttons
+    let enter = cat == OptionsPage::Document && page != "Guidelines" && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && ctx.memory(|m| m.focused().is_none()) && !egui::Popup::is_any_open(ctx) && app.dialogs.options.search.query.is_empty();
+    if ok || enter {
         apply_doc_edit(app);
+        if let Some(before) = app.dialogs.options.backup.take() {
+            locations::start_in_documents(&before, &mut app.settings);
+        }
         app.settings.save();
         close(app, false);
     } else if cancel || dismissed {
@@ -280,13 +290,16 @@ fn apply_doc_edit(app: &mut AnyVectorApp) {
     let Some(e) = app.dialogs.options.doc_edit.clone() else { return };
     let Some(d) = app.doc_mut() else { return };
     let cur = d.page;
+    let (guides, master_guides, guide_sel) = guidelines::to_doc(&e.guides, d.page_ref().id);
     let changed = d.doc.settings != e.settings
         || d.doc.info != e.info
         || d.page_ref().width != e.width
         || d.page_ref().height != e.height
         || d.page_ref().background != e.background
-        || d.page_ref().guides != e.guides;
+        || d.page_ref().guides != guides
+        || d.doc.master_guides != master_guides;
     if !changed {
+        crate::guides::set_selection(d, guide_sel);
         return;
     }
     d.modify("Document Options", |doc, _| {
@@ -299,9 +312,12 @@ fn apply_doc_edit(app: &mut AnyVectorApp) {
                 p.background = e.background;
             }
         }
-        doc.pages[cur].guides = e.guides.clone();
+        doc.pages[cur].guides = guides;
+        doc.master_guides = master_guides;
     });
     d.cache.key = 0;
+    // (hidden, none is selected)
+    crate::guides::set_selection(d, if e.settings.show_guides { guide_sel } else { vec![] });
 }
 
 /// Lays out header, page list, page and buttons. Returns (ok, cancel).
@@ -386,7 +402,7 @@ fn body(app: &mut AnyVectorApp, ui: &mut Ui, cat: OptionsPage, page: &str) -> (b
 
 /// The area of the page panel that a page fills (tabbed pages draw their own border).
 fn page_rect(panel: Rect, cat: OptionsPage, page: &str) -> Rect {
-    let tabbed = matches!((cat, page), (OptionsPage::App, "Text") | (OptionsPage::Global, "Printing"));
+    let tabbed = matches!((cat, page), (OptionsPage::App, "Text") | (OptionsPage::Global, "Printing") | (OptionsPage::Document, "Guidelines"));
     if tabbed {
         panel.shrink2(vec2(6.0, 10.0))
     } else {
@@ -468,6 +484,11 @@ fn label_right(ui: &mut Ui, text: &str, w: f32) {
     ui.painter().galley(pos2(r.right() - 8.0 - g.size().x, r.center().y - g.size().y / 2.0), g, theme::TEXT());
 }
 
+/// Settings kept for the drawings and workspaces that come with them, with nothing behind them yet: greyed.
+fn idle<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) {
+    ui.add_enabled_ui(false, add).response.on_hover_text("Not available yet");
+}
+
 fn combo(ui: &mut Ui, id: &str, cur: &mut usize, items: &[&str], w: f32) -> bool {
     let before = *cur;
     let i = (*cur).min(items.len().saturating_sub(1));
@@ -506,7 +527,7 @@ fn spin_usize(ui: &mut Ui, v: &mut usize, range: std::ops::RangeInclusive<usize>
     ui.add_sized(vec2(60.0, 22.0), egui::DragValue::new(v).range(range)).changed()
 }
 
-fn unit_spin(ui: &mut Ui, id: &str, v: &mut f64, unit: Unit, dpi: f64) -> bool {
+fn unit_spin(ui: &mut Ui, id: &str, v: &mut f64, unit: Unit, dpi: impl Into<vector_core::units::Measure>) -> bool {
     crate::widgets::unit_field(ui, Id::unique(id), v, unit, dpi, 80.0, true)
 }
 
@@ -559,10 +580,6 @@ fn tab_body(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn unit_dpi(app: &AnyVectorApp) -> (Unit, f64) {
-    app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0))
-}
-
 const UNIT_NAMES: [&str; 11] = ["inches", "millimeters", "centimeters", "meters", "points", "picas", "pixels", "feet", "yards", "ciceros", "didots"];
 
 fn unit_combo(ui: &mut Ui, id: &str, u: &mut Unit) {
@@ -581,7 +598,8 @@ fn doc_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
         note(ui, "Open a document to edit its options.");
         return;
     };
-    let (u, dpi) = (e.settings.unit, e.settings.dpi);
+    // page sizes are on paper, the lengths of the drawing at world size (#180)
+    let (u, dpi, world) = (e.settings.unit, e.settings.dpi, e.settings.measure());
     match page {
         "General" => {
             ui.horizontal(|ui| {
@@ -662,13 +680,13 @@ fn doc_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             });
         }
         "Layout" => {
-            ui.checkbox(&mut e.settings.facing_pages, "Facing pages");
+            idle(ui, |ui| ui.checkbox(&mut e.settings.facing_pages, "Facing pages"));
             note(ui, "Facing pages displays left and right pages side by side, as in a book or magazine.");
             separator(ui);
             heading(ui, "Nudge");
             ui.horizontal(|ui| {
                 label_w(ui, "Nudge:", 130.0);
-                unit_spin(ui, "doc_nudge", &mut e.settings.nudge, u, dpi);
+                unit_spin(ui, "doc_nudge", &mut e.settings.nudge, u, world);
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Super nudge:", 130.0);
@@ -682,11 +700,11 @@ fn doc_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             heading(ui, "Duplicate placement");
             ui.horizontal(|ui| {
                 label_w(ui, "Horizontal offset:", 130.0);
-                unit_spin(ui, "doc_dupx", &mut e.settings.duplicate_offset.x, u, dpi);
+                unit_spin(ui, "doc_dupx", &mut e.settings.duplicate_offset.x, u, world);
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Vertical offset:", 130.0);
-                unit_spin(ui, "doc_dupy", &mut e.settings.duplicate_offset.y, u, dpi);
+                unit_spin(ui, "doc_dupy", &mut e.settings.duplicate_offset.y, u, world);
             });
         }
         "Background" => {
@@ -718,18 +736,19 @@ fn doc_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             heading(ui, "Origin");
             ui.horizontal(|ui| {
                 label_w(ui, "Horizontal:", 110.0);
-                unit_spin(ui, "ruler_ox", &mut e.settings.ruler_origin.x, u, dpi);
+                unit_spin(ui, "ruler_ox", &mut e.settings.ruler_origin.x, u, world);
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Vertical:", 110.0);
-                unit_spin(ui, "ruler_oy", &mut e.settings.ruler_origin.y, u, dpi);
+                unit_spin(ui, "ruler_oy", &mut e.settings.ruler_origin.y, u, world);
             });
             separator(ui);
             heading(ui, "Drawing scale");
             ui.horizontal(|ui| {
                 label_w(ui, "Scale (1 : n):", 110.0);
-                spin(ui, &mut e.settings.drawing_scale, 0.001..=100000.0, "", 3);
+                crate::propbar::drawing_scale::options_field(app, ui, &mut e.settings);
             });
+            note(ui, if u == Unit::Pixels { "Pixels have no drawing scale: choose another drawing unit to use one." } else { "Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4\" = 1'." });
         }
         "Grid" => {
             ui.checkbox(&mut e.settings.show_grid, "Show grid");
@@ -739,11 +758,11 @@ fn doc_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             heading(ui, "Document grid");
             ui.horizontal(|ui| {
                 label_w(ui, "Horizontal spacing:", 140.0);
-                unit_spin(ui, "grid_x", &mut e.settings.grid_spacing.x, u, dpi);
+                unit_spin(ui, "grid_x", &mut e.settings.grid_spacing.x, u, world);
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Vertical spacing:", 140.0);
-                unit_spin(ui, "grid_y", &mut e.settings.grid_spacing.y, u, dpi);
+                unit_spin(ui, "grid_y", &mut e.settings.grid_spacing.y, u, world);
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Display as:", 140.0);
@@ -759,50 +778,7 @@ fn doc_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
                 ui.add(egui::Slider::new(&mut e.settings.grid_opacity, 0.0..=100.0).suffix(" %"));
             });
         }
-        "Guidelines" => {
-            ui.checkbox(&mut e.settings.show_guides, "Show guidelines");
-            ui.checkbox(&mut e.settings.snap_to_guides, "Snap to guidelines");
-            separator(ui);
-            let st = &mut app.dialogs.options;
-            ui.horizontal(|ui| {
-                label_w(ui, "Position:", 80.0);
-                unit_spin(ui, "guide_pos", &mut st.guide_pos, u, dpi);
-                if ui.button("Add horizontal").clicked() {
-                    e.guides.push(Guide { kind: GuideKind::Horizontal, pos: kurbo::Point::new(0.0, st.guide_pos), locked: false, color: Color::rgb(0, 153, 255) });
-                }
-                if ui.button("Add vertical").clicked() {
-                    e.guides.push(Guide { kind: GuideKind::Vertical, pos: kurbo::Point::new(st.guide_pos, 0.0), locked: false, color: Color::rgb(0, 153, 255) });
-                }
-            });
-            egui::Frame::new().stroke(Stroke::new(1.0, theme::SEP())).inner_margin(4.0).show(ui, |ui| {
-                ui.set_min_size(vec2(400.0, 200.0));
-                egui::ScrollArea::vertical().id_salt("guides_list").max_height(200.0).show(ui, |ui| {
-                    for (i, g) in e.guides.iter().enumerate() {
-                        let text = match g.kind {
-                            GuideKind::Horizontal => format!("Horizontal  {}", u.format(g.pos.y, dpi)),
-                            GuideKind::Vertical => format!("Vertical  {}", u.format(g.pos.x, dpi)),
-                            GuideKind::Angled(a) => format!("Angled {a:.1}°  ({}, {})", u.format(g.pos.x, dpi), u.format(g.pos.y, dpi)),
-                        };
-                        if ui.selectable_label(st.guide_sel == Some(i), text).clicked() {
-                            st.guide_sel = Some(i);
-                        }
-                    }
-                });
-            });
-            ui.horizontal(|ui| {
-                if ui.add_enabled(st.guide_sel.is_some(), egui::Button::new("Delete")).clicked() {
-                    if let Some(i) = st.guide_sel.take() {
-                        if i < e.guides.len() {
-                            e.guides.remove(i);
-                        }
-                    }
-                }
-                if ui.button("Clear").clicked() {
-                    e.guides.clear();
-                    st.guide_sel = None;
-                }
-            });
-        }
+        "Guidelines" => guidelines::page(app, ui, &mut e),
         _ => {
             // Save
             heading(ui, "Save options");
@@ -858,18 +834,18 @@ fn app_general(app: &mut AnyVectorApp, ui: &mut Ui) {
 
 fn tablet(app: &mut AnyVectorApp, ui: &mut Ui) {
     let s = &mut app.settings;
-    ui.checkbox(&mut s.auto_tablet, "Auto - switch between Tablet and Desktop workspaces");
+    idle(ui, |ui| ui.checkbox(&mut s.auto_tablet, "Auto - switch between Tablet and Desktop workspaces"));
     ui.add_space(6.0);
     ui.label("When switching to:");
     ui.horizontal(|ui| {
         ui.add_space(20.0);
         label_w(ui, "Desktop mode", 110.0);
-        combo_str(ui, "ws_desktop", &mut s.tablet_desktop_ws, &["Default", "Lite", "Touch"], 180.0);
+        idle(ui, |ui| combo_str(ui, "ws_desktop", &mut s.tablet_desktop_ws, &["Default", "Lite", "Touch"], 180.0));
     });
     ui.horizontal(|ui| {
         ui.add_space(20.0);
         label_w(ui, "Tablet mode", 110.0);
-        combo_str(ui, "ws_tablet", &mut s.tablet_touch_ws, &["Touch", "Default", "Lite"], 180.0);
+        idle(ui, |ui| combo_str(ui, "ws_tablet", &mut s.tablet_touch_ws, &["Touch", "Default", "Lite"], 180.0));
     });
 }
 
@@ -885,7 +861,7 @@ fn display(app: &mut AnyVectorApp, ui: &mut Ui) {
         ui.checkbox(&mut s.auto_panning, "Auto-panning");
         ui.checkbox(&mut s.show_tooltips, "Show tooltips");
         ui.end_row();
-        ui.checkbox(&mut s.antialias_bitmaps, "Antialias bitmaps in enhanced view");
+        idle(ui, |ui| ui.checkbox(&mut s.antialias_bitmaps, "Antialias bitmaps in enhanced view"));
         ui.checkbox(&mut s.hide_bbox_curve_tools, "Hide bounding box for curve tools");
         ui.end_row();
         ui.checkbox(&mut s.highlight_selected, "Highlight outline for selected objects");
@@ -933,7 +909,7 @@ fn edit(app: &mut AnyVectorApp, ui: &mut Ui) {
     });
     ui.horizontal(|ui| {
         label_w(ui, "Drawing precision:", 130.0);
-        spin_u32(ui, &mut s.drawing_precision, 0..=6);
+        idle(ui, |ui| spin_u32(ui, &mut s.drawing_precision, 0..=6));
         ui.label("decimal places");
     });
     ui.checkbox(&mut s.dblclick_bitmap_editor, "Double-click to edit bitmaps in an image editor");
@@ -981,7 +957,7 @@ fn nodes(app: &mut AnyVectorApp, ui: &mut Ui) {
         let _ = reset(ui);
     });
     ui.checkbox(&mut s.show_curve_direction, "Show curve direction when editing");
-    ui.checkbox(&mut s.node_tracking, "Enable node tracking");
+    idle(ui, |ui| ui.checkbox(&mut s.node_tracking, "Enable node tracking"));
     separator(ui);
     heading(ui, "Colors");
     ui.horizontal(|ui| {
@@ -1012,11 +988,11 @@ fn powerclip(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         label_w(ui, "Drag content inside PowerClip:", 210.0);
         let mut i = 0;
-        combo(ui, "pc_drag", &mut i, &["PowerClip with content"], 200.0);
+        idle(ui, |ui| combo(ui, "pc_drag", &mut i, &["PowerClip with content"], 200.0));
     });
-    ui.radio_value(&mut s.powerclip_drag_mode, 0, "Ignore PowerClip frame");
-    ui.radio_value(&mut s.powerclip_drag_mode, 1, "Add content to PowerClip frame");
-    ui.radio_value(&mut s.powerclip_drag_mode, 2, "Replace existing content");
+    idle(ui, |ui| ui.radio_value(&mut s.powerclip_drag_mode, 0, "Ignore PowerClip frame"));
+    idle(ui, |ui| ui.radio_value(&mut s.powerclip_drag_mode, 1, "Add content to PowerClip frame"));
+    idle(ui, |ui| ui.radio_value(&mut s.powerclip_drag_mode, 2, "Replace existing content"));
     separator(ui);
     heading(ui, "Auto-center new content");
     ui.radio_value(&mut s.powerclip_autocenter, 0, "When content is completely outside frame");
@@ -1026,10 +1002,10 @@ fn powerclip(app: &mut AnyVectorApp, ui: &mut Ui) {
     separator(ui);
     ui.checkbox(&mut s.powerclip_empty_lines, "Show lines in empty PowerClip frames:");
     ui.indent("pc_lines", |ui| {
-        ui.add_enabled_ui(s.powerclip_empty_lines, |ui| {
-            ui.radio_value(&mut s.powerclip_lines_print, true, "Always (including print and export)");
-            ui.radio_value(&mut s.powerclip_lines_print, false, "On screen only");
-        });
+        // (print and export never have them)
+        s.powerclip_lines_print = false;
+        idle(ui, |ui| ui.radio_value(&mut s.powerclip_lines_print, true, "Always (including print and export)"));
+        ui.add_enabled_ui(s.powerclip_empty_lines, |ui| ui.radio_value(&mut s.powerclip_lines_print, false, "On screen only"));
     });
     note(ui, "Lines in empty PowerClip frames help you identify them; turn them off for a cleaner preview.");
 }
@@ -1046,7 +1022,7 @@ const SNAP_MODES: [(&str, &str); 9] = [("Node", "□"), ("Intersection", "×"), 
 fn snapping(app: &mut AnyVectorApp, ui: &mut Ui) {
     let s = &mut app.settings;
     ui.checkbox(&mut s.snap_to_objects, "Snap to objects (Alt+Z)");
-    ui.checkbox(&mut s.snap_self, "Snap objects to themselves (Ctrl+Shift+H)");
+    idle(ui, |ui| ui.checkbox(&mut s.snap_self, "Snap objects to themselves (Ctrl+Shift+H)"));
     ui.checkbox(&mut s.snap_to_page, "Snap to page");
     ui.horizontal(|ui| {
         label_w(ui, "Snapping radius:", 120.0);
@@ -1061,7 +1037,12 @@ fn snapping(app: &mut AnyVectorApp, ui: &mut Ui) {
         ui.set_width(320.0);
         for (i, (n, sym)) in SNAP_MODES.iter().enumerate() {
             ui.horizontal(|ui| {
-                ui.checkbox(&mut s.snap_modes[i], *n);
+                // Node, Midpoint and Center are what lines up with objects
+                if matches!(i, 0 | 2 | 7) {
+                    ui.checkbox(&mut s.snap_modes[i], *n);
+                } else {
+                    idle(ui, |ui| ui.checkbox(&mut s.snap_modes[i], *n));
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(*sym).color(theme::SELECTION));
                 });
@@ -1137,15 +1118,16 @@ fn save(app: &mut AnyVectorApp, ui: &mut Ui) {
     });
     separator(ui);
     heading(ui, "Save documents to previous versions");
-    ui.checkbox(&mut s.ask_save_previous, "Ask when saving");
-    ui.radio_value(&mut s.keep_appearance, true, "Keep appearance (suitable for limited edits)");
-    ui.radio_value(&mut s.keep_appearance, false, "Keep editable (may change appearance)");
+    idle(ui, |ui| ui.checkbox(&mut s.ask_save_previous, "Ask when saving"));
+    idle(ui, |ui| ui.radio_value(&mut s.keep_appearance, true, "Keep appearance (suitable for limited edits)"));
+    idle(ui, |ui| ui.radio_value(&mut s.keep_appearance, false, "Keep editable (may change appearance)"));
     separator(ui);
     ui.checkbox(&mut s.embed_fonts, "Embed fonts when saving files");
     ui.horizontal(|ui| {
         label_w(ui, "Set default version:", 150.0);
-        combo_str(ui, "def_ver", &mut s.default_version, crate::settings::FILE_VERSIONS, 120.0);
+        combo_str(ui, "def_ver", &mut s.default_version, crate::settings::FILE_VERSIONS, 260.0);
     });
+    note(ui, crate::save_dialog::CDR_NOTE);
     // the same switch as its entry in Warnings
     if let Some((_, on)) = s.warnings.iter_mut().find(|(t, _)| t == crate::settings::CDR_NOTICE_WARNING) {
         ui.checkbox(on, "Remind me that CorelDRAW cannot open AnyVector .cdr files");
@@ -1159,14 +1141,14 @@ fn text(app: &mut AnyVectorApp, ui: &mut Ui) {
     tab_body(ui, |ui| match tab {
         0 => {
             let s = &mut app.settings;
-            ui.checkbox(&mut s.text_show_handles, "Show handles while editing");
+            idle(ui, |ui| ui.checkbox(&mut s.text_show_handles, "Show handles while editing"));
             let mut a = false;
-            ui.checkbox(&mut a, "Auto-keyboard switching");
+            idle(ui, |ui| ui.checkbox(&mut a, "Auto-keyboard switching"));
             let mut b = false;
-            ui.checkbox(&mut b, "Match font when inserting text in another language");
+            idle(ui, |ui| ui.checkbox(&mut b, "Match font when inserting text in another language"));
             ui.horizontal(|ui| {
                 label_w(ui, "Keyboard text increment:", 170.0);
-                spin(ui, &mut s.text_increment, 0.1..=100.0, "", 1);
+                idle(ui, |ui| spin(ui, &mut s.text_increment, 0.1..=100.0, "", 1));
                 ui.label("points");
             });
             ui.horizontal(|ui| {
@@ -1183,13 +1165,13 @@ fn text(app: &mut AnyVectorApp, ui: &mut Ui) {
             let s = &mut app.settings;
             ui.checkbox(&mut s.show_text_links, "Show linking of text frames");
             ui.checkbox(&mut s.show_text_frames, "Show text frames");
-            ui.checkbox(&mut s.expand_paragraph_frames, "Expand and shrink paragraph text frames to fit text");
+            idle(ui, |ui| ui.checkbox(&mut s.expand_paragraph_frames, "Expand and shrink paragraph text frames to fit text"));
             ui.add_space(6.0);
             ui.label("When editing, apply text frame formatting to:");
             let mut m = 2;
-            ui.radio_value(&mut m, 0, "All linked frames");
-            ui.radio_value(&mut m, 1, "Selected frames only");
-            ui.radio_value(&mut m, 2, "Selected and subsequent frames");
+            idle(ui, |ui| ui.radio_value(&mut m, 0, "All linked frames"));
+            idle(ui, |ui| ui.radio_value(&mut m, 1, "Selected frames only"));
+            idle(ui, |ui| ui.radio_value(&mut m, 2, "Selected and subsequent frames"));
         }
         2 => {
             heading(ui, "Font list contents");
@@ -1199,11 +1181,16 @@ fn text(app: &mut AnyVectorApp, ui: &mut Ui) {
             });
             ui.horizontal(|ui| {
                 if ui.button("⟳ Update fonts").clicked() {
-                    std::thread::spawn(vector_core::text::preload_fonts);
+                    // those installed or removed since the program started
+                    let ctx = ui.ctx().clone();
+                    std::thread::spawn(move || {
+                        vector_core::text::reload_fonts();
+                        ctx.request_repaint();
+                    });
                 }
             });
             let mut remote = false;
-            ui.checkbox(&mut remote, "Enable remote fonts");
+            idle(ui, |ui| ui.checkbox(&mut remote, "Enable remote fonts"));
             let n = vector_core::text::fonts().lock().families().len();
             note(ui, &format!("{n} font families installed."));
         }
@@ -1221,7 +1208,7 @@ fn text(app: &mut AnyVectorApp, ui: &mut Ui) {
             });
             ui.checkbox(&mut s.spell_add_to_quickcorrect, "Add corrections to QuickCorrect");
             let mut b = false;
-            ui.checkbox(&mut b, "Show errors which have been ignored");
+            idle(ui, |ui| ui.checkbox(&mut b, "Show errors which have been ignored"));
         }
         _ => quickcorrect(app, ui),
     });
@@ -1232,7 +1219,7 @@ fn quickcorrect(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.checkbox(&mut s.quickcorrect_capitalize, "Capitalize first letter of sentences");
     ui.checkbox(&mut s.quickcorrect_two_caps, "Correct two initial, consecutive capitals");
     ui.checkbox(&mut s.quickcorrect_days, "Capitalize names of days");
-    ui.checkbox(&mut s.quickcorrect_links, "Automatically create hyperlinks when typing web addresses");
+    idle(ui, |ui| ui.checkbox(&mut s.quickcorrect_links, "Automatically create hyperlinks when typing web addresses"));
     separator(ui);
     ui.horizontal(|ui| {
         label_w(ui, "Language:", 70.0);
@@ -1337,8 +1324,8 @@ fn pen(app: &mut AnyVectorApp, ui: &mut Ui) {
     separator(ui);
     heading(ui, "Interface");
     let mut rts = true;
-    ui.radio_value(&mut rts, false, "WinTab - not installed");
-    ui.radio_value(&mut rts, true, "Real-Time Stylus - installed");
+    idle(ui, |ui| ui.radio_value(&mut rts, false, "WinTab - not installed"));
+    idle(ui, |ui| ui.radio_value(&mut rts, true, "Real-Time Stylus - installed"));
     note(ui, "Real-Time Stylus is the Windows pen interface. WinTab is used by some older graphics tablets.");
     ui.horizontal(|ui| {
         if ui.add_enabled(st.pen_strokes.len() >= 3, egui::Button::new("Save").min_size(vec2(75.0, 22.0))).clicked() {
@@ -1388,7 +1375,7 @@ fn scripts(app: &mut AnyVectorApp, ui: &mut Ui) {
     }
     ui.checkbox(&mut app.settings.trust_scripts, "Trust all installed script modules");
     separator(ui);
-    ui.checkbox(&mut app.settings.delay_load_scripts, "Delay Load scripting engine");
+    idle(ui, |ui| ui.checkbox(&mut app.settings.delay_load_scripts, "Delay Load scripting engine"));
 }
 
 fn plugins(app: &mut AnyVectorApp, ui: &mut Ui) {
@@ -1436,7 +1423,7 @@ fn plugins(app: &mut AnyVectorApp, ui: &mut Ui) {
 fn appearance(app: &mut AnyVectorApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let s = &mut app.settings;
-    ui.checkbox(&mut s.center_dialogs, "Center dialog boxes");
+    idle(ui, |ui| ui.checkbox(&mut s.center_dialogs, "Center dialog boxes"));
     separator(ui);
     heading(ui, "Size");
     ui.horizontal(|ui| {
@@ -1744,7 +1731,7 @@ fn color_palette(app: &mut AnyVectorApp, ui: &mut Ui) {
 // ------------------------------------------------------------------------------------------
 
 fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
-    let (u, dpi) = unit_dpi(app);
+    let (u, dpi) = crate::lengths::world(app);
     let s = &mut app.settings;
     match page {
         "Pick" => {
@@ -1770,7 +1757,7 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
                 ui.radio_value(&mut s.zoom_right_click_out, true, "Zoom out");
                 ui.radio_value(&mut s.zoom_right_click_out, false, "Context menu");
             });
-            ui.checkbox(&mut s.zoom_relative_1_1, "Zoom relative to 1:1");
+            idle(ui, |ui| ui.checkbox(&mut s.zoom_relative_1_1, "Zoom relative to 1:1"));
             ui.checkbox(&mut s.zoom_center_mouse, "Center mouse when zooming with the mouse wheel");
             separator(ui);
             heading(ui, "Pan tool");
@@ -1796,12 +1783,12 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Corner threshold:", 160.0);
-                spin(ui, &mut s.corner_threshold, 1.0..=20.0, "", 0);
+                idle(ui, |ui| spin(ui, &mut s.corner_threshold, 1.0..=20.0, "", 0));
                 ui.label("pixels");
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Straight line threshold:", 160.0);
-                spin(ui, &mut s.straight_threshold, 1.0..=20.0, "", 0);
+                idle(ui, |ui| spin(ui, &mut s.straight_threshold, 1.0..=20.0, "", 0));
                 ui.label("pixels");
             });
             ui.horizontal(|ui| {
@@ -1813,7 +1800,7 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
         "Smart Drawing" => {
             ui.horizontal(|ui| {
                 label_w(ui, "Drawing assistance delay:", 180.0);
-                ui.add(egui::Slider::new(&mut s.smart_draw_delay, 0.0..=10.0).step_by(0.1).fixed_decimals(1));
+                idle(ui, |ui| ui.add(egui::Slider::new(&mut s.smart_draw_delay, 0.0..=10.0).step_by(0.1).fixed_decimals(1)));
                 ui.label("second(s)");
             });
         }
@@ -1907,7 +1894,7 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             ui.horizontal(|ui| {
                 label_w(ui, "Tab order:", 80.0);
                 let mut i = 0;
-                combo(ui, "tab_order", &mut i, &["Left to right, top to bottom", "Right to left, top to bottom", "Top to bottom, left to right"], 240.0);
+                idle(ui, |ui| combo(ui, "tab_order", &mut i, &["Left to right, top to bottom", "Right to left, top to bottom", "Top to bottom, left to right"], 240.0));
             });
         }
         "Dimension" => {
@@ -1948,7 +1935,7 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             ui.horizontal(|ui| {
                 label_w(ui, "Units:", 80.0);
                 let mut i = 0;
-                combo(ui, "ang_unit", &mut i, &["degrees", "radians", "gradians"], 160.0);
+                idle(ui, |ui| combo(ui, "ang_unit", &mut i, &["degrees", "radians", "gradians"], 160.0));
             });
             ui.horizontal(|ui| {
                 label_w(ui, "Prefix:", 80.0);
@@ -1960,10 +1947,10 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
             });
         }
         "Connector" => {
-            ui.checkbox(&mut s.connector_geometric_anchors, "Use geometric anchor points as snapping points");
+            idle(ui, |ui| ui.checkbox(&mut s.connector_geometric_anchors, "Use geometric anchor points as snapping points"));
             ui.horizontal(|ui| {
                 label_w(ui, "Route distance from object:", 190.0);
-                unit_spin(ui, "conn_route", &mut s.connector_route_distance, u, dpi);
+                idle(ui, |ui| unit_spin(ui, "conn_route", &mut s.connector_route_distance, u, dpi));
             });
         }
         _ => {
@@ -1985,7 +1972,7 @@ fn tool_page(app: &mut AnyVectorApp, ui: &mut Ui, page: &str) {
 
 fn global_general(app: &mut AnyVectorApp, ui: &mut Ui) {
     let s = &mut app.settings;
-    ui.checkbox(&mut s.background_tasks, "Enable background tasks");
+    idle(ui, |ui| ui.checkbox(&mut s.background_tasks, "Enable background tasks"));
     separator(ui);
     ui.horizontal(|ui| {
         label_w(ui, "User interface language:", 170.0);
@@ -2014,29 +2001,13 @@ fn global_general(app: &mut AnyVectorApp, ui: &mut Ui) {
     if check.inner {
         crate::updater::open_dialog(app);
     }
+    let gpu = format!("{} {}", crate::i18n::t("Graphics adapter:"), app.gpu);
+    let has_software_gpu = app.has_software_gpu;
     let s = &mut app.settings;
     separator(ui);
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut s.hardware_accel, "Use hardware acceleration");
-        let mut i = 0;
-        ui.add_enabled_ui(s.hardware_accel, |ui| {
-            combo(ui, "hw", &mut i, &["GPU"], 80.0);
-        });
-    });
-    ui.indent("hwopts", |ui| {
-        ui.add_enabled_ui(s.hardware_accel, |ui| {
-            let mut a = true;
-            ui.checkbox(&mut a, "Display");
-            let mut b = true;
-            ui.checkbox(&mut b, "Effects");
-            let mut c = false;
-            ui.checkbox(&mut c, "Art Styles");
-            let mut d = false;
-            ui.checkbox(&mut d, "Resampling");
-            let mut e = false;
-            ui.checkbox(&mut e, "JPEG Artifact Removal");
-        });
-    });
+    // off draws the window without the graphics card (`renderer.rs`), where the system can
+    ui.add_enabled(has_software_gpu || !s.hardware_accel, egui::Checkbox::new(&mut s.hardware_accel, "Use hardware acceleration"));
+    ui.indent("hwopts", |ui| note(ui, &gpu));
     note(ui, "You need to restart the application to apply these changes.");
 }
 
@@ -2089,51 +2060,127 @@ fn printing(app: &mut AnyVectorApp, ui: &mut Ui) {
     });
 }
 
+/// The rows of File Locations, as the reference lists them. Those that are a [`Place`] can be moved;
+/// AnyVector has no folder for the others yet.
 const FILE_LOCATIONS: [&str; 24] = [
     "Fills", "Adjustment Presets", "Artistic Media", "Bitmap Presets", "Blend", "Cloud", "Contour", "Distortion", "Documents", "Envelope", "Export Presets", "Find and Replace", "Fonts", "Image Lists", "Images", "Palettes", "Photo Frames", "Print Styles", "Shadow", "Symbols", "Templates", "Trays", "Vector Extrude", "Writing Tools",
 ];
 
+/// What the user is told about a chosen folder that can't be used now.
+fn location_warning(s: &Settings, place: Place) -> Option<String> {
+    let dir = locations::chosen(s, place)?;
+    if locations::opens(&dir) {
+        return None;
+    }
+    Some(match place.default_dir() {
+        Some(d) => format!("The {} folder is missing or can't be opened. AnyVector uses {} until it is back.", place.row(), d.display()),
+        None => format!("The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.", place.row()),
+    })
+}
+
 fn file_locations(app: &mut AnyVectorApp, ui: &mut Ui) {
-    let base = crate::settings::config_dir();
-    let st = &mut app.dialogs.options;
-    let s = &mut app.settings;
+    const AMBER: Color32 = Color32::from_rgb(0xf0, 0xc0, 0x40);
+    const ROW: f32 = 20.0;
+    let s = &app.settings;
+    let mut sel = app.dialogs.options.file_loc_sel;
+    let font = FontId::proportional(13.0);
+    let warnings: Vec<String> = Place::ALL.iter().filter_map(|p| location_warning(s, *p)).collect();
+    // every row shows at once, unless there are warnings under the list
+    let list_h = (ui.available_height() - ROW - 48.0 - 42.0 * warnings.len() as f32).max(6.0 * ROW);
     egui::Frame::new().stroke(Stroke::new(1.0, theme::SEP())).inner_margin(4.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        egui::ScrollArea::vertical().id_salt("file_locs").max_height(470.0).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new("fl_grid").num_columns(2).striped(true).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
-                ui.label(egui::RichText::new("Content Type").strong());
-                ui.label(egui::RichText::new("Location").strong());
-                ui.end_row();
-                for (i, n) in FILE_LOCATIONS.iter().enumerate() {
-                    let loc = s.file_locations.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone()).unwrap_or_else(|| {
-                        if *n == "Documents" {
-                            crate::settings::documents_dir().display().to_string()
-                        } else {
-                            base.join(n).display().to_string()
-                        }
-                    });
-                    if ui.selectable_label(st.file_loc_sel == Some(i), *n).clicked() {
-                        st.file_loc_sel = Some(i);
-                    }
-                    ui.label(egui::RichText::new(loc).color(theme::TEXT_DIM()));
-                    ui.end_row();
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // the first column is as wide as its longest name in the user's language
+        let names = FILE_LOCATIONS.iter().chain(["Content Type"].iter()).map(|n| ui.painter().layout_no_wrap(n.to_string(), font.clone(), theme::TEXT()).size().x).fold(0.0, f32::max);
+        let col = names + 28.0;
+        let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+        let p = ui.painter();
+        p.text(pos2(head.left() + 6.0, head.center().y), Align2::LEFT_CENTER, "Content Type", theme::bold(13.0), theme::TEXT());
+        p.text(pos2(head.left() + col, head.center().y), Align2::LEFT_CENTER, "Location", theme::bold(13.0), theme::TEXT());
+        egui::ScrollArea::vertical().id_salt("file_locs").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+            for (i, n) in FILE_LOCATIONS.iter().enumerate() {
+                let place = Place::of_row(n);
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), if place.is_some() { Sense::click() } else { Sense::hover() });
+                let on = sel == Some(i);
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, place.is_some(), on, crate::i18n::t(n)));
+                if on {
+                    ui.painter().rect_filled(r, 2.0, theme::ACCENT());
+                } else if resp.hovered() && place.is_some() {
+                    ui.painter().rect_filled(r, 2.0, theme::HOVER());
+                } else if i % 2 == 1 {
+                    ui.painter().rect_filled(r, 0.0, theme::pal().faint);
                 }
-            });
+                ui.painter().text(pos2(r.left() + 6.0, r.center().y), Align2::LEFT_CENTER, *n, font.clone(), if place.is_some() { theme::TEXT() } else { theme::DISABLED() });
+                let mut x = r.left() + col;
+                let Some(place) = place else {
+                    ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, "Not available yet", font.clone(), theme::DISABLED());
+                    resp.on_hover_text(format!("{n} is not available in this version yet."));
+                    continue;
+                };
+                if resp.clicked() {
+                    sel = Some(i);
+                }
+                let warning = location_warning(s, place);
+                if warning.is_some() {
+                    ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, "⚠", font.clone(), AMBER);
+                    x += 20.0;
+                }
+                match locations::chosen(s, place).or_else(|| place.default_dir()) {
+                    Some(d) => {
+                        let mut job = egui::text::LayoutJob::simple_singleline(d.display().to_string(), font.clone(), theme::TEXT_DIM());
+                        job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - 6.0 - x);
+                        let g = ui.painter().layout_job(job);
+                        let cut = g.elided;
+                        ui.painter().galley(pos2(x, r.center().y - g.size().y / 2.0), g, theme::TEXT_DIM());
+                        if let Some(w) = &warning {
+                            resp.on_hover_text(w);
+                        } else if cut {
+                            resp.on_hover_text(d.display().to_string());
+                        }
+                    }
+                    None => {
+                        ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, "Asked for the first time it is needed", font.clone(), theme::DISABLED());
+                    }
+                }
+            }
         });
     });
+    ui.add_space(4.0);
+    let place = sel.and_then(|i| Place::of_row(FILE_LOCATIONS[i]));
+    let moved = place.is_some_and(|p| locations::chosen(s, p).is_some());
+    app.dialogs.options.file_loc_sel = sel;
     ui.horizontal(|ui| {
-        if ui.add_enabled(st.file_loc_sel.is_some(), egui::Button::new("Reset").min_size(vec2(75.0, 22.0))).clicked() {
-            if let Some(i) = st.file_loc_sel {
-                s.file_locations.retain(|(k, _)| k != FILE_LOCATIONS[i]);
+        if ui.add_enabled(moved, egui::Button::new("Reset").min_size(vec2(75.0, 22.0))).clicked() {
+            if let Some(p) = place {
+                locations::choose(&mut app.settings, p, None);
             }
         }
-        if ui.add_enabled(st.file_loc_sel.is_some(), egui::Button::new("Edit").min_size(vec2(75.0, 22.0))).clicked() {
-            if let (Some(i), Some(p)) = (st.file_loc_sel, rfd::FileDialog::new().pick_folder()) {
-                s.file_locations.retain(|(k, _)| k != FILE_LOCATIONS[i]);
-                s.file_locations.push((FILE_LOCATIONS[i].to_string(), p.display().to_string()));
+        if ui.add_enabled(place.is_some(), egui::Button::new("Edit").min_size(vec2(75.0, 22.0))).clicked() {
+            if let Some(p) = place {
+                let mut fd = rfd::FileDialog::new().set_title(crate::i18n::t("Select Folder"));
+                if let Some(d) = locations::find(p) {
+                    fd = fd.set_directory(d);
+                }
+                if let Some(d) = fd.pick_folder() {
+                    move_location(app, p, &d);
+                }
             }
         }
     });
+    for w in warnings {
+        ui.add_space(4.0);
+        ui.horizontal_top(|ui| {
+            ui.label(egui::RichText::new("⚠").color(AMBER));
+            ui.add(egui::Label::new(w).wrap());
+        });
+    }
+}
+
+/// Edit: the folder picked for a row.
+pub(crate) fn move_location(app: &mut AnyVectorApp, place: Place, dir: &std::path::Path) {
+    if !locations::choose(&mut app.settings, place, Some(dir)) {
+        app.dialogs.message_box = Some(("File Locations".into(), "The name of this folder can't be kept in the settings. Choose another folder.".into()));
+    }
 }
 
 fn file_formats(ui: &mut Ui) {
@@ -2198,7 +2245,7 @@ fn global_color(app: &mut AnyVectorApp, ui: &mut Ui) {
     });
     ui.horizontal(|ui| {
         ui.add_space(124.0);
-        ui.checkbox(&mut app.settings.show_choose_palette, "Show Choose Color Palette dialog box");
+        idle(ui, |ui| ui.checkbox(&mut app.settings.show_choose_palette, "Show Choose Color Palette dialog box"));
     });
 }
 
@@ -2216,7 +2263,7 @@ fn user_id(app: &mut AnyVectorApp, ui: &mut Ui) {
 }
 
 fn privacy(app: &mut AnyVectorApp, ui: &mut Ui) {
-    ui.checkbox(&mut app.settings.usage_stats, "Share anonymous usage statistics to help improve AnyVector");
+    idle(ui, |ui| ui.checkbox(&mut app.settings.usage_stats, "Share anonymous usage statistics to help improve AnyVector"));
     note(ui, "AnyVector stores your documents and settings on this computer only. AI Generate contacts the AI provider below only when you use it.");
     separator(ui);
     heading(ui, "AI Generate");

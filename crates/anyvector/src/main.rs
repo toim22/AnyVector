@@ -14,6 +14,7 @@ mod cmdbar;
 mod color_profiles;
 mod comfyui;
 mod commands;
+mod contour;
 mod customize;
 mod dialogs;
 mod dockers;
@@ -21,21 +22,34 @@ mod docview;
 mod bitmaps;
 mod exec;
 mod file_copy;
+mod fontlist;
+mod fountain;
 mod fx;
 mod fxdata;
+mod guides;
 mod help;
 mod i18n;
 mod icons;
 mod lengths;
+mod locations;
+mod measures;
 mod menus;
+mod opening;
+mod outside;
+mod overflow;
 mod palette;
+mod picture;
 mod platform;
+mod plotter;
+mod pointer;
 mod powerclip;
 mod printing;
 mod propbar;
 mod renderer;
 mod save_dialog;
 mod scripting;
+#[cfg(windows)]
+mod session_end;
 #[cfg(any(target_os = "linux", test))]
 mod screen_pick;
 mod settings;
@@ -45,6 +59,9 @@ mod splash;
 mod statusbar;
 mod sysinfo;
 mod tabs;
+#[cfg(windows)]
+mod taskbar;
+mod templates;
 mod theme;
 mod toolbar;
 mod toolbox;
@@ -89,7 +106,12 @@ fn native_options(transparent: bool) -> eframe::NativeOptions {
         .with_resizable(false)
         .with_transparent(transparent)
         .with_min_inner_size(splash::MIN_WINDOW_SIZE);
-    if let Some(icon) = window_icon() {
+    // on Windows the window gets the program's own icon in the sizes it needs (`taskbar.rs`), so none comes from here
+    #[cfg(windows)]
+    let icon = if taskbar::has_own_icon() { Some(egui::IconData::default()) } else { window_icon() };
+    #[cfg(not(windows))]
+    let icon = window_icon();
+    if let Some(icon) = icon {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }
     eframe::NativeOptions {
@@ -101,41 +123,35 @@ fn native_options(transparent: bool) -> eframe::NativeOptions {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+/// Opens the window the first way that works on this computer (see `renderer.rs`).
 fn main() -> eframe::Result<()> {
-    eframe::run_native(vector_core::APP_NAME, native_options(splash::transparent()), Box::new(|cc| Ok(Box::new(app::AnyVectorApp::new(cc)))))
-}
-
-/// Linux: starts with wgpu and, when that fails before the window has opened (a graphics
-/// driver wgpu can't use), starts again with OpenGL (see `renderer.rs`).
-#[cfg(target_os = "linux")]
-fn main() -> eframe::Result<()> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
+    #[cfg(target_os = "linux")]
     carried::open_libraries();
-    let first = renderer::from_env(std::env::var(renderer::ENV).ok().as_deref());
-    if first == eframe::Renderer::Glow {
-        return run(first, Arc::default());
-    }
-    let started = Arc::new(AtomicBool::new(false));
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(first, Arc::clone(&started))));
-    match renderer::wgpu_failure(started.load(Ordering::SeqCst), &result) {
-        Some(reason) => {
-            eprintln!("AnyVector: wgpu can't draw the window ({reason}); starting again with OpenGL");
-            let err = renderer::restart_with_opengl();
-            eprintln!("AnyVector: can't start again ({err}); trying OpenGL in this process");
-            run(eframe::Renderer::Glow, Arc::default())
-        }
-        None => result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
-    }
+    #[cfg(windows)]
+    taskbar::name_process();
+    let settings = settings::Settings::load();
+    let ways = renderer::ways(std::env::var(renderer::ENV).ok().as_deref(), settings.hardware_accel);
+    renderer::run_first(&ways, run).unwrap_or_else(|failed| {
+        i18n::init(&settings.language);
+        renderer::say_no_window(&failed);
+        std::process::exit(1)
+    })
 }
 
-/// Opens the window drawn by `backend` and runs AnyVector until it closes. `started` is set once
-/// the renderer works and the app is being created.
-#[cfg(target_os = "linux")]
-fn run(backend: eframe::Renderer, started: std::sync::Arc<std::sync::atomic::AtomicBool>) -> eframe::Result<()> {
-    let mut options = native_options(splash::transparent());
-    options.renderer = backend;
+/// Opens the window drawn in this `way` and runs AnyVector until it closes. `failed` says why the ways before it didn't
+/// work; `started` is set once the renderer works and the app is being created.
+fn run(way: renderer::Way, failed: &[String], started: std::sync::Arc<std::sync::atomic::AtomicBool>) -> eframe::Result<()> {
+    let opengl = way == renderer::Way::OpenGl;
+    #[cfg(target_os = "linux")]
+    if opengl && !failed.is_empty() {
+        eprintln!("AnyVector: wgpu can't draw the window ({}); starting again with OpenGL", failed.join("; "));
+        let err = renderer::restart_with_opengl();
+        eprintln!("AnyVector: can't start again ({err}); trying OpenGL in this process");
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = failed;
+    let mut options = native_options(splash::transparent(opengl));
+    way.set_up(&mut options);
     eframe::run_native(
         vector_core::APP_NAME,
         options,
@@ -176,13 +192,13 @@ mod tests {
         assert_eq!(o.viewport.min_inner_size, Some(egui::vec2(480.0, 320.0)));
         assert_eq!((o.viewport.decorations, o.viewport.resizable, o.viewport.transparent), (Some(false), Some(false), Some(true)));
         assert_eq!(native_options(false).viewport.transparent, Some(false));
-        // Windows and Wayland have a see-through start window, X11 an opaque one
+        // Windows and Wayland have a see-through start window, X11 and OpenGL on Windows an opaque one
         #[cfg(not(target_os = "linux"))]
-        assert!(splash::transparent());
+        assert!(splash::transparent(false) && !splash::transparent(true));
         #[cfg(target_os = "linux")]
-        assert_eq!(splash::transparent(), platform::on_wayland());
+        assert_eq!([splash::transparent(false), splash::transparent(true)], [platform::on_wayland(); 2]);
         assert!(o.viewport.icon.is_some(), "the window icon (X11 and Windows)");
-        // wgpu first everywhere; on Linux OpenGL only when wgpu fails or is turned off
+        // wgpu unless the way to draw the window says OpenGL (see `renderer.rs`)
         assert_eq!(o.renderer, eframe::Renderer::Wgpu);
     }
 }

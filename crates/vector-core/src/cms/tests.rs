@@ -105,7 +105,7 @@ fn swop_icc_profile_when_installed() {
         return;
     };
     eprintln!("SWOP profile: {}", path.display());
-    // the ICC profile shows the inks as CorelDRAW 2026 does (its on-screen colors, sampled)
+    // the ICC profile converts the inks as CorelDRAW 2026 does (its RGB values, sampled)
     let seen: [([f64; 4], [u8; 3]); 8] = [
         ([0.0, 100.0, 100.0, 0.0], [237, 50, 55]),
         ([100.0, 0.0, 0.0, 0.0], [0, 175, 239]),
@@ -120,10 +120,118 @@ fn swop_icc_profile_when_installed() {
         let got = e.cmyk_to_display(ink);
         assert!(close(got, want, 4), "{ink:?}: {got:?} against {want:?}");
     }
+    // and shows them as CorelDRAW paints its swatches, black point compensated
+    for (ink, want) in [([0.0, 0.0, 0.0, 100.0], [34, 31, 32]), ([0.0, 100.0, 100.0, 0.0], [237, 27, 35]), ([100.0, 100.0, 100.0, 100.0], [0, 0, 0]), ([0.0; 4], [255; 3])] {
+        let got = e.cmyk_to_screen(ink);
+        assert!(close(got, want, 4), "{ink:?}: {got:?} on screen against {want:?}");
+    }
     // the CMYK of RGB red prints close to it
     let ink = e.rgb_to_cmyk(Color::rgb(237, 50, 55));
     assert!(ink[1] > 85.0 && ink[2] > 80.0 && ink[0] < 15.0, "{ink:?}");
     assert!(e.cmyk_icc().is_some_and(|b| &b[36..40] == b"acsp" && &b[16..20] == b"CMYK"));
+}
+
+/// The swatches of the default palette as CorelDRAW 2026 paints them (its Palette Editor, read off
+/// a screen capture), in the order of the palette.
+const COREL_SWATCHES: &str = "221f20 3f3f41 57585a 6c6d70 808184 929497 a6a9ab bbbdbf d0d2d4 e5e6e7 fefefe 2e3092 \
+    00adef 00a550 fff100 ed1b23 ec008b a54686 f5811e f7abad 7f6b64 c7c4e2 9a95c8 6b8bc7 \
+    756fb3 817da8 475e88 4f4b69 647b98 0094d9 8dd7f7 a4c2d1 849ca9 647883 42515a 486e6d \
+    3a8476 628f8e 4da391 53a175 53c5cf 45a5ae a8c0b1 cbe7d3 9ad2ad 869b8f 889975 acbc71 \
+    abbe91 a5ce37 d1e287 58574a 81806e a9a790 aaa575 d6cb6f fff584 fff8ad fffbd5 a78b6a \
+    cd8b5d d1ab66 f58244 f9a649 f9a86f ffca01 fdd09e 806950 a15641 ca6c38 f48365 f8a98f \
+    fcd2c1 a47275 c96d6a c96e81 ed1450 f48480 f05a71 cc8e91 7e566a a1577b f6adcc cb8fab \
+    a58e9b ceb1bf a66897 c656a0 c67db4 a686aa c7a0ca 66516a 866b8a 9e76b4 a2228e 874486 \
+    7c51a1 6b4d7a 684287 000000";
+
+#[test]
+fn the_default_palette_shows_as_in_coreldraw() {
+    // #181: the first swatch looked dark gray, (55, 52, 53), and even all four inks were not black
+    without_installed_profiles(|| {
+        with_settings(&settings("sRGB IEC61966-2.1", DEFAULT_SAMPLED, "Dot Gain 20%"), || {
+            let pal = crate::color::Palette::default_palette();
+            let want: Vec<Color> = COREL_SWATCHES.split_whitespace().map(|h| Color::from_hex(&format!("#{h}")).unwrap()).collect();
+            assert_eq!(want.len(), pal.colors.len());
+            let _screen = on_screen();
+            for (nc, w) in pal.colors.iter().zip(&want) {
+                let got = display(nc.color);
+                assert!(close(got, [w.r, w.g, w.b], 3), "{}: {got:?} against {w:?}", nc.name);
+            }
+            // black first, then the grays from dark to light
+            let light: Vec<f64> = pal.colors[..11].iter().map(|c| display(c.color).luminance()).collect();
+            assert!(light[0] < 36.0 && light[10] > 254.5, "{light:?}");
+            assert!(light.windows(2).all(|p| p[1] > p[0] + 10.0), "{light:?}");
+        });
+    })
+}
+
+#[test]
+fn only_the_screen_compensates_the_black_point() {
+    without_installed_profiles(|| {
+        let s = settings("sRGB IEC61966-2.1", DEFAULT_SAMPLED, "Dot Gain 20%");
+        with_settings(&s, || {
+            // the color itself and what is exported keep the RGB CorelDRAW converts to
+            let black = Color::from_cmyk(0.0, 0.0, 0.0, 100.0);
+            assert_eq!([black.r, black.g, black.b], [55, 52, 53]);
+            assert!(close(display(black), [55, 52, 53], 0));
+            assert!(!is_on_screen());
+            {
+                let _screen = on_screen();
+                assert!(is_on_screen());
+                assert!(close(display(black), [34, 31, 32], 2), "{:?}", display(black));
+                {
+                    let _again = on_screen();
+                }
+                // (ended by the outer one only)
+                assert!(is_on_screen());
+                assert_eq!(display(black.with_alpha(40)).a, 40);
+                // RGB is shown as it is
+                assert_eq!(display(Color::rgb(55, 52, 53)), Color::rgb(55, 52, 53));
+            }
+            assert!(!is_on_screen());
+            assert!(close(display(black), [55, 52, 53], 0));
+        });
+        // by the numbers with color management off, and the ink on its paper with the absolute intent
+        let off = Engine::new(&s, &CmsOptions { engine: ColorEngine::None, ..CmsOptions::default() });
+        assert_eq!(off.cmyk_to_screen([0.0, 0.0, 0.0, 100.0]), Color::BLACK);
+        let absolute = Engine::new(&ColorSettings { intent: RenderingIntent::AbsoluteColorimetric, ..s }, &CmsOptions::default());
+        assert!(close(absolute.cmyk_to_screen([0.0, 0.0, 0.0, 100.0]), [55, 52, 53], 0));
+    })
+}
+
+#[test]
+fn the_black_of_other_press_profiles_on_screen() {
+    // what K100 is known to look like with these profiles and black point compensation
+    without_installed_profiles(|| {
+        for (profile, want) in [("Coated FOGRA39 (ISO 12647-2:2004)", [29, 29, 27]), ("Coated FOGRA27 (ISO 12647-2:2004)", [26, 23, 27]), ("Japan Color 2001 Coated", [35, 24, 21]), ("No Such Press", [35, 31, 32])] {
+            let e = Engine::new(&settings("sRGB IEC61966-2.1", profile, "Dot Gain 20%"), &CmsOptions::default());
+            let k = e.cmyk_to_screen([0.0, 0.0, 0.0, 100.0]);
+            assert!(close(k, want, 3), "{profile}: {k:?} against {want:?}");
+        }
+        for name in grid::profile_names() {
+            let e = Engine::new(&settings("sRGB IEC61966-2.1", &name, "Dot Gain 20%"), &CmsOptions::default());
+            assert_eq!(e.cmyk_to_screen([0.0; 4]), Color::WHITE, "{name}");
+            let all = e.cmyk_to_screen([100.0; 4]);
+            assert!(all.luminance() < 6.0, "{name}: all four inks show {all:?}");
+        }
+    })
+}
+
+#[test]
+fn installed_press_profiles_show_a_black_too() {
+    // whatever CMYK profiles this computer has; their own tables give the black point
+    for p in installed_profiles().iter().filter(|p| p.space == "CMYK") {
+        let e = Engine::new(&settings("sRGB IEC61966-2.1", &p.description, "Dot Gain 20%"), &CmsOptions::default());
+        if !matches!(e.sources()[1], ProfileSource::File(_)) {
+            continue;
+        }
+        let (print, screen) = (e.cmyk_to_display([0.0, 0.0, 0.0, 100.0]), e.cmyk_to_screen([0.0, 0.0, 0.0, 100.0]));
+        assert!(screen.luminance() <= print.luminance(), "{}: {print:?} {screen:?}", p.description);
+        assert!(close(e.cmyk_to_screen([0.0; 4]), { let w = e.cmyk_to_display([0.0; 4]); [w.r, w.g, w.b] }, 1), "{}", p.description);
+        // the inks its perceptual table prints black with are the darkest neutral: shown as black
+        let ink = e.from_srgb(CMYK, [0.0; 3], RenderingIntent::Perceptual);
+        let black = e.cmyk_to_screen([ink[0], ink[1], ink[2], ink[3]].map(|v| v * 100.0));
+        assert!(black.luminance() < 14.0, "{}: {ink:?} shows {black:?}", p.description);
+    }
 }
 
 #[test]

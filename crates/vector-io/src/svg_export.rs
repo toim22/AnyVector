@@ -89,7 +89,7 @@ fn esc(s: &str) -> String {
 /// Export one page to an SVG string.
 pub fn page_to_svg(doc: &Document, page: usize, opts: &SvgOptions) -> String {
     let pg = &doc.pages[page];
-    let mut f = Flattener::new(doc, FlatOptions { raster_dpi: opts.raster_dpi, conical_gradients: false, repeat_gradients: true, gradient_alpha: true, printing: false, text_as_text: opts.text_as_text });
+    let mut f = Flattener::new(doc, FlatOptions { raster_dpi: opts.raster_dpi, conical_gradients: false, repeat_gradients: true, any_fountain: false, gradient_alpha: true, printing: false, text_as_text: opts.text_as_text });
     f.page(page);
     let prims = std::mem::take(&mut f.out);
     let (w, h) = match opts.unit {

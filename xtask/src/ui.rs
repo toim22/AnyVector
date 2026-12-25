@@ -118,14 +118,67 @@ const CAPTIONS: &[(&str, &str)] = &[
     ("1eaa019d-6dff-4c53-bbd3-5abbb970c53e", "&About AnyVector..."),
 ];
 
-/// AnyVector's own additions, asked for by the user: (insert after this item, id, caption, kind, submenu items).
-const EXTRAS: &[(&str, &str, &str, &[(&str, &str)])] = &[(
-    "fafd28e8-21db-45b7-8e5b-97ec22322e85", // Help > Submit Ideas and Feedback...
-    "vector:report-bug",
-    "Report a &Bug",
-    &[("vector:report-bug-new", "&Report a Bug..."), ("vector:view-bugs", "&View Reported Bugs...")],
-)];
+/// AnyVector's own additions, asked for by the user, in their order: (insert after this item, id, caption, shortcut,
+/// icon, submenu items). An empty id is a separator; without submenu items it is a command of its own.
+const EXTRAS: &[(&str, &str, &str, &str, &str, &[(&str, &str)])] = &[
+    // Help > Submit Ideas and Feedback...
+    ("fafd28e8-21db-45b7-8e5b-97ec22322e85", "vector:report-bug", "Report a &Bug", "", "", &[("vector:report-bug-new", "&Report a Bug..."), ("vector:view-bugs", "&View Reported Bugs...")]),
+    // View > Pattern Preview (issue 128, as the ones below)
+    ("141c5d5e-1b88-9cac-4187-9ca1d4f7b9a9", "vector:toggle-view", "Togg&le View", "Shift+F9", "toggle_view", &[]),
+    // Object > Align and Distribute > Align Centers Vertically
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "", "", "", "", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-left", "Distribute Left", "Shift+L", "dist_left", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-center-h", "Distribute Centers Horizontally", "Shift+E", "dist_hcenter", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-right", "Distribute Right", "Shift+R", "dist_right", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-spacing-h", "Distribute Spacing Horizontally", "Shift+P", "dist_hspace", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-top", "Distribute Top", "Shift+T", "dist_top", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-center-v", "Distribute Centers Vertically", "Shift+C", "dist_vcenter", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-bottom", "Distribute Bottom", "Shift+B", "dist_bottom", &[]),
+    ("6aa736bd-a271-4d66-929e-9d2729010f93", "vector:distribute-spacing-v", "Distribute Spacing Vertically", "Shift+A", "dist_vspace", &[]),
+    // Object > Convert Outline to Object
+    ("e64806d9-66ea-4c9c-9325-3744a3da5db6", "vector:quick-dimensions", "&Quick Dimensions", "", "quick_dimensions", &[]),
+    ("e64806d9-66ea-4c9c-9325-3744a3da5db6", "vector:divide-rectangle", "&Divide Rectangle...", "", "divide_rectangle", &[]),
+];
+/// AnyVector's own fields on the property bars, each after a separator: (insert after this item,
+/// id, caption, tip, kind, icon).
+const EXTRA_FIELDS: &[(&str, &str, &str, &str, &str, &str)] = &[
+    // Interactive Fill: the angle of a fountain fill after Node Position, where the bar of the
+    // fountain transparency has its own
+    ("7c7d156a-4452-a9b5-40d2-8739c9f71dfe", "vector:fill-rotate", "Rotate", "Angle of rotation", "Spin", "rotate_angle"),
+];
 const FORCE_VISIBLE: &[&str] = &[];
+
+/// Fields the reference bars don't have: (bar, after this item, the items). They are items of other
+/// reference bars, [`SEP`]arators, or AnyVector's own ([`OWN_FIELDS`]).
+const ADDED: &[(&str, &str, &[&str])] = &[
+    // File, after Print Preview (#169)
+    ("2cfa7035-cbef-4276-b686-adb4f77c80d6", "51771ba9-7ada-4863-92f0-37148c401066", &["vector:send-to-cutter"]),
+    // No Selection, after Duplicate distance: the drawing scale (#180)
+    ("232a3ed2-d6a3-41d8-80b1-924866dff651", "fd116738-debe-4981-80fa-054a40bd8578", &[SEP, "vector:drawing-scale"]),
+    // dimensions, after the suffix (callouts: after the gap): the font of the value (#179)
+    ("47015b40-e025-efb7-49ff-ba873c5a5d51", "ce2dd235-063c-be8c-4f85-d368a7339ead", &[SEP, FONT_LIST, FONT_SIZE]),
+    ("b1ae77c4-d534-e29b-4694-223a048ea042", "ce2dd235-063c-be8c-4f85-d368a7339ead", &[SEP, FONT_LIST, FONT_SIZE]),
+    ("820aed33-f1a2-4458-9436-cab2c39aafce", "7b7a86f3-16d1-4175-adef-41f8c0a3f37b", &[SEP, FONT_LIST, FONT_SIZE]),
+];
+const FONT_LIST: &str = "586a5b77-b365-445b-900a-1a6cc5302cbf";
+const FONT_SIZE: &str = "4ecf9fb2-86ee-979d-4bee-fdf9ff31f43c";
+/// AnyVector's own fields: (id, caption, tooltip, kind, icon). A button is an item of a menu, which needs a drawing.
+const OWN_FIELDS: &[(&str, &str, &str, &str, &str)] = &[
+    ("vector:drawing-scale", "Drawing Scale/Resolution", "Drawing scale/resolution", "Combo", "drawing_scale"),
+    ("vector:send-to-cutter", "Send to C&utter...", "Send the lines of the drawing to a vinyl cutter or plotter", "Button", "cutter"),
+];
+
+/// The items of a bar with what AnyVector adds to it.
+fn with_added(bar: &str, refs: &[ItemRef]) -> Vec<ItemRef> {
+    let mut out = vec![];
+    for r in refs {
+        out.push(ItemRef { guid: r.guid.clone(), attrs: r.attrs.clone() });
+        for (_, _, items) in ADDED.iter().filter(|(b, after, _)| b.eq_ignore_ascii_case(bar) && after.eq_ignore_ascii_case(&r.guid)) {
+            out.extend(items.iter().map(|g| ItemRef { guid: g.to_string(), attrs: HashMap::new() }));
+        }
+    }
+    out
+}
 
 /// Object > AI Generate: the plain items show with nothing selected and their "Guided by
 /// Selection" twins with a selection (the `SelectReferenceEnabled` binding). AnyVector picks at run
@@ -609,7 +662,13 @@ impl Gen<'_> {
         self.index.insert(key(&id), idx);
         self.bars.push(OutBar { id: id.clone(), name, items: vec![] });
         let mut items = vec![];
-        for r in refs {
+        for r in &with_added(&id, refs) {
+            if let Some((own, text, tip, kind, icon)) = OWN_FIELDS.iter().find(|o| o.0 == r.guid) {
+                let in_menu = *kind == "Button";
+                let on = if in_menu { (1 << 18) - 1 } else { u32::MAX };
+                items.push(OutItem { id: own.to_string(), text: text.to_string(), tip: tip.to_string(), kind, keys: vec![], sub: None, icon: icon.to_string(), corel_icon: None, menu_icon: in_menu, on, face: "Default", flags: 0 });
+                continue;
+            }
             if key(&r.guid) == SEP {
                 items.push(OutItem { id: String::new(), text: String::new(), tip: String::new(), kind: "Separator", keys: vec![], sub: None, icon: String::new(), corel_icon: None, menu_icon: false, on: u32::MAX, face: "Default", flags: 0 });
                 continue;
@@ -669,13 +728,21 @@ impl Gen<'_> {
                     // 16 = shown only when AnyVector's state says so (hidden in the reference captures)
                     | ((runtime_visible(self.d, r) as u8) << 4),
             });
-            if let Some((_, id, text, subs)) = EXTRAS.iter().find(|(after, ..)| after.eq_ignore_ascii_case(&r.guid)) {
-                let sub_id = format!("{id}:menu");
-                let sub_idx = self.bars.len();
-                self.index.insert(key(&sub_id), sub_idx);
-                let sub_items = subs.iter().map(|(i, t)| OutItem { id: i.to_string(), text: t.to_string(), tip: String::new(), kind: "Button", keys: vec![], sub: None, icon: String::new(), corel_icon: None, menu_icon: false, on: u32::MAX, face: "Default", flags: 0 }).collect();
-                self.bars.push(OutBar { id: sub_id.clone(), name: plain(text), items: sub_items });
-                items.push(OutItem { id: id.to_string(), text: text.to_string(), tip: String::new(), kind: "Flyout", keys: vec![], sub: Some(key(&sub_id)), icon: String::new(), corel_icon: None, menu_icon: false, on: u32::MAX, face: "Default", flags: 0 });
+            for (_, id, text, chord, icon, subs) in EXTRAS.iter().filter(|(after, ..)| after.eq_ignore_ascii_case(&r.guid)) {
+                let kind = if id.is_empty() { "Separator" } else if subs.is_empty() { "Button" } else { "Flyout" };
+                let sub = (!subs.is_empty()).then(|| format!("{id}:menu"));
+                if let Some(sub_id) = &sub {
+                    let sub_idx = self.bars.len();
+                    self.index.insert(key(sub_id), sub_idx);
+                    let sub_items = subs.iter().map(|(i, t)| OutItem { id: i.to_string(), text: t.to_string(), tip: String::new(), kind: "Button", keys: vec![], sub: None, icon: String::new(), corel_icon: None, menu_icon: false, on: u32::MAX, face: "Default", flags: 0 }).collect();
+                    self.bars.push(OutBar { id: sub_id.clone(), name: plain(text), items: sub_items });
+                }
+                let keys = chord.split_whitespace().map(str::to_string).collect();
+                items.push(OutItem { id: id.to_string(), text: text.to_string(), tip: String::new(), kind, keys, sub: sub.map(|s| key(&s)), icon: icon.to_string(), corel_icon: None, menu_icon: !icon.is_empty(), on: u32::MAX, face: "Default", flags: 0 });
+            }
+            if let Some((_, id, text, tip, kind, icon)) = EXTRA_FIELDS.iter().find(|(after, ..)| after.eq_ignore_ascii_case(&r.guid)) {
+                items.push(OutItem { id: String::new(), text: String::new(), tip: String::new(), kind: "Separator", keys: vec![], sub: None, icon: String::new(), corel_icon: None, menu_icon: false, on: u32::MAX, face: "Default", flags: 0 });
+                items.push(OutItem { id: id.to_string(), text: text.to_string(), tip: tip.to_string(), kind, keys: vec![], sub: None, icon: icon.to_string(), corel_icon: None, menu_icon: true, on: 0x7ffff, face: "Default", flags: 4 });
             }
         }
         self.bars[idx].items = items;

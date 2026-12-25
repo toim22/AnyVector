@@ -85,9 +85,10 @@ pub fn job(app: &AnyVectorApp, st: &mut PrintState) -> Option<printing::Job> {
     let mut pages = vec![];
     let push_doc = |docs: &mut Vec<JobDoc>, i: usize, only: Option<Vec<vector_core::ObjId>>| {
         let d = &app.docs[i];
-        let mut doc = d.doc.clone();
+        let (doc, ids) = app.finished(i, only.as_deref().unwrap_or_default());
+        let (mut doc, only) = (doc.into_owned(), only.map(|_| ids));
         if st.merge {
-            doc = crate::exec::merged_document(&d.doc).unwrap_or(doc);
+            doc = crate::exec::merged_document(&doc).unwrap_or(doc);
         }
         docs.push(JobDoc { doc, name: d.display_name().trim_end_matches('*').to_string(), only });
         docs.len() - 1
@@ -142,7 +143,7 @@ pub fn send(app: &mut AnyVectorApp, mut job: printing::Job) {
         return;
     }
     if job.settings.to_file {
-        let stem = vector_io::paths::strip_extension(&job.title, &["cdr"]);
+        let stem = vector_io::paths::name_for_file(vector_io::paths::strip_extension(&job.title, &["cdr"]));
         // the file is the driver's output on Windows; on Linux it is the PDF CUPS would get
         #[cfg(windows)]
         let dialog = rfd::FileDialog::new().set_title("Print to File").add_filter("Print file (*.prn)", &["prn"]).add_filter("PostScript file (*.ps)", &["ps"]).set_file_name(format!("{stem}.prn"));
@@ -225,8 +226,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
             ui.painter().image(tex.id(), ir, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
         // bottom row
-        let bottom = Rect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 26.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
+        super::footer(ui, 26.0, |ui| {
             ui.horizontal(|ui| {
                 if super::button(ui, "Print Preview", true) {
                     action = Some("preview");
@@ -696,7 +696,7 @@ fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
     let ((), dismissed) = window(ctx, "print_preview", "Print Preview", size, |ui| {
         // toolbar
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Print style:");
             egui::ComboBox::from_id_salt("pv_style").selected_text(&st.style).width(160.0).show_ui(ui, |ui| {
                 if ui.selectable_label(st.style == printing::DEFAULT_STYLE, printing::DEFAULT_STYLE).clicked() {
@@ -743,6 +743,10 @@ fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
             crate::widgets::vsep(ui);
             ui.toggle_value(&mut st.settings.invert, "Invert");
             ui.toggle_value(&mut st.settings.mirror, "Mirror");
+            // no room left in a narrow window: the rest goes on a second line
+            if ui.available_size_before_wrap().x < 300.0 {
+                ui.end_row();
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Close Print Preview").clicked() {
                     close = true;

@@ -6,7 +6,7 @@ use super::interp::{op, Interp, OpFn};
 use super::obj::*;
 use kurbo::{Affine, BezPath, Point, Rect, Shape};
 use vector_core::color::Color;
-use vector_core::style::{Fill, Gradient, GradientKind, GradientStop, Outline, SpreadMode, Style};
+use vector_core::style::{Fill, Gradient, GradientKind, GradientStop, Outline, Style};
 
 pub fn ops() -> Vec<(&'static str, OpFn)> {
     vec![
@@ -145,20 +145,21 @@ impl Interp {
                 let s = k as f64 / n as f64;
                 let t = domain.0 + (domain.1 - domain.0) * s;
                 let v = self.eval_fn(&func, t, space.n());
-                GradientStop { pos: s, color: self.rgb(&space, &v) }
+                GradientStop::new(s, self.rgb(&space, &v))
             })
             .collect();
         thin(&mut stops);
         let doc = self.out.to_doc;
         let bb = (doc * path.clone()).bounding_box();
-        let unit = |p: Point| Point::new((p.x - bb.x0) / bb.width().max(1e-9), (p.y - bb.y0) / bb.height().max(1e-9));
-        let at = |x: f64, y: f64| unit(doc * (m * Point::new(x, y)));
+        let unit_box = Affine::translate((bb.x0, bb.y0)) * Affine::scale_non_uniform(bb.width().max(1e-9), bb.height().max(1e-9));
+        let at = |x: f64, y: f64| doc * (m * Point::new(x, y));
         if kind == 2 {
             let (a, b) = (at(coords[0], coords[1]), at(coords[2], coords[3]));
             if (a - b).hypot() < 1e-9 {
                 return Fill::Solid(stops[0].color);
             }
-            return Fill::Gradient(Gradient { kind: GradientKind::Linear, stops, start: a, end: b, spread: SpreadMode::Pad, steps: 0, accel: 0.0, blend: 0, smooth: false, free_scale: true });
+            let side = at(coords[0] - (coords[3] - coords[1]), coords[1] + (coords[2] - coords[0])) - a;
+            return Fill::Gradient(Gradient::on_page(GradientKind::Linear, stops, (a, b - a, side), unit_box));
         }
         // radial: from the end circle's center; an inner radius moves the stops out
         let (r0, r1) = (coords[2].abs(), coords[5].abs());
@@ -177,8 +178,8 @@ impl Interp {
             }
         }
         let c = at(center.0, center.1);
-        let e = at(center.0 + rad, center.1);
-        Fill::Gradient(Gradient { kind: GradientKind::Elliptical, stops, start: c, end: e, spread: SpreadMode::Pad, steps: 0, accel: 0.0, blend: 0, smooth: false, free_scale: true })
+        let axes = (c, at(center.0 + rad, center.1) - c, at(center.0, center.1 + rad) - c);
+        Fill::Gradient(Gradient::on_page(GradientKind::Elliptical, stops, axes, unit_box))
     }
 
     /// Evaluate a function (dictionary, or an array of one-output functions).

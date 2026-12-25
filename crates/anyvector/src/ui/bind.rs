@@ -11,7 +11,7 @@ use crate::dockers::DockerId;
 use crate::docview::ViewMode as Vm;
 use crate::settings::ButtonSize as Bs;
 use crate::tools::{NodeOp as No, ToolId};
-use vector_core::ops::{Align as Al, Order as Ord, Shaping as Sh};
+use vector_core::ops::{Align as Al, Distribute as Di, Order as Ord, Shaping as Sh};
 use vector_core::ObjKind;
 
 fn key(id: &str) -> String {
@@ -85,6 +85,18 @@ pub fn cmd(id: &str) -> Option<Cmd> {
     match id {
         "vector:report-bug-new" => return Some(ReportBug),
         "vector:view-bugs" => return Some(ViewReportedBugs),
+        "vector:toggle-view" => return Some(ToggleView),
+        "vector:quick-dimensions" => return Some(QuickDimensions),
+        "vector:divide-rectangle" => return Some(DivideRectangle),
+        "vector:distribute-left" => return Some(Distribute(Di::Left)),
+        "vector:distribute-center-h" => return Some(Distribute(Di::CenterH)),
+        "vector:distribute-right" => return Some(Distribute(Di::Right)),
+        "vector:distribute-spacing-h" => return Some(Distribute(Di::SpacingH)),
+        "vector:distribute-top" => return Some(Distribute(Di::Top)),
+        "vector:distribute-center-v" => return Some(Distribute(Di::CenterV)),
+        "vector:distribute-bottom" => return Some(Distribute(Di::Bottom)),
+        "vector:distribute-spacing-v" => return Some(Distribute(Di::SpacingV)),
+        "vector:send-to-cutter" => return Some(SendToCutter),
         _ => {}
     }
     if let Some(d) = docker(id) {
@@ -575,9 +587,9 @@ pub fn checked(app: &AnyVectorApp, id: &str) -> Option<bool> {
         Cmd::SnapToObjects => doc_setting(app, |s| s.snap_to_objects),
         Cmd::SnapToPage => doc_setting(app, |s| s.snap_to_page),
         Cmd::SnapOff => doc_setting(app, |s| s.snap_off),
-        Cmd::OverprintFill => Some(first_selected(app).is_some_and(|o| o.style.overprint_fill)),
-        Cmd::OverprintOutline => Some(first_selected(app).is_some_and(|o| o.style.overprint_outline)),
-        Cmd::OverprintBitmap => Some(first_selected(app).is_some_and(|o| o.style.overprint_bitmap)),
+        Cmd::OverprintFill => Some(first_selected(app).is_some_and(|o| o.look().style.overprint_fill)),
+        Cmd::OverprintOutline => Some(first_selected(app).is_some_and(|o| o.look().style.overprint_outline)),
+        Cmd::OverprintBitmap => Some(first_selected(app).is_some_and(|o| o.look().style.overprint_bitmap)),
         Cmd::ObjectHinting => Some(first_selected(app).is_some_and(|o| o.hinting)),
         Cmd::SnapToPixels => doc_setting(app, |s| s.snap_to_pixels),
         Cmd::SnapToBaseline => doc_setting(app, |s| s.snap_to_baseline),
@@ -653,11 +665,21 @@ pub fn enabled(app: &AnyVectorApp, id: &str) -> Option<bool> {
         _ => {}
     }
     Some(match cmd(id)? {
+        // it also shows and stops the job on its way
+        Cmd::SendToCutter => d.is_some() || app.dialogs.cutter.sending.is_some(),
         Cmd::Undo => d.is_some_and(|d| d.history.can_undo()),
         Cmd::WorkspaceDelete => crate::workspaces::is_custom(&app.settings, &app.settings.workspace),
         Cmd::Redo => d.is_some_and(|d| d.history.can_redo()),
         Cmd::Repeat => d.is_some() && app.last_cmd.is_some(),
         Cmd::Revert => d.is_some_and(|d| d.history.is_modified() && d.path.is_some()),
+        // about the whole drawing: it needs objects, not a selection. The data was read in an empty drawing for "nothing
+        // selected" and has them off there (#192)
+        Cmd::Print | Cmd::PrintPreview | Cmd::PublishPdf | Cmd::Export | Cmd::ExportForOffice | Cmd::ExportForWeb | Cmd::ExportForWordPress
+        | Cmd::SelectAll | Cmd::SelectAllText | Cmd::ZoomToAll | Cmd::CreatePaletteFromDocument | Cmd::AddColorsFromDocument
+            if d.is_some_and(|d| d.doc.pages.iter().any(|p| p.all_objects().next().is_some())) =>
+        {
+            true
+        }
         Cmd::Paste | Cmd::PasteSpecial | Cmd::PasteInView => d.is_some() && (!app.clip.objects.is_empty() || crate::exec::system_clipboard_has_content()),
         Cmd::BringIntoFocus | Cmd::PreviewSelectedOnly => sel > 0,
         Cmd::ExitFocusMode => d.is_some_and(|d| !d.focus.is_empty()),
@@ -665,7 +687,10 @@ pub fn enabled(app: &AnyVectorApp, id: &str) -> Option<bool> {
         Cmd::Save => d.is_some_and(|d| d.history.is_modified() || d.path.is_none()),
         Cmd::ZoomToSelected => sel > 0,
         Cmd::Cut | Cmd::Copy => sel > 0,
-        Cmd::Delete => sel > 0 || d.is_some_and(|d| d.guide_sel.is_some_and(|(p, _)| p == d.page)),
+        Cmd::Delete => sel > 0 || d.is_some_and(crate::guides::unlocked),
+        Cmd::SelectAllGuides => d.is_some_and(|d| crate::guides::all(d).next().is_some()),
+        Cmd::Lock if sel == 0 => d.is_some_and(crate::guides::unlocked),
+        Cmd::Unlock => d.is_some_and(|d| d.doc.find_all(&d.selection).iter().any(|o| o.locked) || crate::guides::selected(d).iter().any(|(_, g)| g.locked)),
         Cmd::DeletePage | Cmd::DeletePageNow | Cmd::GoToPage => pages > 1,
         // Merge: a block of more than one cell; Unmerge: merged cells in the block; Split: one cell
         Cmd::TableMerge => crate::dialogs::table::selected_range(app).is_some_and(|(t, g)| t.anchors_in(g).len() > 1),
@@ -718,19 +743,38 @@ pub fn enabled(app: &AnyVectorApp, id: &str) -> Option<bool> {
         Cmd::RolloverDeleteState => crate::dialogs::object::active_state(app).is_some(),
         Cmd::InsertPageNumber(3) => pages > 1,
         Cmd::Group | Cmd::Combine => sel > 1,
-        // a shadowed object (its shadows break off, #105), a curve with several subpaths, or text
-        Cmd::BreakApart => d.is_some_and(|d| d.doc.find_all(&d.selection).into_iter().any(|o| !vector_core::ops::drawn_shadows(o).is_empty() || match &o.kind {
+        // an object with a contour (it breaks off, #183), an extrusion (#184) or a shadow (#105), a
+        // curve with several subpaths, text or a blend
+        Cmd::BreakApart => d.is_some_and(|d| d.doc.find_all(&d.selection).into_iter().any(|o| vector_core::contour::separable(o) || vector_core::extrude::separable(o) || !vector_core::ops::drawn_shadows(o).is_empty() || match &o.kind {
             ObjKind::Path(p) => p.subpaths.len() > 1,
             // text that has more than one line, word or character to split into (warped text still
             // breaks into curves)
             ObjKind::Text(t) => o.effects.warps_geometry() || vector_core::ops::next_text_break(t).is_some(),
+            ObjKind::Blend(_) => true,
+            // into its lines and its value (#179)
+            ObjKind::Dimension(_) => true,
             _ => false,
         })),
+        // Order: what can still change the place of the selection among the objects it is with (#185)
+        Cmd::Order(o) => d.is_some_and(|d| vector_core::ops::can_reorder(&d.doc, &d.selection, o)),
+        Cmd::ReverseOrder => d.is_some_and(|d| vector_core::ops::can_reverse(&d.doc, &d.selection)),
+        Cmd::OrderInFrontOf | Cmd::OrderBehind => d.is_some_and(|d| vector_core::ops::can_place(&d.doc, &d.selection)),
         Cmd::StartRecording => d.is_some() && !rec,
         Cmd::PauseRecording | Cmd::StopRecording | Cmd::CancelRecording => rec,
+        // (one object; in a drawing of several pages the data has it on with nothing selected)
+        Cmd::AddPerspective if one.is_none() => false,
+        // (the data has it always gray, #189)
+        Cmd::ClearEffect => d.is_some_and(crate::tools::perspective::effect_selected),
+        // an object of the page that isn't selected has the perspective to copy
+        Cmd::CopyEffectFrom(0) => sel > 0 && d.is_some_and(crate::tools::perspective::another_has_one),
         Cmd::RunTemporary => d.is_some() && !app.temp_script.is_empty(),
         Cmd::WelcomeScreen | Cmd::About | Cmd::Feedback => true,
         Cmd::ViewMode(crate::docview::ViewMode::PatternPreview) => d.is_some_and(|d| d.pattern.is_some()),
+        Cmd::ToggleView => d.is_some(),
+        // two objects have nothing between them
+        Cmd::Distribute(_) => sel > 2,
+        Cmd::QuickDimensions => d.is_some_and(|d| d.doc.find_all(&d.selection).into_iter().any(crate::tools::dimension::measurable)),
+        Cmd::DivideRectangle => crate::dialogs::divide::rectangle(app).is_some(),
         Cmd::Node(op) => node_enabled(app, op),
         Cmd::PrintMergeEdit => d.is_some_and(|d| d.doc.print_merge.is_some()),
         // Bitmaps
@@ -769,11 +813,12 @@ fn first_selected(app: &AnyVectorApp) -> Option<&vector_core::Object> {
     d.doc.find(*d.selection.first()?)
 }
 
-/// The one curve selected, if that is the selection.
+/// The one curve selected, if that is the selection (not in a perspective: its nodes can't be
+/// edited there).
 fn selected_path(app: &AnyVectorApp) -> Option<&vector_core::path::NodePath> {
     let d = app.doc()?;
     match d.selection.as_slice() {
-        [o] => match &d.doc.find(*o)?.kind {
+        [o] => match &d.doc.find(*o).filter(|o| o.perspective_map().is_none())?.kind {
             ObjKind::Path(p) => Some(p),
             _ => None,
         },
@@ -842,6 +887,9 @@ pub fn caption(app: &AnyVectorApp, it: &super::Item) -> Option<String> {
         _ => None,
     });
     match key(it.id).as_str() {
+        // Object ▸ Clear Effect: names what it clears
+        "655a2e5f" if d.is_some_and(crate::tools::perspective::selected) => return Some("Clea&r Perspective".into()),
+        "655a2e5f" if one.is_some_and(|o| matches!(o.kind, ObjKind::Blend(_))) => return Some("Clea&r Blend".into()),
         // Text ▸ Convert
         "7f650d0c" => {
             return match one.map(|o| &o.kind) {
@@ -854,6 +902,10 @@ pub fn caption(app: &AnyVectorApp, it: &super::Item) -> Option<String> {
         }
         // Break Apart: a dimension line breaks apart into its lines and text
         "d5669070" if one.is_some_and(|o| matches!(o.kind, ObjKind::Dimension(_))) => return Some("&Break Dimension Apart".into()),
+        // an extrusion (#184) and a contour (#183) go first
+        "d5669070" if one.is_some_and(vector_core::extrude::separable) => return Some("&Break Extrude Group Apart".into()),
+        "d5669070" if one.is_some_and(vector_core::contour::separable) => return Some("&Break Contour Apart".into()),
+        "d5669070" if one.is_some_and(|o| matches!(o.kind, ObjKind::Blend(_)) && vector_core::ops::drawn_shadows(o).is_empty()) => return Some("Break Blend Group Apart".into()),
         _ => {}
     }
     if !it.text.contains("%s") {

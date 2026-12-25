@@ -37,8 +37,12 @@ pub fn main_window_commands(monitor_size: Option<Vec2>, maximized: bool) -> Vec<
 /// is a window with an alpha channel (32 bits deep), and into those Mesa's software Vulkan
 /// (lavapipe) draws nothing before about Mesa 25 (Ubuntu 22.04's and Debian 12's, in a virtual
 /// machine or without a graphics driver). An X11 window can't lose its alpha channel later, so
-/// the main window would stay black too.
-pub fn transparent() -> bool {
+/// the main window would stay black too. Not with `opengl` on Windows either: that is for old
+/// graphics cards, and a driver without a pixel format for it would not open the window at all.
+pub fn transparent(opengl: bool) -> bool {
+    if cfg!(windows) && opengl {
+        return false;
+    }
     #[cfg(target_os = "linux")]
     return crate::platform::on_wayland();
     #[cfg(not(target_os = "linux"))]

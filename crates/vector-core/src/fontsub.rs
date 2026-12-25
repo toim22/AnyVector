@@ -1,9 +1,11 @@
 //! Font substitution: which installed family shows text set in a family that isn't installed.
 //!
-//! The order is: the family itself (ignoring case) → where Windows' fonts aren't installed (Linux),
-//! the open font made to the Windows font's metrics from [`EQUIVALENTS`] → a known look-alike
-//! from [`ALIASES`] that is installed (or, off Windows, its equivalent) → an installed face of
-//! the same width class (a "Narrow" name gets a condensed face) → the generic sans-serif face.
+//! The order is: the family itself (ignoring case, then spaces and punctuation) → where Windows'
+//! fonts aren't installed (Linux), the open font made to the Windows font's metrics from
+//! [`EQUIVALENTS`] → a known look-alike from [`ALIASES`] that is installed (or, off Windows, its
+//! equivalent) → for a Chinese, Japanese or Korean font, one with its letters (`cjkfonts`) → an
+//! installed face of the same width class (a "Narrow" name gets a condensed face) → the generic
+//! sans-serif face.
 //! `FontDb::resolve` in `text.rs` runs it; this module holds the data and the name rules, so they
 //! can be tested without fonts.
 
@@ -201,9 +203,14 @@ pub const EQUIVALENTS: &[(&str, &[&str])] = &[
 /// "AvantGarde Bk BT" finds the "AvantGarde" entry.
 const TRAILING: &[&str] = &["bt", "mt", "itc", "bk", "md", "book", "medium", "roman", "regular", "normal", "light", "lt", "demi", "bold", "italic"];
 
-/// The name without case, spaces or punctuation.
+/// The name without case, spaces or punctuation, and with full-width letters ("ＭＳ 明朝") as
+/// plain ones.
 pub fn squeeze(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+    let plain = |c: char| match c as u32 {
+        u @ 0xFF01..=0xFF5E => char::from_u32(u - 0xFEE0).unwrap_or(c),
+        _ => c,
+    };
+    s.chars().map(plain).filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
 }
 
 /// A font name as Windows lists it: without the spaces or NULs a file may pad it with, and
@@ -267,8 +274,10 @@ pub enum Width {
 }
 
 /// The width a font name asks for: "Narrow", "Condensed", "Compressed" (or the short "Cond",
-/// "Cn") make it condensed; "Extended", "Expanded" or "Wide" make it expanded.
+/// "Cn") make it condensed; "Extended", "Expanded" or "Wide" make it expanded. The region at the
+/// end of an East Asian font's name ("Source Han Serif CN") isn't a width.
 pub fn width_hint(name: &str) -> Width {
+    let name = crate::cjkfonts::without_region(name);
     let s = squeeze(name);
     let words: Vec<String> = name.split(|c: char| !c.is_alphanumeric()).map(|w| w.to_lowercase()).collect();
     if ["narrow", "condensed", "compressed", "condblack", "condlight"].iter().any(|w| s.contains(w)) || words.iter().any(|w| matches!(w.as_str(), "cond" | "cn" | "bkcn" | "comp")) {
@@ -287,6 +296,8 @@ pub enum How {
     Installed,
     /// A look-alike from [`ALIASES`].
     Alias,
+    /// A font with the Chinese, Japanese or Korean letters its name says it has (`cjkfonts`).
+    Letters,
     /// An installed face of the width its name asks for.
     Width,
     /// The generic sans-serif face.
@@ -375,8 +386,99 @@ mod tests {
         assert!(equivalents("Switzerland").is_empty());
     }
 
-    /// Selawik, bundled with the app: a real font to give made-up family names.
-    const FONT: &[u8] = include_bytes!("../../anyvector/assets/fonts/selawk.ttf");
+    use crate::fontnames::made_up::{self, windows, FONT};
+
+    /// A database of these font files.
+    fn files(fonts: Vec<Vec<u8>>, sans: &str) -> crate::text::FontDb {
+        let mut db = fontdb::Database::new();
+        for data in fonts {
+            db.load_font_data(data);
+        }
+        db.set_sans_serif_family(sans);
+        crate::text::FontDb::with_equivalents(db, false)
+    }
+
+    /// #191: Source Han Serif CN is "思源宋体 CN" where Windows is in Chinese, and that is the
+    /// name a CorelDRAW file made there has. Every name of the font finds it, however it is spaced.
+    #[test]
+    fn a_font_is_found_by_its_chinese_names() {
+        let db = files(vec![FONT.to_vec(), made_up::source_han_serif_cn(false), made_up::source_han_serif_cn(true)], "Selawik");
+        let ps = |name: &str| db.query(name, false, false).and_then(|id| db.db.face(id)).map(|f| f.post_script_name.clone()).unwrap();
+        for name in ["思源宋体 CN", "思源宋体CN", "思源宋体\u{3000}ＣＮ", "思源宋体 cn", "Source Han Serif CN", "SourceHanSerifCN", "source_han_serif_cn", "SourceHanSerifCN-Regular"] {
+            assert_eq!(db.resolve(name).how, How::Installed, "{name}");
+            assert_eq!(db.substitute(name), None, "{name}");
+            assert_eq!(ps(name), "SourceHanSerifCN-Regular", "{name}");
+        }
+        // the heavy weight, a family of its own on Windows
+        for name in ["思源宋体 CN Heavy", "思源宋体CN Heavy", "Source Han Serif CN Heavy", "SourceHanSerifCN-Heavy"] {
+            assert_eq!(db.substitute(name), None, "{name}");
+            assert_eq!(ps(name), "SourceHanSerifCN-Heavy", "{name}");
+        }
+        assert_eq!(db.resolve("思源宋体 TW").how, How::Alias, "the same family for another region stands in");
+    }
+
+    /// The font lists offer a family, and the weights Windows lists as families of their own, in
+    /// English, and find them by their other names.
+    #[test]
+    fn the_font_list_has_every_family_and_its_other_names() {
+        let widths = made_up::font(&[windows(0x409, 1, "Selawik Narrow"), windows(0x409, 6, "Selawik-Narrow"), windows(0x409, 16, "Selawik"), windows(0x409, 17, "Narrow")]);
+        let chinese = made_up::font(&[windows(0x804, 1, "汉仪旗黑"), windows(0x804, 6, "HYQiHei")]);
+        let db = files(vec![made_up::source_han_serif_cn(true), FONT.to_vec(), widths, made_up::source_han_serif_cn(false), chinese], "Selawik");
+        let list: Vec<(String, Vec<String>)> = db.font_list().iter().map(|f| (f.name.clone(), f.also.clone())).collect();
+        let row = |name: &str, also: &[&str]| (name.to_string(), also.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            list,
+            [row("Selawik", &[]), row("Selawik Narrow", &[]), row("Source Han Serif CN", &["思源宋体 CN"]), row("Source Han Serif CN Heavy", &["思源宋体 CN Heavy"]), row("汉仪旗黑", &[])]
+        );
+        // and each is installed under that name
+        for (name, _) in &list {
+            assert_eq!(db.substitute(name), None, "{name}");
+        }
+    }
+
+    /// Names in the records fontdb doesn't read: a code page, the Macintosh's.
+    #[test]
+    fn a_font_is_found_by_names_in_old_records() {
+        let gbk = |s: &str| encoding_rs::GBK.encode(s).0.into_owned();
+        let font = made_up::font(&[windows(0x409, 1, "FZShuTi"), windows(0x409, 6, "FZSTK"), (1, 25, 33, 1, gbk("方正舒体"))]);
+        let db = files(vec![FONT.to_vec(), font], "Selawik");
+        let r = db.resolve("方正舒体");
+        assert_eq!((r.family.as_str(), r.how), ("FZShuTi", How::Installed));
+    }
+
+    /// #191: a missing Chinese, Japanese or Korean font shows in one with its letters, serif or
+    /// not as it is, never in a condensed Latin face.
+    #[test]
+    fn a_missing_east_asian_font_shows_in_one_with_its_letters() {
+        let fonts = ["Arial", "Arial Narrow", "Impact", "SimSun", "Microsoft YaHei", "Microsoft JhengHei", "PMingLiU", "Yu Gothic", "Yu Mincho", "Malgun Gothic", "Batang"];
+        let db = made_up(&fonts, "Arial", false);
+        for (missing, shown) in [
+            ("思源宋体 CN", "SimSun"),
+            ("Source Han Serif CN", "SimSun"),
+            ("思源黑体 CN", "Microsoft YaHei"),
+            ("方正兰亭黑简体", "Microsoft YaHei"),
+            ("Noto Serif TC", "PMingLiU"),
+            ("思源黑體 TW", "Microsoft JhengHei"),
+            ("小塚明朝 Pro R", "Yu Mincho"),
+            ("ヒラギノ角ゴ ProN", "Yu Gothic"),
+            ("Noto Serif KR", "Batang"),
+            ("나눔고딕", "Malgun Gothic"),
+        ] {
+            let r = db.resolve(missing);
+            assert_eq!((r.family.as_str(), r.how), (shown, How::Letters), "{missing}");
+        }
+        // without a serif font of the language, its sans one; without either, another East Asian font
+        assert_eq!(made_up(&["Arial", "Microsoft JhengHei", "SimSun"], "Arial", false).resolve("Noto Serif TC").family, "Microsoft JhengHei");
+        assert_eq!(made_up(&["Arial", "Yu Gothic"], "Arial", false).resolve("思源宋体 CN").family, "Yu Gothic");
+        // and with none at all the usual one, not a condensed face for the "CN"
+        let r = made_up(&["Arial", "Arial Narrow", "Impact"], "Arial", false).resolve("思源宋体 CN");
+        assert_eq!((r.family.as_str(), r.how), ("Arial", How::Fallback));
+        // the same family for another region is the nearest
+        assert_eq!(made_up(&["Arial", "SimSun", "Source Han Serif SC"], "Arial", false).resolve("Source Han Serif CN").family, "Source Han Serif SC");
+        // Latin fonts keep their own rules
+        assert_eq!(db.resolve("Imaginary Condensed").family, "Arial Narrow");
+        assert_eq!(db.resolve("No Such Font").family, "Arial");
+    }
 
     /// Fonts that go by `families` (each is Selawik underneath), with `sans` the sans-serif family.
     fn made_up(families: &[&str], sans: &str, equivalents: bool) -> crate::text::FontDb {
@@ -471,6 +573,12 @@ mod tests {
         assert_eq!(width_hint("Bedrock"), Width::Normal);
         assert_eq!(width_hint("Second"), Width::Normal);
         assert_eq!(width_hint("Arial"), Width::Normal);
+        // #191: a region at the end, in capitals, isn't "Condensed"
+        for name in ["思源宋体 CN", "Source Han Serif CN", "Foo CN", "Foo TC", "Foo SC", "Foo JP", "Foo KR", "Foo HK", "思源宋体 CN Heavy", "思源黑体CN"] {
+            assert_eq!(width_hint(name), Width::Normal, "{name}");
+        }
+        assert_eq!(width_hint("Univers Cn"), Width::Condensed);
+        assert_eq!(width_hint("Source Han Sans Condensed CN"), Width::Condensed);
     }
 
     /// Whether the installed fonts have a condensed upright face.
@@ -622,6 +730,23 @@ mod tests {
         // plain Arial stays the regular width
         let face = db.query("Arial", false, false).and_then(|id| db.db.face(id)).unwrap();
         assert_eq!(face.stretch, fontdb::Stretch::Normal);
+    }
+
+    /// Every family of this computer is in the font list, and every name of the list is installed.
+    #[test]
+    fn the_font_list_has_the_installed_fonts() {
+        let db = crate::text::fonts().lock();
+        let list = db.font_list();
+        for family in db.families() {
+            assert!(list.iter().any(|f| f.name.eq_ignore_ascii_case(family)), "{family}");
+        }
+        assert!(list.windows(2).all(|w| w[0].name.to_lowercase() < w[1].name.to_lowercase()));
+        for f in list.iter() {
+            assert_eq!(db.substitute(&f.name), None, "{}", f.name);
+        }
+        if db.resolve("Arial Narrow").how == How::Installed {
+            assert!(list.iter().any(|f| f.name == "Arial Narrow"), "a width Windows lists on its own");
+        }
     }
 
     #[test]

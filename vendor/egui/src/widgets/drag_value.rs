@@ -534,7 +534,7 @@ impl Widget for DragValue<'_> {
             // Ignore the text if the value was changed by something else while we were editing it,
             // or we would revert that change.
             if let Some(value_text) = edit_state
-                .filter(|edit_state| edit_state.value == old_value)
+                .filter(|edit_state| same_value(edit_state.value, old_value))
                 .map(|edit_state| edit_state.text)
             {
                 // We were editing the value as text last frame, but lost focus.
@@ -553,7 +553,7 @@ impl Widget for DragValue<'_> {
             // something else in the meantime, in which case the text is stale.
             let mut value_text = ui
                 .data_mut(|data| data.remove_temp::<EditState>(id))
-                .filter(|edit_state| edit_state.value == old_value)
+                .filter(|edit_state| same_value(edit_state.value, old_value))
                 .map_or_else(|| value_text.clone(), |edit_state| edit_state.text);
             let mut response = ui.add(
                 TextEdit::singleline(&mut value_text)
@@ -742,6 +742,12 @@ fn parse(custom_parser: Option<&NumParser<'_>>, value_text: &str) -> Option<f64>
     }
 }
 
+/// AnyVector: a value kept in another unit (typed in millimeters, stored in points) comes back a rounding error away
+/// from the one typed. That is not a change by something else, for which the text would be dropped.
+fn same_value(a: f64, b: f64) -> bool {
+    a == b || (a - b).abs() <= 1e-6 * a.abs().max(b.abs())
+}
+
 /// The default egui parser of numbers.
 ///
 /// It ignored whitespaces anywhere in the input, and treats the special minus character (U+2212) as a normal minus.
@@ -754,7 +760,17 @@ fn default_parser(text: &str) -> Option<f64> {
         .map(|c| if c == '−' { '-' } else { c })
         .collect();
 
-    text.parse().ok()
+    text.parse().ok().or_else(|| decimal_comma(&text)?.parse().ok())
+}
+
+/// AnyVector: a number written with a decimal comma ("7,5", "1.234,5"), with a point.
+fn decimal_comma(text: &str) -> Option<String> {
+    let (whole, decimals) = text.rsplit_once(',')?;
+    if decimals.contains('.') {
+        // "1,234.5": the commas are the thousands separators
+        return Some(text.replace(',', ""));
+    }
+    (!whole.contains(',')).then(|| format!("{}.{decimals}", whole.replace('.', "")))
 }
 
 /// Clamp the given value with careful handling of negative zero, and other corner cases.

@@ -24,19 +24,20 @@
 //!
 //! What a CMX file cannot hold is converted to what it can: text and dimension labels become
 //! curves, effects (blends, contours, extrusions, block shadows, PowerClips, symbols, tables)
-//! become the curves they draw, pattern and mesh fills their main color. Bitmaps, raster
-//! effects (drop shadows, lenses, bevels) and transparency are left out; [`export`] says which
-//! of these the drawing had, one line each, in English (keys of the app's translation file).
+//! become the curves they draw, pattern and mesh fills their main color, brush strokes plain
+//! outlines; round, conical and square fountain fills don't stretch with their shape. Bitmaps,
+//! raster effects (drop shadows, lenses, bevels) and transparency are left out; [`export`] says
+//! which of these the drawing had, one line each, in English (keys of the app's translation file).
 
-use crate::flat::{FlatOptions, Flattener, Paint, Prim, StrokeStyle};
-use crate::{IoError, Result};
+use crate::flat::{FlatOptions, Flattener, Paint, Prim};
+use crate::{cmx_split, IoError, Result};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape, Vec2};
 use std::path::Path;
 use vector_core::color::Color;
 use vector_core::document::Document;
 use vector_core::geom;
 use vector_core::object::{ObjKind, Object};
-use vector_core::style::{Fill, Gradient, GradientKind, LineCap, LineJoin, Outline, OutlinePosition, Transparency};
+use vector_core::style::{Fill, Gradient, GradientKind, LineCap, LineJoin, MergeMode, Outline, OutlinePosition, SpreadMode, Transparency, WidthProfile};
 
 /// File units per point (a 254000th of an inch).
 pub const UNITS_PER_POINT: f64 = 254_000.0 / 72.0;
@@ -50,10 +51,13 @@ pub struct CmxOptions {
 
 /// What a CMX copy changes or leaves out, one line each.
 pub const NOTE_TEXT: &str = "Text was converted to curves.";
+pub const NOTE_EFFECTS: &str = "Effects were converted to curves.";
 pub const NOTE_BITMAPS: &str = "Bitmaps were left out.";
 pub const NOTE_RASTER_EFFECTS: &str = "Drop shadows, lenses and bevels were left out.";
 pub const NOTE_TRANSPARENCY: &str = "Transparency was left out.";
 pub const NOTE_FILLS: &str = "Pattern, texture and mesh fills were replaced by their main color.";
+pub const NOTE_FOUNTAINS: &str = "Elliptical, conical and rectangular fountain fills may look different.";
+pub const NOTE_BRUSH: &str = "Painterly brush strokes were replaced by plain outlines.";
 pub const NOTE_HIDDEN: &str = "Hidden layers and objects were left out.";
 
 /// Write a CMX copy of `doc` to `path`; returns what the copy changes or leaves out (see the
@@ -70,15 +74,25 @@ pub fn to_bytes(doc: &Document, opts: &CmxOptions) -> Result<(Vec<u8>, Vec<Strin
     if pages.is_empty() {
         return Err(IoError::Format("the drawing has no pages".into()));
     }
-    let mut b = Builder { doc, tables: Tables::new(), notes: Notes::default(), to_file: Affine::IDENTITY };
+    let mut b = Builder::new(doc);
     let built: Vec<PageItems> = pages.iter().map(|p| b.page(*p)).collect();
     let bytes = write_file(&built, &b.tables);
     let n = &b.notes;
-    let notes = [(n.text, NOTE_TEXT), (n.bitmaps, NOTE_BITMAPS), (n.raster_effects, NOTE_RASTER_EFFECTS), (n.transparency, NOTE_TRANSPARENCY), (n.fills, NOTE_FILLS), (n.hidden, NOTE_HIDDEN)]
-        .into_iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, s)| s.to_string())
-        .collect();
+    let notes = [
+        (n.text, NOTE_TEXT),
+        (n.effects, NOTE_EFFECTS),
+        (n.bitmaps, NOTE_BITMAPS),
+        (n.raster_effects, NOTE_RASTER_EFFECTS),
+        (n.transparency, NOTE_TRANSPARENCY),
+        (n.fills, NOTE_FILLS),
+        (n.fountains, NOTE_FOUNTAINS),
+        (n.brush, NOTE_BRUSH),
+        (n.hidden, NOTE_HIDDEN),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, s)| s.to_string())
+    .collect();
     Ok((bytes, notes))
 }
 
@@ -179,12 +193,11 @@ impl Tables {
         Self::index(&mut self.colors, ColorRec::of(c))
     }
 
-    /// The outline record of a pen: `width` in points, `dash` in multiples of the width, `nib`
-    /// the calligraphic stretch (percent) and angle (degrees).
+    /// The outline record of a pen: `width` in points, `dash` in multiples of the width (see
+    /// [`dash_multiples`]), `nib` the calligraphic stretch (percent) and angle (degrees).
     #[allow(clippy::too_many_arguments)]
     fn outline(&mut self, color: Color, width: f64, cap: LineCap, join: LineJoin, dash: &[f64], behind: bool, scaled: bool, nib: (f64, f64)) -> u16 {
-        // CorelDRAW's thinnest outline (a hairline) is about a fifth of a point
-        let w = (width.max(0.216) * UNITS_PER_POINT).round().min(i32::MAX as f64) as i32;
+        let w = (width.max(HAIRLINE) * UNITS_PER_POINT).round().min(i32::MAX as f64) as i32;
         let (stretch, angle) = nib;
         let (aspect, angle) = if stretch > 0.0 && stretch < 99.5 { (stretch.round() as u16, (angle * 1e6).round() as i32) } else { (100, 0) };
         let pen = Self::index(&mut self.pens, (w, aspect, angle));
@@ -217,10 +230,13 @@ impl Tables {
 #[derive(Default)]
 struct Notes {
     text: bool,
+    effects: bool,
     bitmaps: bool,
     raster_effects: bool,
     transparency: bool,
     fills: bool,
+    fountains: bool,
+    brush: bool,
     hidden: bool,
 }
 
@@ -230,6 +246,7 @@ struct Builder<'a> {
     notes: Notes,
     /// Page points to file units, for the page being built.
     to_file: Affine,
+    even_odd: cmx_split::EvenOdd,
 }
 
 /// The most points one curve instruction holds (its point list is a tagged field of at most
@@ -237,6 +254,10 @@ struct Builder<'a> {
 const MAX_POINTS: usize = 7000;
 
 impl<'a> Builder<'a> {
+    fn new(doc: &'a Document) -> Self {
+        Builder { doc, tables: Tables::new(), notes: Notes::default(), to_file: Affine::IDENTITY, even_odd: Default::default() }
+    }
+
     fn page(&mut self, page: usize) -> PageItems {
         let doc = self.doc;
         let pg = &doc.pages[page];
@@ -253,8 +274,7 @@ impl<'a> Builder<'a> {
             if layers.is_empty() {
                 if let Some(bg) = pg.background {
                     // the page's background color: a rectangle under everything
-                    let fill = Some(CmxFill::Solid(self.tables.color(bg)));
-                    items.extend(self.curves(self.to_file * pg.rect().to_path(0.1), fill, None, 0.0));
+                    items.extend(self.curves(self.to_file * pg.rect().to_path(0.1), Some((&Fill::Solid(bg), Affine::IDENTITY)), None, 0.0));
                 }
             }
             for o in &l.objects {
@@ -274,12 +294,9 @@ impl<'a> Builder<'a> {
             self.notes.hidden = true;
             return;
         }
-        if !matches!(o.style.transparency, Transparency::None) && !matches!(o.style.transparency, Transparency::Uniform(t) if t <= 0.0) {
-            self.notes.transparency = true;
-        }
         let o = self.vector_only(o);
         let e = &o.effects;
-        let drawn_by_effect = e.block_shadow.is_some() || e.extrude.is_some() || e.contour.is_some() || e.warps_geometry();
+        let drawn_by_effect = e.block_shadow.is_some() || e.extrude.is_some() || e.contour.is_some() || e.distort.is_some() || e.envelope.is_some();
         if let (ObjKind::Group(kids), false) = (&o.kind, drawn_by_effect) {
             let mut items = vec![];
             for k in kids {
@@ -293,7 +310,7 @@ impl<'a> Builder<'a> {
             return;
         }
         // everything else as the curves it draws
-        let opts = FlatOptions { raster_dpi: 150.0, conical_gradients: true, repeat_gradients: true, gradient_alpha: true, printing: false, text_as_text: false };
+        let opts = FlatOptions { raster_dpi: 150.0, conical_gradients: true, repeat_gradients: true, any_fountain: true, gradient_alpha: true, printing: false, text_as_text: false };
         let mut f = Flattener::new(self.doc, opts);
         f.object(&o);
         let mut text = false;
@@ -307,13 +324,17 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The object without what a CMX file cannot hold: raster effects, transparency, and
-    /// fills other than uniform and fountain fills (replaced by their main color).
+    /// The object without what a CMX file cannot hold: raster effects, transparency, brush
+    /// strokes, and fills other than uniform and fountain fills (replaced by their main color).
     fn vector_only(&mut self, o: &Object) -> Object {
         let mut c = o.clone();
         let (mut raster, mut fills, mut bitmaps, mut hidden) = (false, false, false, false);
+        let (mut effects, mut transparency, mut brush) = (false, false, false);
         c.walk_mut(&mut |x| {
+            let opaque = matches!(x.style.transparency, Transparency::None) || matches!(x.style.transparency, Transparency::Uniform(t) if t <= 0.0);
+            transparency |= x.style.merge != MergeMode::Normal || !opaque;
             let e = &mut x.effects;
+            effects |= e.block_shadow.is_some() || e.extrude.is_some() || e.contour.is_some() || e.warps_geometry() || matches!(x.kind, ObjKind::PowerClip { .. } | ObjKind::Blend(_));
             raster |= e.drop_shadow.is_some() || e.inner_shadow.is_some() || e.lens.is_some() || !e.bitmap.is_empty() || e.bevel.is_some();
             e.drop_shadow = None;
             e.inner_shadow = None;
@@ -329,16 +350,11 @@ impl<'a> Builder<'a> {
                         None => Fill::None,
                     };
                 }
-                Fill::Gradient(g) if g.steps > 0 || g.accel != 0.0 || g.blend != 0 || g.smooth => {
-                    // as the plain fountain fill: smooth, even, straight between the colors
-                    let mut g = g.clone();
-                    g.steps = 0;
-                    g.accel = 0.0;
-                    g.blend = 0;
-                    g.smooth = false;
-                    x.style.fill = Fill::Gradient(g);
-                }
                 _ => {}
+            }
+            if matches!(x.style.outline.profile, Some(WidthProfile::Painterly { .. })) {
+                brush |= x.style.outline.is_visible();
+                x.style.outline.profile = None;
             }
             bitmaps |= matches!(x.kind, ObjKind::Image(_));
             hidden |= !x.visible;
@@ -347,6 +363,9 @@ impl<'a> Builder<'a> {
         self.notes.fills |= fills;
         self.notes.bitmaps |= bitmaps;
         self.notes.hidden |= hidden;
+        self.notes.effects |= effects;
+        self.notes.transparency |= transparency;
+        self.notes.brush |= brush;
         c
     }
 
@@ -369,17 +388,19 @@ impl<'a> Builder<'a> {
         if path.elements().is_empty() {
             return Some(vec![]);
         }
-        let fill_ok = o.is_closed_shape() || matches!(o.kind, ObjKind::Path(_));
+        let fill = (o.is_closed_shape() || matches!(o.kind, ObjKind::Path(_))) && o.style.fill != Fill::None;
+        // a fill the even-odd rule would show with holes, or one in pieces over its outline
+        if fill && ((!o.style.even_odd && geom::fill_rules_differ(&path)) || (visible && ol.behind_fill && points(&path).0.len() > MAX_POINTS)) {
+            return None;
+        }
         let space = vector_render::Renderer::fill_space(o, &path);
-        let file_path = self.to_file * path;
-        let fill = if fill_ok { self.fill(&o.style.fill, space, &file_path) } else { None };
         let outline = visible.then(|| self.outline_of(ol));
-        Some(self.curves(file_path, fill, outline, if visible { ol.width } else { 0.0 }))
+        Some(self.curves(self.to_file * path, fill.then_some((&o.style.fill, space)), outline, if visible { ol.width } else { 0.0 }))
     }
 
     fn outline_of(&mut self, ol: &Outline) -> u16 {
         let color = ol.color.unwrap_or(Color::BLACK);
-        self.tables.outline(color, ol.width, ol.cap, ol.join, &ol.dash, ol.behind_fill, ol.scale_with_object, (ol.stretch, ol.nib_angle))
+        self.tables.outline(color, ol.width, ol.cap, ol.join, &dash_multiples(ol.width, &ol.dash_lengths()), ol.behind_fill, ol.scale_with_object, (ol.stretch, ol.nib_angle))
     }
 
     /// The primitives an object draws, as curves; clipped primitives are cut to their clip.
@@ -389,25 +410,25 @@ impl<'a> Builder<'a> {
         for p in prims {
             match p {
                 Prim::Fill { path, paint, even_odd } => {
-                    let file_path = self.to_file * clip(path, &clips, even_odd);
-                    let fill = match paint {
-                        Paint::Solid(c) => Some(CmxFill::Solid(self.tables.color(c))),
-                        Paint::Gradient(g, space) => self.fill(&Fill::Gradient(g), space, &file_path),
+                    let path = if even_odd { path } else { self.even_odd.path(&path) };
+                    let file_path = self.to_file * clip(path, &clips, true);
+                    let (fill, space) = match paint {
+                        Paint::Solid(c) => (Fill::Solid(c), Affine::IDENTITY),
+                        Paint::Gradient(g, space) => (Fill::Gradient(g), space),
                     };
-                    out.extend(self.curves(file_path, fill, None, 0.0));
+                    out.extend(self.curves(file_path, Some((&fill, space)), None, 0.0));
                 }
                 Prim::Stroke { path, color, style } => {
                     if clips.is_empty() {
-                        let outline = self.tables.outline(color, style.width, style.cap, style.join, &dash_multiples(&style), false, false, (100.0, 0.0));
+                        let outline = self.tables.outline(color, style.width, style.cap, style.join, &dash_multiples(style.width, &style.dash), false, false, (100.0, 0.0));
                         out.extend(self.curves(self.to_file * path, None, Some(outline), style.width));
                     } else {
                         // a clipped outline: the part of its area inside the clip
-                        let area = geom::stroke_to_path(&path, style.width, join(style.join), cap(style.cap), &dash_multiples(&style));
-                        let fill = Some(CmxFill::Solid(self.tables.color(color)));
-                        out.extend(self.curves(self.to_file * clip(area, &clips, false), fill, None, 0.0));
+                        let area = clip(self.even_odd.path(&style.area(&path, style.width)), &clips, true);
+                        out.extend(self.curves(self.to_file * area, Some((&Fill::Solid(color), Affine::IDENTITY)), None, 0.0));
                     }
                 }
-                Prim::BeginClip { path } => clips.push(path),
+                Prim::BeginClip { path } => clips.push(self.even_odd.path(&path)),
                 Prim::EndClip => {
                     clips.pop();
                 }
@@ -421,42 +442,29 @@ impl<'a> Builder<'a> {
     }
 
     /// One curve instruction for a path (file units), or several in a group when it has more
-    /// points than one instruction holds; `width` is the outline's width in points.
-    fn curves(&mut self, path: BezPath, fill: Option<CmxFill>, outline: Option<u16>, width: f64) -> Vec<Item> {
+    /// points than one instruction holds. The fill comes with its fill space (unit square to page
+    /// points); `width` is the outline's width in points.
+    fn curves(&mut self, path: BezPath, fill: Option<(&Fill, Affine)>, outline: Option<u16>, width: f64) -> Vec<Item> {
         if path.elements().len() < 2 || (fill.is_none() && outline.is_none()) {
             return vec![];
         }
-        let pad = if outline.is_some() { width.max(0.216) * UNITS_PER_POINT / 2.0 } else { 0.0 };
-        let mk = |p: BezPath| {
-            let bbox = p.bounding_box().inflate(pad, pad);
-            Item::Curve { path: p, fill: fill.clone(), outline, bbox }
-        };
-        if points(&path).0.len() <= MAX_POINTS {
-            return vec![mk(path)];
-        }
-        // split at subpaths, and very long subpaths into pieces
-        let mut parts = vec![];
-        let mut cur = BezPath::new();
-        let mut count = 0;
-        for el in path.elements() {
-            let n = match el {
-                PathEl::CurveTo(..) | PathEl::QuadTo(..) => 3,
-                _ => 1,
-            };
-            if count + n > MAX_POINTS - 1 && cur.elements().len() > 1 {
-                let last = cur.elements().last().and_then(|e| e.end_point());
-                parts.push(std::mem::take(&mut cur));
-                count = 0;
-                if let (false, Some(p)) = (matches!(el, PathEl::MoveTo(_)), last) {
-                    cur.move_to(p);
-                    count = 1;
-                }
+        let pad = width.max(HAIRLINE) * UNITS_PER_POINT / 2.0;
+        // a hundredth of a millimeter: the pieces of a cut fill lap over each other by that much
+        let parts = cmx_split::split(path, MAX_POINTS, fill.is_some(), outline.is_some(), 0.03 * UNITS_PER_POINT);
+        let mut items = vec![];
+        for p in parts {
+            let bounds = p.path.bounding_box();
+            // CorelDRAW spans a fountain fill over the curve that has it, so each part has its own
+            let fill = fill.filter(|_| p.fill).and_then(|(f, space)| self.fill(f, space, &p.path));
+            let outline = outline.filter(|_| p.outline);
+            if p.path.elements().len() > 1 && (fill.is_some() || outline.is_some()) {
+                let bbox = if outline.is_some() { bounds.inflate(pad, pad) } else { bounds };
+                items.push(Item::Curve { path: p.path, fill, outline, bbox });
             }
-            cur.push(*el);
-            count += n;
         }
-        parts.push(cur);
-        let items: Vec<Item> = parts.into_iter().filter(|p| p.elements().len() > 1).map(mk).collect();
+        if items.len() < 2 {
+            return items;
+        }
         let bbox = union(&items);
         vec![Item::Group { items, bbox }]
     }
@@ -467,65 +475,138 @@ impl<'a> Builder<'a> {
         match f {
             Fill::None => None,
             Fill::Solid(c) => Some(CmxFill::Solid(self.tables.color(*c))),
-            Fill::Gradient(g) => Some(self.fountain(g, self.to_file * space, file_path.bounding_box())),
+            Fill::Gradient(g) => {
+                let (g, space) = g.placed(space);
+                Some(self.fountain(&g, self.to_file * space, file_path.bounding_box()))
+            }
             Fill::Pattern(_) | Fill::Mesh(_) => f.main_color().map(|c| CmxFill::Solid(self.tables.color(c))),
         }
     }
 
-    /// A fountain fill from a gradient: `space` takes its unit square to file units, `bounds`
-    /// is the box of the filled shape. CorelDRAW spans a linear fill across the box in its
-    /// direction, and a radial or square fill from the box's edge (`max(w, h) / 2` from its
-    /// center) to its center, so the stops move to where the gradient puts its colors.
+    /// A fountain fill from a gradient (see [`fountain`]).
     fn fountain(&mut self, g: &Gradient, space: Affine, bounds: Rect) -> CmxFill {
-        let stops = g.sorted_stops();
-        let (w, h) = (bounds.width().max(1.0), bounds.height().max(1.0));
-        let c = bounds.center();
-        let start = space * g.start;
-        let v = space * g.end - start;
-        let len = v.hypot();
-        let d = if len > 1e-9 { v / len } else { Vec2::new(1.0, 0.0) };
-        let (kind, angle, center, ts): (u16, f64, Point, Vec<f64>) = match g.kind {
-            GradientKind::Linear => {
-                let half = ((w * d.x.abs() + h * d.y.abs()) / 2.0).max(1e-9);
-                let a = (start - c).dot(d) + half;
-                (0, d.y.atan2(d.x).to_degrees(), c, stops.iter().map(|s| (a + s.pos * len) / (2.0 * half)).collect())
-            }
-            // CorelDRAW's conical fill starts opposite its angle
-            GradientKind::Conical => (2, (-d.y).atan2(-d.x).to_degrees(), start, stops.iter().map(|s| s.pos).collect()),
-            GradientKind::Elliptical | GradientKind::Rectangular => {
-                let reach = w.max(h) / 2.0;
-                // from the edge (0) to the center (1)
-                let ts = stops.iter().map(|s| 1.0 - s.pos * len / reach).collect();
-                (if g.kind == GradientKind::Elliptical { 1 } else { 3 }, d.y.atan2(d.x).to_degrees(), start, ts)
-            }
-        };
-        let mut placed: Vec<(f64, Color)> = ts.into_iter().zip(stops.iter().map(|s| s.color)).collect();
-        placed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        let stops = fit_stops(&placed).into_iter().map(|(t, col)| (self.tables.color(col), (t * 100.0).round().clamp(0.0, 100.0) as u16)).collect();
-        let pct = |v: f64| (v * 100.0).round().clamp(-100.0, 100.0) as i32;
-        let angle = if angle.abs() < 1e-9 { 0.0 } else { angle };
-        CmxFill::Fountain { kind, angle, cx: pct((center.x - c.x) / w), cy: pct((center.y - c.y) / h), stops }
+        let f = fountain(g, space, bounds, false);
+        self.notes.fountains |= f.approximate;
+        let stops = f.stops.iter().map(|(at, col)| (self.tables.color(*col), *at)).collect();
+        CmxFill::Fountain { kind: f.kind, angle: f.angle, cx: f.cx.round() as i32, cy: f.cy.round() as i32, stops }
     }
 }
 
-/// Stops placed anywhere (sorted by position), cut to 0..1 with a stop at each end.
-fn fit_stops(placed: &[(f64, Color)]) -> Vec<(f64, Color)> {
-    let at = |t: f64| -> Color {
-        if t <= placed[0].0 {
-            return placed[0].1;
-        }
-        for w in placed.windows(2) {
-            if t <= w[1].0 {
-                let span = (w[1].0 - w[0].0).max(1e-9);
-                return Color::lerp(w[0].1, w[1].1, ((t - w[0].0) / span).clamp(0.0, 1.0));
-            }
-        }
-        placed[placed.len() - 1].1
+/// A fountain fill as CorelDRAW has it: its type (0 linear, 1 radial, 2 conical, 3 square), angle
+/// (degrees), the center's offset from the box's center (percent of its size), the part of its way
+/// that the colors take (the rest is its edge pad), its stops (positions in percent), and whether
+/// CorelDRAW draws it differently.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Fountain {
+    pub kind: u16,
+    pub angle: f64,
+    pub cx: f64,
+    pub cy: f64,
+    pub part: f64,
+    pub stops: Vec<(u16, Color)>,
+    pub approximate: bool,
+}
+
+/// CorelDRAW's fountain fill for a gradient. `space` takes the unit square of the fill to the place of
+/// `bounds`, the box of the shape it fills.
+///
+/// CorelDRAW spans a linear fill across the box in its direction, and the others from the point of the
+/// box farthest from their center to the center. A gradient that covers less keeps its stops with `pad`,
+/// where the file can say so; else the stops move to where the gradient puts its colors, those of a
+/// repeated or mirrored gradient included. The angle is one on the page: the way the colors change
+/// there, which is not the way from start to end where the box stretches the gradient.
+pub(crate) fn fountain(g: &Gradient, space: Affine, bounds: Rect, pad: bool) -> Fountain {
+    let stops = plain_stops(g);
+    let mut approximate = false;
+    let over = |lo: f64, hi: f64| -> Vec<(f64, Color)> { crate::emf::expand_stops(&stops, g.spread, lo, hi).into_iter().map(|(t, c)| (t as f64, c)).collect() };
+    let (w, h) = (bounds.width().max(1.0), bounds.height().max(1.0));
+    let c = bounds.center();
+    let start = space * g.start;
+    let v = space * g.end - start;
+    let len = v.hypot().max(1e-6);
+    let d = if len > 1e-6 { v / len } else { Vec2::new(1.0, 0.0) };
+    // where the box ends, seen from the center of a radial or square fill: its farthest corner, or the
+    // side of the square through that corner
+    let far = Vec2::new((start - c).x.abs() + w / 2.0, (start - c).y.abs() + h / 2.0);
+    let reach = if g.kind == GradientKind::Rectangular { far.dot(Vec2::new(d.x.abs(), d.y.abs())).max(far.dot(Vec2::new(d.y.abs(), d.x.abs()))) } else { far.hypot() };
+    if g.kind != GradientKind::Linear {
+        // CorelDRAW doesn't stretch these with the box, and keeps their center near it
+        let [xx, xy, yx, yy, ..] = space.as_coeffs();
+        approximate = xx * xx + xy * xy + yx * yx + yy * yy > 2.0005 * (xx * yy - xy * yx).abs() || far.x > 1.5 * w || far.y > 1.5 * h;
+    }
+    let mut part = 1.0;
+    let mut padded = |p: f64| {
+        let fits = pad && g.spread == SpreadMode::Pad && (0.02..1.0 + 1e-9).contains(&p);
+        part = if fits { p.min(1.0) } else { 1.0 };
+        fits
     };
-    let mut out = vec![(0.0, at(0.0))];
-    // stops are written in whole percents: one that rounds onto an end is that end
-    out.extend(placed.iter().filter(|(t, _)| *t >= 0.005 && *t < 0.995).copied());
-    out.push((1.0, at(1.0)));
+    let (kind, angle, center, placed): (u16, f64, Point, Vec<(f64, Color)>) = match g.kind {
+        GradientKind::Linear => {
+            let (dir, back) = (g.end - g.start, space.inverse());
+            let len2 = dir.hypot2();
+            let [xx, xy, yx, yy, ..] = back.as_coeffs();
+            let rate = if len2 > 1e-12 { Vec2::new(xx * dir.x + xy * dir.y, yx * dir.x + yy * dir.y) / len2 } else { Vec2::ZERO };
+            // where the gradient is at the box's center; one without a length shows its last color
+            let mid = if len2 > 1e-12 { (back * c - g.start).dot(dir) / len2 } else { 1.0 };
+            let half = (w * rate.x.abs() + h * rate.y.abs()) / 2.0;
+            let whole = (mid - 0.5).abs() < 1e-4 && padded(0.5 / half.max(1e-9));
+            (0, rate.y.atan2(rate.x).to_degrees(), c, if whole { over(0.0, 1.0) } else { over(mid - half, mid + half) })
+        }
+        // CorelDRAW's conical fill starts opposite its angle
+        GradientKind::Conical => (2, (-d.y).atan2(-d.x).to_degrees(), start, over(0.0, 1.0)),
+        GradientKind::Elliptical | GradientKind::Rectangular => {
+            // from the edge (0) to the center (1)
+            let end = if padded(len / reach) { 1.0 } else { reach / len };
+            let placed = over(0.0, end).into_iter().rev().map(|(t, c)| (1.0 - t, c)).collect();
+            (if g.kind == GradientKind::Elliptical { 1 } else { 3 }, d.y.atan2(d.x).to_degrees(), start, placed)
+        }
+    };
+    let clean = |v: f64| if v.abs() < 1e-9 { 0.0 } else { v };
+    let percent = |v: f64| clean((v * 100.0).clamp(-100.0, 100.0));
+    Fountain { kind, angle: clean(angle), cx: percent((center.x - c.x) / w), cy: percent((center.y - c.y) / h), part, stops: percents(&placed), approximate }
+}
+
+/// The most steps written as steps: a stop takes a percent, and a step two stops.
+const MAX_STEPS: u32 = 33;
+
+/// The colors of a gradient from its start (0) to its end (1) as plain stops. CMX has no place
+/// for acceleration, midpoints, smooth and color-wheel transitions and steps, so the stops draw
+/// them.
+fn plain_stops(g: &Gradient) -> Vec<(f64, Color)> {
+    if g.steps == 0 || g.steps > MAX_STEPS {
+        return crate::emf::gradient_stops(&g.flattened());
+    }
+    // one color a step, the ones the renderer gives them
+    let n = g.steps as f64;
+    let step = |k: u32| g.color_at((k as f64 / (n - 1.0).max(1.0)).min(1.0));
+    (0..g.steps).flat_map(|k| [(k as f64 / n, step(k)), ((k + 1) as f64 / n, step(k))]).collect()
+}
+
+/// Stops (0..1, sorted) in the whole percents CMX stores, each percent once: where the color
+/// jumps, the new color starts a percent later.
+fn percents(stops: &[(f64, Color)]) -> Vec<(u16, Color)> {
+    if stops.len() > 60 {
+        // too close together for that: the color at each percent
+        return (0..=100).map(|p| (p, crate::emf::stop_color(stops, p as f64 / 100.0))).collect();
+    }
+    let mut out: Vec<(u16, Color)> = vec![];
+    for (t, c) in stops {
+        let at = (t * 100.0).round().clamp(0.0, 100.0) as u16;
+        match out.last_mut() {
+            Some((last, color)) if at <= *last => {
+                if color == c {
+                    continue;
+                }
+                if *last >= 100 {
+                    *color = *c;
+                } else {
+                    let next = *last + 1;
+                    out.push((next, *c));
+                }
+            }
+            _ => out.push((at, *c)),
+        }
+    }
     out
 }
 
@@ -536,17 +617,19 @@ fn push_group(out: &mut Vec<Item>, items: Vec<Item>) {
     }
 }
 
-fn clip(path: BezPath, clips: &[BezPath], even_odd: bool) -> BezPath {
+pub(crate) fn clip(path: BezPath, clips: &[BezPath], even_odd: bool) -> BezPath {
     clips.iter().fold(path, |p, c| geom::boolean(&p, c, geom::BoolOp::Intersect, even_odd))
 }
 
-/// A stroke's dashes (points) in multiples of its width, as the flattener made them.
-fn dash_multiples(s: &StrokeStyle) -> Vec<f64> {
-    let w = s.width.max(0.5);
-    s.dash.iter().map(|d| d / w).collect()
+/// CorelDRAW's thinnest outline (a hairline) in points, about a fifth of one.
+pub(crate) const HAIRLINE: f64 = 0.216;
+
+/// Dashes (points) in multiples of the width CorelDRAW gives a line `width` points wide.
+pub(crate) fn dash_multiples(width: f64, dash: &[f64]) -> Vec<f64> {
+    dash.iter().map(|d| d / width.max(HAIRLINE)).collect()
 }
 
-fn join(j: LineJoin) -> kurbo::Join {
+pub(crate) fn join(j: LineJoin) -> kurbo::Join {
     match j {
         LineJoin::Miter => kurbo::Join::Miter,
         LineJoin::Round => kurbo::Join::Round,
@@ -554,7 +637,7 @@ fn join(j: LineJoin) -> kurbo::Join {
     }
 }
 
-fn cap(c: LineCap) -> kurbo::Cap {
+pub(crate) fn cap(c: LineCap) -> kurbo::Cap {
     match c {
         LineCap::Butt => kurbo::Cap::Butt,
         LineCap::Round => kurbo::Cap::Round,
@@ -581,7 +664,7 @@ const PT_SYMMETRIC: u8 = 0x20;
 
 /// The points (file units, rounded) and point types of a path. Subpaths of a single point are
 /// left out; a closed subpath ends on its first point, as CorelDRAW writes it.
-fn points(path: &BezPath) -> (Vec<(i32, i32)>, Vec<u8>) {
+pub(crate) fn points(path: &BezPath) -> (Vec<(i32, i32)>, Vec<u8>) {
     let mut pts: Vec<Point> = vec![];
     let mut kinds: Vec<u8> = vec![];
     // the subpath being read

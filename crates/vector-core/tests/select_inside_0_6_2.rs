@@ -182,7 +182,8 @@ fn blend_doc() -> (Document, u64, u64, u64, u64) {
     let e = circle(&mut doc, (500.0, 300.0), 40.0);
     let mut path = circle(&mut doc, (300.0, 300.0), 200.0);
     path.style.fill = Fill::None;
-    let (is, ie, ip) = (push(&mut doc, s), push(&mut doc, e), push(&mut doc, path));
+    // the path at the bottom: a new blend stays where its front object was (#185)
+    let (ip, is, ie) = (push(&mut doc, path), push(&mut doc, s), push(&mut doc, e));
     let blend = ops::create_blend(&mut doc, is, ie, 4).unwrap();
     (doc, blend, is, ie, ip)
 }

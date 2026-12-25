@@ -12,7 +12,7 @@ pub fn standard(app: &mut AnyVectorApp, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 1.0;
         ui.add_space(2.0);
         if let Some(b) = crate::cmdbar::toolbar_bar(Toolbar::Standard) {
-            crate::cmdbar::strip(app, ui, b);
+            crate::cmdbar::docked(app, ui, "standard", b, None, (0.0, 0.0));
         }
     });
 }
@@ -23,7 +23,7 @@ pub fn zoom_combo(app: &mut AnyVectorApp, ui: &mut Ui, doc: bool) {
     let mut text = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let focused = ui.memory(|m| m.has_focus(id.with("te")));
     if !focused {
-        text = format!("{}%", (pct.round() as i64));
+        text = format!("{}%", zoom_number(pct));
     }
     let (rect, _) = ui.allocate_exact_size(vec2(84.0, 24.0), egui::Sense::hover());
     ui.painter().rect_filled(rect, 2.0, theme::FIELD());
@@ -43,7 +43,7 @@ pub fn zoom_combo(app: &mut AnyVectorApp, ui: &mut Ui, doc: bool) {
         ui.data_mut(|d| d.insert_temp(id, text.clone()));
     }
     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-        if let Ok(v) = text.trim().trim_end_matches('%').trim().parse::<f64>() {
+        if let Some(v) = vector_core::Unit::parse_number(text.trim().trim_end_matches('%')) {
             app.run(Cmd::ZoomSet(v));
         }
     }
@@ -72,7 +72,23 @@ pub fn zoom_combo(app: &mut AnyVectorApp, ui: &mut Ui, doc: bool) {
     });
 }
 
-/// An optional toolbar (Window ▸ Toolbars), from the reference data.
+/// A zoom in percent as it is shown: a whole number, with decimals under 1% (0.15, where a large
+/// plan is seen whole) so it never reads 0% (#180).
+pub fn zoom_number(pct: f64) -> String {
+    vector_core::units::trim_number(pct, if pct < 1.0 { 2 } else { 0 })
+}
+
+/// An optional toolbar docked under the standard one.
+pub fn docked(app: &mut AnyVectorApp, ui: &mut Ui, tb: Toolbar) {
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 1.0;
+        if let Some(b) = crate::cmdbar::toolbar_bar(tb) {
+            crate::cmdbar::docked(app, ui, tb.name(), b, None, (0.0, 0.0));
+        }
+    });
+}
+
+/// A floating optional toolbar (Window ▸ Toolbars), from the reference data.
 pub fn extra(app: &mut AnyVectorApp, ui: &mut Ui, tb: Toolbar) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(1.0, 2.0);

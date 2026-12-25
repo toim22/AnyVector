@@ -441,7 +441,11 @@ fn layer_rows(rows: &mut Vec<Row>, st: &ObjUi, d: &crate::docview::DocView, pi: 
 
 fn object_rows(rows: &mut Vec<Row>, st: &ObjUi, d: &crate::docview::DocView, o: &Object, depth: usize, filter: &str, first_sel: Option<ObjId>) {
     let name = o.display_name();
-    let kids = o.children();
+    // those of a blend as they are stacked in it (#185)
+    let kids = match &o.kind {
+        ObjKind::Blend(b) => b.parts().into_iter().filter_map(|p| b.part(p)).collect(),
+        _ => o.children(),
+    };
     let open = st.open_groups.contains(&o.id);
     if filter.is_empty() || name.to_lowercase().contains(filter) {
         let mut r = Row::new(Kind::Obj(o.id), name);
@@ -455,8 +459,10 @@ fn object_rows(rows: &mut Vec<Row>, st: &ObjUi, d: &crate::docview::DocView, o: 
             ObjKind::Symbol(_) => "symbols",
             _ => "",
         };
-        r.fill = o.style.fill.main_color();
-        r.outline = o.style.outline.color;
+        // a PowerClip has the colors of its frame (#188)
+        let look = if matches!(o.kind, ObjKind::PowerClip { .. }) { o.look() } else { o };
+        r.fill = look.style.fill.main_color();
+        r.outline = look.style.outline.color;
         r.flags = [(!o.visible).then_some(false), o.locked.then_some(true), None];
         r.selected = d.selection.contains(&o.id);
         r.scroll = first_sel == Some(o.id);
@@ -589,7 +595,7 @@ fn draw_row(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut ObjUi, row: &Row, rh: 
         };
         let te = ui.put(er, egui::TextEdit::singleline(text));
         if te.lost_focus() {
-            let n = text.clone();
+            let n = if crate::widgets::escaped(ui) { row.name.clone() } else { text.clone() };
             match row.kind {
                 Kind::Obj(id) => {
                     app.dockers.ui.rename = None;
@@ -842,6 +848,7 @@ fn apply(app: &mut AnyVectorApp, st: &mut ObjUi, acts: Vec<Act>) {
                             d.doc.settings.show_grid = !d.doc.settings.show_grid;
                         } else {
                             d.doc.settings.show_guides = !d.doc.settings.show_guides;
+                            crate::guides::clear(d);
                         }
                         d.cache.key = 0;
                     }
@@ -1020,6 +1027,7 @@ fn pages_body(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut PagesUi) {
                     let d = app.doc().unwrap();
                     let pg = &d.doc.pages[i];
                     let dpi = (th as f64 * 2.0 * 72.0 / pg.width.max(pg.height).max(1.0)).max(1.0);
+                    let _screen = vector_core::cms::on_screen();
                     if let Some(pm) = vector_render::render_page_image(&d.doc, i, dpi, Some(vector_core::Color::WHITE), None, true) {
                         let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
                         let tex = ui.ctx().load_texture(key.clone(), img, egui::TextureOptions::LINEAR);
@@ -1042,7 +1050,7 @@ fn pages_body(app: &mut AnyVectorApp, ui: &mut Ui, st: &mut PagesUi) {
                 if te.lost_focus() {
                     let n = text.clone();
                     st.rename = None;
-                    if let Some(d) = app.doc_mut() {
+                    if let Some(d) = app.doc_mut().filter(|_| !crate::widgets::escaped(ui)) {
                         d.modify("Rename Page", |doc, _| doc.pages[i].name = n);
                     }
                 } else {

@@ -8,6 +8,7 @@ use crate::icons::Tone;
 use crate::theme;
 use crate::widgets::{chevron, chevron_up, paint_well};
 use egui::{pos2, vec2, Color32, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, Sense, Stroke, StrokeKind, Ui};
+use vector_core::units::Measure;
 use vector_core::Unit;
 
 /// Height of a one-row field.
@@ -18,7 +19,7 @@ fn border() -> Color32 {
     theme::gray(0x50)
 }
 
-fn font() -> FontId {
+pub fn font() -> FontId {
     FontId::proportional(12.5)
 }
 
@@ -34,7 +35,7 @@ fn ink(enabled: bool) -> Color32 {
 #[derive(Clone, Copy)]
 pub enum Fmt {
     /// A length in points, shown in the document unit (`3.5 "`).
-    Len(Unit, f64),
+    Len(Unit, Measure),
     /// A plain number with these decimals and this suffix (`90.0 °`).
     Num(usize, &'static str),
     /// A text size in points, shown in the text unit without trailing zeros (`12 pt`,
@@ -59,7 +60,7 @@ impl Fmt {
         match self {
             Fmt::Len(u, dpi) => Unit::parse_value(s, u, dpi),
             Fmt::Size(u, dpi) => crate::lengths::parse_size(s, u, dpi),
-            Fmt::Num(_, suffix) => s.trim().trim_end_matches(suffix.trim()).trim().trim_end_matches(['°', '%']).trim().parse().ok(),
+            Fmt::Num(_, suffix) => Unit::parse_number(s.trim().trim_end_matches(suffix.trim()).trim().trim_end_matches(['°', '%'])),
         }
     }
 
@@ -91,15 +92,15 @@ pub enum Lead {
 }
 
 impl Lead {
-    fn width(self) -> f32 {
+    pub(super) fn width(self, ui: &Ui) -> f32 {
         match self {
             Lead::None => 0.0,
-            Lead::Text(_) => 16.0,
+            Lead::Text(t) => (label_width(ui, t) + 5.0).max(16.0),
             Lead::Icon(_) => 18.0,
         }
     }
 
-    fn paint(self, app: &mut AnyVectorApp, ui: &Ui, at: egui::Pos2, enabled: bool) {
+    pub(super) fn paint(self, app: &mut AnyVectorApp, ui: &Ui, at: egui::Pos2, enabled: bool) {
         match self {
             Lead::None => {}
             Lead::Text(t) => {
@@ -115,6 +116,63 @@ impl Lead {
     }
 }
 
+/// The width of a list field: at least this, and enough for the widest of these labels in the
+/// interface language.
+pub struct Width<'a>(f32, &'a [&'a str]);
+
+impl From<f32> for Width<'_> {
+    fn from(w: f32) -> Self {
+        Width(w, &[])
+    }
+}
+
+impl<'a> From<(f32, &'a [&'a str])> for Width<'a> {
+    fn from((w, labels): (f32, &'a [&'a str])) -> Self {
+        Width(w, labels)
+    }
+}
+
+impl<'a, const N: usize> From<(f32, &'a [&'a str; N])> for Width<'a> {
+    fn from((w, labels): (f32, &'a [&'a str; N])) -> Self {
+        Width(w, labels)
+    }
+}
+
+impl Width<'_> {
+    fn points(self, ui: &Ui) -> f32 {
+        self.1.iter().filter(|l| !l.is_empty()).fold(self.0, |w, l| w.max(label_width(ui, l) + LIST_PAD))
+    }
+}
+
+/// What a list field needs besides its text: the margin before it and the chevron after it.
+pub const LIST_PAD: f32 = 22.0;
+
+/// The width of a text of the bars, in the interface language.
+fn label_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter().layout_no_wrap(text.to_string(), font(), Color32::WHITE).size().x.ceil()
+}
+
+/// The text of the list field `fr`. One longer than the field (a font or preset with a long name)
+/// ends in "…"; returns whether it does.
+fn list_text(ui: &Ui, fr: Rect, text: &str, enabled: bool) -> bool {
+    let room = fr.width() - LIST_PAD;
+    let mut g = ui.painter().layout_no_wrap(text.to_string(), font(), ink(enabled));
+    let cut = g.size().x > room + 0.5;
+    if cut {
+        let mut job = egui::text::LayoutJob::simple_singleline(crate::i18n::t(text), font(), ink(enabled));
+        job.wrap = egui::text::TextWrapping::truncate_at_width(room.max(0.0));
+        g = ui.painter().layout_job(job);
+    }
+    ui.painter().galley(pos2(fr.left() + 6.0, fr.center().y - g.size().y / 2.0), g, ink(enabled));
+    cut
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The list fields drawn: where, their text, and whether it was cut short.
+    pub static LISTS: std::cell::RefCell<Vec<(Rect, String, bool)>> = const { std::cell::RefCell::new(vec![]) };
+}
+
 /// The dark field background with its border.
 pub fn frame(ui: &Ui, rect: Rect, enabled: bool) {
     ui.painter().rect_filled(rect, 2.0, theme::FIELD());
@@ -124,18 +182,12 @@ pub fn frame(ui: &Ui, rect: Rect, enabled: bool) {
 /// The editable text of a field in `rect`; the text when the user commits it (Enter or leaving
 /// the field).
 fn text_in(ui: &mut Ui, id: Id, rect: Rect, shown: &str, enabled: bool) -> Option<String> {
-    let focused = ui.memory(|m| m.has_focus(id));
-    let mut text = if focused { ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.to_string()) } else { shown.to_string() };
+    let mut text = crate::widgets::field_text(ui, id, shown);
     let r = ui.place(rect, egui::TextEdit::singleline(&mut text).id(id).frame(egui::Frame::NONE).font(font()).text_color(ink(enabled)).interactive(enabled).margin(vec2(0.0, 0.0)));
     // Tab into the field selects the value (#121)
     crate::widgets::select_all_on_key_focus(ui, &r, &text);
-    if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(id, text.clone()));
-        None
-    } else {
-        ui.data_mut(|d| d.remove::<String>(id));
-        r.lost_focus().then_some(text)
-    }
+    crate::widgets::keep_field_text(ui, &r, &text, shown);
+    r.lost_focus().then_some(text)
 }
 
 /// Up/down arrows in `rect`: +1, -1 or 0.
@@ -157,21 +209,22 @@ fn arrows(ui: &mut Ui, id: Id, rect: Rect, enabled: bool) -> i32 {
     }
 }
 
+/// The value typed in a field in `rect`, when it is another one than `v`. With None the field is
+/// empty and any value counts.
+fn typed_in(ui: &mut Ui, id: Id, rect: Rect, v: Option<f64>, fmt: Fmt, enabled: bool) -> Option<f64> {
+    let shown = v.map(|v| fmt.show(v)).unwrap_or_default();
+    // a field left with the text it showed keeps its value (the text is rounded: 24 pt shows
+    // as 0.333" and would come back as 23.976 pt)
+    let text = text_in(ui, id, rect, &shown, enabled).filter(|t| t.trim() != shown.trim())?;
+    fmt.parse(&text).filter(|n| v.is_none_or(|v| (n - v).abs() > 1e-9))
+}
+
 /// The value and (with `spin`) the arrows of a field in `rect`; the new value when it changed.
 fn value_in(ui: &mut Ui, id: Id, rect: Rect, v: Option<f64>, fmt: Fmt, enabled: bool, spin: bool) -> Option<f64> {
     let aw = if spin { 14.0 } else { 0.0 };
     let tr = Rect::from_min_max(rect.min + vec2(4.0, 0.0), pos2(rect.max.x - aw - 1.0, rect.max.y));
-    let shown = v.map(|v| fmt.show(v)).unwrap_or_default();
-    let mut out = None;
-    // a field left with the text it showed keeps its value (the text is rounded: 24 pt shows
-    // as 0.333" and would come back as 23.976 pt)
-    if let Some(t) = text_in(ui, id, tr, &shown, enabled && v.is_some()).filter(|t| t.trim() != shown.trim()) {
-        if let (Some(n), Some(v)) = (fmt.parse(&t), v) {
-            if (n - v).abs() > 1e-9 {
-                out = Some(n);
-            }
-        }
-    }
+    // (a field whose value is gone, with another drawing in front, gives up the keyboard while it is drawn)
+    let mut out = typed_in(ui, id, tr, v, fmt, enabled && v.is_some()).filter(|_| v.is_some());
     if spin {
         let ar = Rect::from_min_max(pos2(rect.max.x - aw - 1.0, rect.min.y + 1.0), pos2(rect.max.x - 1.0, rect.max.y - 1.0));
         let d = arrows(ui, id, ar, enabled && v.is_some());
@@ -194,7 +247,7 @@ fn trail_width(ui: &Ui, trail: &str) -> f32 {
 /// A spin box with an optional caption or icon before it and a unit after it ("°", "%").
 #[allow(clippy::too_many_arguments)]
 pub fn spin(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, v: Option<f64>, fmt: Fmt, w: f32, trail: &str, enabled: bool, tip: &str) -> Option<f64> {
-    let lw = lead.width();
+    let lw = lead.width(ui);
     let tw = trail_width(ui, trail);
     let (rect, resp) = ui.allocate_exact_size(vec2(lw + w + tw, ROW), Sense::hover());
     lead.paint(app, ui, rect.left_center(), enabled);
@@ -214,15 +267,22 @@ pub fn spin(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, v: Option<f
 /// (the reference X/Y and size fields); otherwise each value has its own frame.
 #[allow(clippy::too_many_arguments)]
 pub fn stacked(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, leads: [Lead; 2], vals: [Option<f64>; 2], fmt: Fmt, w: f32, trail: &str, boxed: bool, spin: bool, enabled: bool, tip: &str) -> [Option<f64>; 2] {
-    let lw = leads[0].width().max(leads[1].width());
+    stacked_each(app, ui, id, leads, vals, fmt, w, trail, boxed, spin, [enabled; 2], tip)
+}
+
+/// [`stacked`] with each value enabled on its own.
+#[allow(clippy::too_many_arguments)]
+pub fn stacked_each(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, leads: [Lead; 2], vals: [Option<f64>; 2], fmt: Fmt, w: f32, trail: &str, boxed: bool, spin: bool, enabled: [bool; 2], tip: &str) -> [Option<f64>; 2] {
+    let lw = leads[0].width(ui).max(leads[1].width(ui));
     let tw = trail_width(ui, trail);
     let h = SROW * 2.0 + 4.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(lw + w + tw, h), Sense::hover());
     if boxed {
-        frame(ui, Rect::from_min_size(rect.min, vec2(lw + w, h)), enabled);
+        frame(ui, Rect::from_min_size(rect.min, vec2(lw + w, h)), enabled != [false; 2]);
     }
     let mut out = [None, None];
     for i in 0..2 {
+        let enabled = enabled[i];
         let y = rect.top() + 2.0 + i as f32 * SROW;
         let row = Rect::from_min_size(pos2(rect.left(), y), vec2(lw + w, SROW));
         leads[i].paint(app, ui, row.left_center() + vec2(2.0, 0.0), enabled);
@@ -243,7 +303,7 @@ pub fn stacked(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, leads: [Lead; 2], va
 
 /// Two icons one above the other, beside a `stacked` field (the corner radius markers).
 pub fn lead_column(app: &mut AnyVectorApp, ui: &mut Ui, leads: [Lead; 2], enabled: bool) {
-    let lw = leads[0].width().max(leads[1].width());
+    let lw = leads[0].width(ui).max(leads[1].width(ui));
     let (rect, _) = ui.allocate_exact_size(vec2(lw, SROW * 2.0 + 4.0), Sense::hover());
     for (i, lead) in leads.into_iter().enumerate() {
         let y = rect.top() + 2.0 + (i as f32 + 0.5) * SROW;
@@ -252,16 +312,9 @@ pub fn lead_column(app: &mut AnyVectorApp, ui: &mut Ui, leads: [Lead; 2], enable
 }
 
 /// A list field: the text, a chevron, and the list `popup` draws below it.
-pub fn combo(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, w: f32, enabled: bool, tip: &str, popup: impl FnOnce(&mut AnyVectorApp, &mut Ui)) -> Response {
-    let lw = lead.width();
-    let (rect, r) = ui.allocate_exact_size(vec2(lw + w, ROW), if enabled { Sense::click() } else { Sense::hover() });
-    lead.paint(app, ui, rect.left_center(), enabled);
-    let fr = Rect::from_min_max(rect.min + vec2(lw, 0.0), rect.max);
-    ui.painter().rect_filled(fr, 2.0, if enabled && r.hovered() { theme::HOVER() } else { theme::BUTTON() });
-    let clip = Rect::from_min_max(fr.min, pos2(fr.right() - 16.0, fr.bottom()));
-    ui.painter().with_clip_rect(clip).text(pos2(fr.left() + 6.0, fr.center().y), egui::Align2::LEFT_CENTER, text, font(), ink(enabled));
-    chevron(ui.painter(), pos2(fr.right() - 9.0, fr.center().y), 3.5, ink(enabled));
-    let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
+pub fn combo<'a>(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, w: impl Into<Width<'a>>, enabled: bool, tip: &str, popup: impl FnOnce(&mut AnyVectorApp, &mut Ui)) -> Response {
+    let (lw, w) = (lead.width(ui), w.into().points(ui));
+    let r = list_field(app, ui, lead, text, lw, w, enabled, tip);
     Popup::menu(&r).show(|ui| {
         crate::menus::menu_style(ui);
         ui.set_min_width(w.max(120.0));
@@ -270,23 +323,110 @@ pub fn combo(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, w: f32
     r
 }
 
-/// A value the user can type, with a chevron that lists common values (`(caption, value)`).
+/// The field of [`combo`] and [`panel`]: the text and a chevron.
+#[allow(clippy::too_many_arguments)]
+fn list_field(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, lw: f32, w: f32, enabled: bool, tip: &str) -> Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(lw + w, ROW), if enabled { Sense::click() } else { Sense::hover() });
+    lead.paint(app, ui, rect.left_center(), enabled);
+    let fr = Rect::from_min_max(rect.min + vec2(lw, 0.0), rect.max);
+    ui.painter().rect_filled(fr, 2.0, if enabled && r.hovered() { theme::HOVER() } else { theme::BUTTON() });
+    let cut = !text.is_empty() && list_text(ui, fr, text, enabled);
+    #[cfg(test)]
+    LISTS.with(|l| l.borrow_mut().push((fr, text.to_string(), cut)));
+    chevron(ui.painter(), pos2(fr.right() - 9.0, fr.center().y), 3.5, ink(enabled));
+    // a text that is cut can be read whole in the tooltip
+    let r = if cut { r.on_hover_text(text) } else { r };
+    if tip.is_empty() {
+        r
+    } else {
+        r.on_hover_text(tip)
+    }
+}
+
+/// The arrowhead in a list field `r` (`start`: at the start of the line); a plain line for none.
+/// The shapes are the ones `vector_render` draws on the page.
+pub fn arrow(ui: &Ui, r: Rect, head: Option<vector_core::style::ArrowHead>, custom: &[vector_core::style::CustomArrow], start: bool, enabled: bool) {
+    use vector_core::style::ArrowHead as A;
+    let p = ui.painter();
+    let c = ink(enabled);
+    let st = Stroke::new(1.5, c);
+    let y = r.center().y;
+    let (x0, x1) = (r.left() + 6.0, r.right() - 18.0);
+    let Some(head) = head else {
+        p.line_segment([pos2(x0 + 4.0, y), pos2(x1 - 4.0, y)], st);
+        return;
+    };
+    // the tip, the way it points and the length of the head
+    let (tip, d, s) = if start { (pos2(x0 + 3.0, y), -1.0, 9.0) } else { (pos2(x1 - 3.0, y), 1.0, 9.0) };
+    let at = |along: f32, across: f32| tip + vec2(d * along * s, across * s);
+    p.line_segment([at(-0.3, 0.0), pos2(if start { x1 } else { x0 }, y)], st);
+    let filled = |pts: Vec<egui::Pos2>| p.add(egui::Shape::convex_polygon(pts, c, Stroke::NONE));
+    match head {
+        A::Triangle => {
+            filled(vec![at(0.3, 0.0), at(-1.0, 0.45), at(-1.0, -0.45)]);
+        }
+        A::OpenTriangle => {
+            p.add(egui::Shape::line(vec![at(-0.7, 0.45), at(0.3, 0.0), at(-0.7, -0.45)], st));
+            p.line_segment([at(0.3, 0.0), at(-0.4, 0.0)], st);
+        }
+        A::Circle => {
+            p.circle_filled(tip, s * 0.35, c);
+        }
+        A::Square => {
+            filled(vec![at(0.3, 0.3), at(-0.3, 0.3), at(-0.3, -0.3), at(0.3, -0.3)]);
+        }
+        A::Diamond => {
+            filled(vec![at(0.45, 0.0), at(0.0, 0.4), at(-0.45, 0.0), at(0.0, -0.4)]);
+        }
+        A::Bar => {
+            p.line_segment([at(0.0, 0.5), at(0.0, -0.5)], st);
+            p.line_segment([at(0.0, 0.0), at(-0.4, 0.0)], st);
+        }
+        A::Custom(id) => {
+            let Some(ca) = custom.iter().find(|a| a.id == id) else { return };
+            // `placed` makes a head four outline widths long
+            let k = (s as f64 / 4.0).min(1.6 / ca.width.max(1e-6));
+            let path = ca.placed(kurbo::Point::new(at(0.3, 0.0).x as f64, y as f64), kurbo::Vec2::new(d as f64, 0.0), k.max(1.0));
+            let mut line: Vec<egui::Pos2> = vec![];
+            let end = |line: &mut Vec<egui::Pos2>| {
+                if line.len() > 1 {
+                    p.add(egui::Shape::line(std::mem::take(line), Stroke::new(1.0, c)));
+                }
+            };
+            kurbo::flatten(path.elements().iter().copied(), 0.2, |el| match el {
+                kurbo::PathEl::MoveTo(q) => {
+                    end(&mut line);
+                    line = vec![pos2(q.x as f32, q.y as f32)];
+                }
+                kurbo::PathEl::LineTo(q) => line.push(pos2(q.x as f32, q.y as f32)),
+                _ => {
+                    if let Some(first) = line.first().copied() {
+                        line.push(first);
+                    }
+                }
+            });
+            end(&mut line);
+        }
+    }
+}
+
+/// A value the user can type, with a chevron that lists common values (`(caption, value)`). None:
+/// several values, of which the field shows none.
 #[allow(clippy::too_many_arguments)]
 pub fn edit_list(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, v: Option<f64>, fmt: Fmt, w: f32, enabled: bool, tip: &str, list: &[(String, f64)]) -> Option<f64> {
-    let lw = lead.width();
+    let lw = lead.width(ui);
     let (rect, resp) = ui.allocate_exact_size(vec2(lw + w, ROW), Sense::hover());
     lead.paint(app, ui, rect.left_center(), enabled);
     let fr = Rect::from_min_max(rect.min + vec2(lw, 0.0), rect.max);
     frame(ui, fr, enabled);
-    let vr = Rect::from_min_max(fr.min, pos2(fr.right() - 16.0, fr.bottom()));
-    let mut out = value_in(ui, id, vr, v, fmt, enabled, false);
+    let vr = Rect::from_min_max(fr.min + vec2(4.0, 0.0), pos2(fr.right() - 17.0, fr.bottom()));
+    let mut out = typed_in(ui, id, vr, v, fmt, enabled);
     let ar = Rect::from_min_max(pos2(fr.right() - 16.0, fr.top()), fr.max);
-    let on = enabled && v.is_some();
-    let a = ui.interact(ar, id.with("list"), if on { Sense::click() } else { Sense::hover() });
-    if on && a.hovered() {
+    let a = ui.interact(ar, id.with("list"), if enabled { Sense::click() } else { Sense::hover() });
+    if enabled && a.hovered() {
         ui.painter().rect_filled(ar.shrink(1.0), 2.0, theme::HOVER());
     }
-    chevron(ui.painter(), ar.center(), 3.5, ink(on));
+    chevron(ui.painter(), ar.center(), 3.5, ink(enabled));
     Popup::menu(&a).show(|ui| {
         crate::menus::menu_style(ui);
         ui.set_min_width(w.max(90.0));
@@ -304,20 +444,44 @@ pub fn edit_list(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, v: Opt
     out
 }
 
+/// A text the user can type, with a chevron that lists common ones: the text typed or picked,
+/// for the caller to read. Esc leaves the one shown.
+#[allow(clippy::too_many_arguments)]
+pub fn text_list(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, shown: &str, w: f32, enabled: bool, tip: &str, list: &[String]) -> Option<String> {
+    let lw = lead.width(ui);
+    let (rect, resp) = ui.allocate_exact_size(vec2(lw + w, ROW), Sense::hover());
+    lead.paint(app, ui, rect.left_center(), enabled);
+    let fr = Rect::from_min_max(rect.min + vec2(lw, 0.0), rect.max);
+    frame(ui, fr, enabled);
+    let vr = Rect::from_min_max(fr.min + vec2(4.0, 0.0), pos2(fr.right() - 17.0, fr.bottom()));
+    let mut out = text_in(ui, id, vr, shown, enabled).filter(|t| t.trim() != shown.trim());
+    let ar = Rect::from_min_max(pos2(fr.right() - 16.0, fr.top()), fr.max);
+    let a = ui.interact(ar, id.with("list"), if enabled { Sense::click() } else { Sense::hover() });
+    if enabled && a.hovered() {
+        ui.painter().rect_filled(ar.shrink(1.0), 2.0, theme::HOVER());
+    }
+    chevron(ui.painter(), ar.center(), 3.5, ink(enabled));
+    Popup::menu(&a).show(|ui| {
+        crate::menus::menu_style(ui);
+        ui.set_min_width(w.max(90.0));
+        egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+            for name in list {
+                if ui.selectable_label(name == shown, name).clicked() {
+                    out = Some(name.clone());
+                }
+            }
+        });
+    });
+    if !tip.is_empty() {
+        resp.on_hover_text(tip);
+    }
+    out
+}
+
 /// A color list: the swatch and a chevron; the new color when one is picked (`Some(None)` for
 /// no color).
 pub fn color_combo(ui: &mut Ui, id: Id, color: Option<vector_core::Color>, w: f32, enabled: bool, tip: &str) -> Option<Option<vector_core::Color>> {
-    let (rect, r) = ui.allocate_exact_size(vec2(w, ROW), if enabled { Sense::click() } else { Sense::hover() });
-    ui.painter().rect_filled(rect, 2.0, if enabled && r.hovered() { theme::HOVER() } else { theme::BUTTON() });
-    let well = Rect::from_min_max(rect.min + vec2(4.0, 4.0), pos2(rect.right() - 18.0, rect.bottom() - 4.0));
-    if enabled {
-        paint_well(ui.painter(), well, color);
-    } else {
-        ui.painter().rect_filled(well, 0.0, theme::FIELD());
-    }
-    ui.painter().rect_stroke(well, 0.0, Stroke::new(1.0, border()), StrokeKind::Outside);
-    chevron(ui.painter(), pos2(rect.right() - 9.0, rect.center().y), 3.5, ink(enabled));
-    let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
+    let r = color_field(ui, color, w, enabled, tip);
     let mut out = None;
     Popup::menu(&r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         let mut c = theme::to_c32(color.unwrap_or(vector_core::Color::BLACK));
@@ -333,6 +497,40 @@ pub fn color_combo(ui: &mut Ui, id: Id, color: Option<vector_core::Color>, w: f3
     out
 }
 
+/// The closed color list: the swatch and a chevron.
+fn color_field(ui: &mut Ui, color: Option<vector_core::Color>, w: f32, enabled: bool, tip: &str) -> Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(w, ROW), if enabled { Sense::click() } else { Sense::hover() });
+    ui.painter().rect_filled(rect, 2.0, if enabled && r.hovered() { theme::HOVER() } else { theme::BUTTON() });
+    let well = Rect::from_min_max(rect.min + vec2(4.0, 4.0), pos2(rect.right() - 18.0, rect.bottom() - 4.0));
+    if enabled {
+        paint_well(ui.painter(), well, color);
+    } else {
+        ui.painter().rect_filled(well, 0.0, theme::FIELD());
+    }
+    ui.painter().rect_stroke(well, 0.0, Stroke::new(1.0, border()), StrokeKind::Outside);
+    chevron(ui.painter(), pos2(rect.right() - 9.0, rect.center().y), 3.5, ink(enabled));
+    if tip.is_empty() {
+        r
+    } else {
+        r.on_hover_text(tip)
+    }
+}
+
+/// A color list that opens the color editor of the dockers, for a color that is always there;
+/// `None` shows it empty and disabled. True when the color changed.
+pub fn color_picker(ui: &mut Ui, id: &str, c: &mut Option<vector_core::Color>, w: f32, tip: &str) -> bool {
+    let r = color_field(ui, *c, w, c.is_some(), tip);
+    // where the field is, for the tests to click it (found by its tip)
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(Id::unique(("color_field", tip.to_string())), r.rect));
+    let mut changed = false;
+    let open = Popup::menu(&r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| changed = crate::dockers::coled::picker(ui, id, c, false));
+    if open.is_none() {
+        changed = crate::dockers::coled::picker_closed(ui.ctx(), id, c);
+    }
+    changed
+}
+
 /// A value with a slider (issue 107): the field takes a typed value; the strip along its foot is
 /// a slider (click or drag it); the slider button next to it scrubs the value when dragged
 /// sideways and opens a longer slider when clicked. The new value every frame it changes, so the
@@ -341,7 +539,7 @@ pub fn color_combo(ui: &mut Ui, id: Id, color: Option<vector_core::Color>, w: f3
 #[allow(clippy::too_many_arguments)]
 pub fn slider(app: &mut AnyVectorApp, ui: &mut Ui, id: Id, lead: Lead, v: Option<f64>, range: std::ops::RangeInclusive<f64>, fmt: Fmt, w: f32, enabled: bool, tip: &str) -> Option<f64> {
     app.ts.live_slider = None;
-    let lw = lead.width();
+    let lw = lead.width(ui);
     let (rect, resp) = ui.allocate_exact_size(vec2(lw + w + 18.0, ROW), Sense::hover());
     lead.paint(app, ui, rect.left_center(), enabled);
     let fr = Rect::from_min_size(rect.min + vec2(lw, 0.0), vec2(w, ROW));
@@ -536,7 +734,7 @@ pub fn empty(app: &mut AnyVectorApp, ui: &mut Ui, it: &crate::ui::Item) {
         }
         Kind::DropDown => {
             let text = if it.icon.is_empty() { crate::ui::plain(it.text) } else { String::new() };
-            combo(app, ui, lead, &text, if it.icon.is_empty() { 90.0 } else { 16.0 }, false, &tip, |_, _| {});
+            combo(app, ui, lead, &text, (if it.icon.is_empty() { 90.0 } else { 16.0 }, &[text.as_str()]), false, &tip, |_, _| {});
         }
         Kind::Slider => {
             slider(app, ui, id, lead, None, 0.0..=100.0, Fmt::Num(0, ""), 40.0, false, &tip);
@@ -554,16 +752,9 @@ pub fn empty(app: &mut AnyVectorApp, ui: &mut Ui, it: &crate::ui::Item) {
 
 /// A drop-down whose panel stays open while it is used (check boxes, sliders, values); a click
 /// outside closes it.
-pub fn panel(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, w: f32, enabled: bool, tip: &str, body: impl FnOnce(&mut AnyVectorApp, &mut Ui)) -> Response {
-    let lw = lead.width();
-    let (rect, r) = ui.allocate_exact_size(vec2(lw + w, ROW), if enabled { Sense::click() } else { Sense::hover() });
-    lead.paint(app, ui, rect.left_center(), enabled);
-    let fr = Rect::from_min_max(rect.min + vec2(lw, 0.0), rect.max);
-    ui.painter().rect_filled(fr, 2.0, if enabled && r.hovered() { theme::HOVER() } else { theme::BUTTON() });
-    let clip = Rect::from_min_max(fr.min, pos2(fr.right() - 16.0, fr.bottom()));
-    ui.painter().with_clip_rect(clip).text(pos2(fr.left() + 6.0, fr.center().y), egui::Align2::LEFT_CENTER, text, font(), ink(enabled));
-    chevron(ui.painter(), pos2(fr.right() - 9.0, fr.center().y), 3.5, ink(enabled));
-    let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
+pub fn panel<'a>(app: &mut AnyVectorApp, ui: &mut Ui, lead: Lead, text: &str, w: impl Into<Width<'a>>, enabled: bool, tip: &str, body: impl FnOnce(&mut AnyVectorApp, &mut Ui)) -> Response {
+    let (lw, w) = (lead.width(ui), w.into().points(ui));
+    let r = list_field(app, ui, lead, text, lw, w, enabled, tip);
     Popup::menu(&r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         crate::menus::menu_style(ui);
         ui.set_min_width(w.max(160.0));

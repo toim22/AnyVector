@@ -9,6 +9,7 @@
     <comment>AnyVector Drawing (older format)</comment>
     <comment xml:lang="cs">Kresba AnyVector, starší formát</comment>
     <comment xml:lang="de">AnyVector-Zeichnung, alt</comment>
+    <comment xml:lang="eo">Desegnaĵo de AnyVector, malnova formato</comment>
     <comment xml:lang="es">Dibujo de AnyVector, heredado</comment>
     <comment xml:lang="fr">Dessin AnyVector, ancien format</comment>
     <comment xml:lang="it">Disegno AnyVector, formato precedente</comment>
@@ -31,22 +32,24 @@
     </magic>
     <glob pattern="*.vct"/>
   </mime-type>
+  <!-- AnyVector's own templates have these extensions too, and CorelDRAW does not open those -->
   <mime-type type="image/x-coreldrawtemplate">
-    <comment>CorelDRAW Template</comment>
-    <comment xml:lang="cs">Šablona CorelDRAW</comment>
-    <comment xml:lang="de">CorelDRAW-Vorlage</comment>
-    <comment xml:lang="es">Plantilla de CorelDRAW</comment>
-    <comment xml:lang="fr">Modèle CorelDRAW</comment>
-    <comment xml:lang="it">Modello CorelDRAW</comment>
-    <comment xml:lang="ja">CorelDRAW テンプレート</comment>
-    <comment xml:lang="nl">CorelDRAW-sjabloon</comment>
-    <comment xml:lang="pl">Szablon CorelDRAW</comment>
-    <comment xml:lang="pt_BR">Modelo do CorelDRAW</comment>
-    <comment xml:lang="ru">шаблон CorelDRAW</comment>
-    <comment xml:lang="sv">CorelDRAW-mall</comment>
-    <comment xml:lang="tr">CorelDRAW Şablonu</comment>
-    <comment xml:lang="zh_CN">CorelDRAW 模板</comment>
-    <comment xml:lang="zh_TW">CorelDRAW 範本</comment>
+    <comment>AnyVector or CorelDRAW Template</comment>
+    <comment xml:lang="cs">Šablona AnyVector nebo CorelDRAW</comment>
+    <comment xml:lang="de">AnyVector- oder CorelDRAW-Vorlage</comment>
+    <comment xml:lang="eo">Ŝablono de AnyVector aŭ CorelDRAW</comment>
+    <comment xml:lang="es">Plantilla de AnyVector o CorelDRAW</comment>
+    <comment xml:lang="fr">Modèle AnyVector ou CorelDRAW</comment>
+    <comment xml:lang="it">Modello AnyVector o CorelDRAW</comment>
+    <comment xml:lang="ja">AnyVector または CorelDRAW のテンプレート</comment>
+    <comment xml:lang="nl">AnyVector- of CorelDRAW-sjabloon</comment>
+    <comment xml:lang="pl">Szablon AnyVector lub CorelDRAW</comment>
+    <comment xml:lang="pt_BR">Modelo do AnyVector ou do CorelDRAW</comment>
+    <comment xml:lang="ru">шаблон AnyVector или CorelDRAW</comment>
+    <comment xml:lang="sv">AnyVector- eller CorelDRAW-mall</comment>
+    <comment xml:lang="tr">AnyVector veya CorelDRAW Şablonu</comment>
+    <comment xml:lang="zh_CN">AnyVector 或 CorelDRAW 模板</comment>
+    <comment xml:lang="zh_TW">AnyVector 或 CorelDRAW 範本</comment>
     <sub-class-of type="application/vnd.corel-draw"/>
     <generic-icon name="image-x-generic"/>
     <glob pattern="*.cdt"/>

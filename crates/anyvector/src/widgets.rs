@@ -2,6 +2,7 @@
 
 use crate::icons::{Icons, Tone};
 use crate::theme;
+use egui::text::{CCursor, CCursorRange};
 use egui::{pos2, vec2, Color32, Rect, Response, Sense, Stroke, Ui};
 use vector_core::Unit;
 
@@ -13,8 +14,82 @@ pub fn select_all_on_key_focus(ui: &Ui, r: &Response, text: &str) {
         return;
     }
     let mut st = egui::text_edit::TextEditState::load(ui.ctx(), r.id).unwrap_or_default();
-    st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()))));
+    st.cursor.set_char_range(Some(all_of(text)));
     st.store(ui.ctx(), r.id);
+}
+
+fn all_of(text: &str) -> CCursorRange {
+    CCursorRange::two(CCursor::new(0), CCursor::new(text.chars().count()))
+}
+
+/// What is typed in a field, the text its value had, and what the value is of ([`set_owner`]).
+type KeptText = (String, String, u64);
+
+fn owner_id() -> egui::Id {
+    egui::Id::unique("field_owner")
+}
+
+/// Says what the fields of the bars are about, once a frame: the drawing and what is selected in it. What was typed
+/// for one object never goes to another.
+pub fn set_owner(ctx: &egui::Context, owner: impl std::hash::Hash) {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut h = DefaultHasher::new();
+    owner.hash(&mut h);
+    ctx.data_mut(|d| d.insert_temp(owner_id(), h.finish()));
+}
+
+fn owner(ctx: &egui::Context) -> u64 {
+    ctx.data(|d| d.get_temp(owner_id())).unwrap_or(0)
+}
+
+/// Takes the keyboard from a field when the mouse is pressed outside it, before anything is drawn: the field then
+/// takes what was typed before the press does something else, like selecting another object. A field in the flyout of
+/// a bar goes on until the click ends, unless the press is on the `drawing`. Returns whether it did; [`left`] ends it.
+pub fn leave_field(ctx: &egui::Context, drawing: Option<egui::Rect>) -> bool {
+    let Some(p) = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()) else { return false };
+    let Some(f) = ctx.memory(|m| m.focused()) else { return false };
+    let on_drawing = drawing.is_some_and(|d| d.contains(p)) && ctx.layer_id_at(p).is_none_or(|l| l.order == egui::Order::Background);
+    let outside = ctx.read_response(f).is_some_and(|r| !r.rect.contains(p) && (r.layer_id.order < egui::Order::Foreground || on_drawing));
+    if outside {
+        // (without the keyboard anywhere, what was typed counts as dropped)
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique(NOWHERE)));
+    }
+    outside
+}
+
+const NOWHERE: &str = "no_field";
+
+/// The fields have been drawn since [`leave_field`].
+pub fn left(ctx: &egui::Context) {
+    ctx.memory_mut(|m| m.surrender_focus(egui::Id::unique(NOWHERE)));
+}
+
+/// The text of the field `id` whose value shows as `shown`: what is typed in it, else that. What was typed is still
+/// there when the keyboard went straight to another field, which takes it before this one is drawn; Escape drops it,
+/// and so does a press on the drawing, which leaves the keyboard to no field.
+pub fn field_text(ui: &Ui, id: egui::Id, shown: &str) -> String {
+    let escape = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Escape, pressed: true, .. });
+    let kept = ui.data_mut(|d| d.remove_temp::<KeptText>(id)).filter(|k| k.2 == owner(ui.ctx())).filter(|_| ui.memory(|m| m.focused().is_some()) && !ui.input(|i| i.raw.events.iter().any(escape)));
+    let Some((text, was, _)) = kept else { return shown.into() };
+    if text != was {
+        return text;
+    }
+    // nothing typed: it goes with its value, still selected when all of it was
+    if was != shown {
+        if let Some(mut st) = egui::text_edit::TextEditState::load(ui.ctx(), id).filter(|s| s.cursor.char_range().is_some_and(|r| r.contains(all_of(&was)))) {
+            st.cursor.set_char_range(Some(all_of(shown)));
+            st.store(ui.ctx(), id);
+        }
+    }
+    shown.into()
+}
+
+/// Keeps the text of the field `r` for [`field_text`] while it has the keyboard.
+pub fn keep_field_text(ui: &Ui, r: &Response, text: &str, shown: &str) {
+    if r.has_focus() {
+        let owner = owner(ui.ctx());
+        ui.data_mut(|d| d.insert_temp::<KeptText>(r.id, (text.to_string(), shown.to_string(), owner)));
+    }
 }
 
 /// Keep the keyboard focus on a field that must have it while it is shown (a rename box). Only
@@ -24,6 +99,11 @@ pub fn keep_focus(r: &Response) {
     if !r.has_focus() {
         r.request_focus();
     }
+}
+
+/// Escape was pressed: a rename box left with it changes nothing.
+pub fn escaped(ui: &Ui) -> bool {
+    ui.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
 /// Flat icon button as in the toolbars (hover box, pressed/checked blue).
@@ -102,30 +182,23 @@ pub fn vsep(ui: &mut Ui) {
 
 /// Numeric field with unit suffix and stacked up/down chevrons (property bar style).
 /// `value` is in points; displayed in `unit`. Returns true when changed (on Enter/focus loss or arrow click).
-pub fn unit_field(ui: &mut Ui, id: egui::Id, value: &mut f64, unit: Unit, dpi: f64, width: f32, enabled: bool) -> bool {
+pub fn unit_field(ui: &mut Ui, id: egui::Id, value: &mut f64, unit: Unit, dpi: impl Into<vector_core::units::Measure>, width: f32, enabled: bool) -> bool {
+    let dpi = dpi.into();
     let mut changed = false;
-    let mut text: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| unit.format(*value, dpi));
-    let has_focus = ui.memory(|m| m.has_focus(id));
-    if !has_focus {
-        text = unit.format(*value, dpi);
-    }
+    let shown = unit.format(*value, dpi);
+    let mut text = field_text(ui, id, &shown);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let te = egui::TextEdit::singleline(&mut text).id(id).desired_width(width).margin(vec2(4.0, 2.0)).text_color(if enabled { theme::TEXT() } else { theme::DISABLED() });
         let r = ui.add_enabled(enabled, te);
         select_all_on_key_focus(ui, &r, &text);
-        if r.lost_focus() {
-            if let Some(v) = Unit::parse_value(&text, unit, dpi) {
-                if (v - *value).abs() > 1e-9 {
-                    *value = v;
-                    changed = true;
-                }
+        keep_field_text(ui, &r, &text, &shown);
+        // left with the text it showed, the field keeps its value, which the text rounds
+        if r.lost_focus() && text.trim() != shown.trim() {
+            if let Some(v) = Unit::parse_value(&text, unit, dpi).filter(|v| (v - *value).abs() > 1e-9) {
+                *value = v;
+                changed = true;
             }
-        }
-        if r.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, text.clone()));
-        } else {
-            ui.data_mut(|d| d.remove::<String>(id));
         }
         let step = unit.points_per_unit(dpi) * if unit == Unit::Inches { 0.1 } else { 1.0 };
         let (rect, _) = ui.allocate_exact_size(vec2(14.0, 20.0), Sense::hover());
@@ -230,6 +303,12 @@ pub fn checker(p: &egui::Painter, rect: Rect, s: f32) {
         y += s;
         row += 1;
     }
+}
+
+/// Text for a label, shown as it is: a font's name, which the interface's translator would take
+/// for a word of the interface ("Impact", an effect too).
+pub fn verbatim(text: &str, color: Color32, size: f32) -> egui::text::LayoutJob {
+    egui::text::LayoutJob::simple(text.to_string(), egui::FontId::proportional(size), color, f32::INFINITY)
 }
 
 /// Label with one underlined mnemonic character marked by '&'.

@@ -15,8 +15,8 @@ exclude = ["vendor"]
 # that get a release. The program (crates/vector-core/build.rs), the Windows setup, the Linux packages,
 # the CI's check of release tags (v<version>-<system>) and the README's list read them from here.
 [workspace.metadata.versions]
-windows = "0.7.1"
-linux = "0.1.2"
+windows = "0.8.0"
+linux = "0.2.0"
 
 [workspace.package]
 # the crates' own version, shown nowhere
@@ -31,7 +31,7 @@ vector-render = { path = "crates/vector-render" }
 vector-io = { path = "crates/vector-io" }
 
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["unbounded_depth"] }
 kurbo = { version = "0.13", features = ["serde"] }
 tiny-skia = "0.12"
 i_overlay = "9.1"

@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	选择您的云同步文件
 The file {} no longer exists.	文件 {} 已不存在。
 the cloud folder	云文件夹
 Templates	模板
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW 模板 (*.cdrt;*.cdt)
 Template saved	模板已保存
 Save As Template	另存为模板
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	不支持 TWAIN 来源。请选择“选择 WIA 来源”：附带 WIA 驱动程序的扫描仪和相机通过 Windows 图像采集获取。
@@ -2879,7 +2878,6 @@ Get Started	入门
 What's New	新增功能
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	菜单、右键菜单、工具栏、工具箱和每个属性栏都遵循参考布局
 The Welcome Screen with Get Started, Workspace and What's New	包含“入门”、“工作区”和“新增功能”的欢迎屏幕
-CDR drawing format (.cdr); the older .vct format still opens	CDR 绘图格式 (.cdr)；仍可打开旧版 .vct 格式
 PDF, SVG and bitmap export	导出为 PDF、SVG 和位图
 PowerTRACE bitmap tracing	PowerTRACE 位图描摹
 Scripting with recording	支持录制的脚本
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	从对象拖动可将其立体化
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	单击对象，然后在属性栏上选择透明度类型；拖动可设置渐变透明度
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	单击以对颜色取样；然后单击对象以应用该颜色(Shift+单击应用于轮廓)
 Click an object to copy its properties, then click other objects to apply them	单击对象以复制其属性，然后单击其他对象以应用这些属性
-Click an object to select it; drag to set a gradient fill	单击对象将其选定；拖动可设置渐变填充
 Click an object to create a mesh; click a patch and choose a color from the palette	单击对象可创建网格；单击某个面片，然后从调色板中选择颜色
 Click inside an enclosed area to create a filled object	在封闭区域内单击可创建填充对象
 Drag to paint with realistic brush strokes	拖动可用逼真的笔触绘画
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	不是 CorelDRAW 绘图
 the CorelDRAW drawing is empty or damaged	该 CorelDRAW 绘图为空或已损坏
 the CorelDRAW drawing has no pages	该 CorelDRAW 绘图没有页面
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW 模板 (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} 打开后与原文件有以下差异：
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	已省略：{} 个 AnyVector 尚不能读取的对象(类型 {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	底纹“{}”不在 CorelDRAW 的底纹库中，因此显示为普通底纹({} 个填充)
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - 与 CorelDRAW 兼容的副本 (*.c
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format，副本 (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics，副本 (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile，副本 (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector 的 .cdr 文件在 AnyVector 中打开。要在 CorelDRAW 中打开，请另存为 CMX、PDF、SVG 或 EMF。
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	要用于 CorelDRAW，请选择其版本（新功能：请在 CorelDRAW 中检查文件），或另存为 CMX、PDF、SVG 或 EMF。
 Saves a copy for other programs. The drawing keeps its own file.	为其他程序保存一份副本。绘图仍保留在自己的文件中。
 Saving a .cdr drawing that CorelDRAW cannot open	保存 CorelDRAW 无法打开的 .cdr 绘图
 Remind me that CorelDRAW cannot open AnyVector .cdr files	提醒我 CorelDRAW 无法打开 AnyVector 的 .cdr 文件
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW 无法打开此文件：AnyVector 的 .cdr 文件在 AnyVector 中打开。
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	要在 CorelDRAW 中打开此绘图，请使用 文件 ▸ 另存为，然后选择 CMX（与 CorelDRAW 兼容）、PDF、SVG 或 EMF。
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	此提示只显示一次。可在 工具 ▸ 选项 ▸ AnyVector ▸ 保存 中重新打开。
 {} was saved with these differences from the drawing:	{} 已保存，与绘图有以下差异：
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} 不是由 AnyVector 或 CorelDRAW 写入的，或者已损坏。
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	如果它来自其他程序，请改为打开它的 PDF、SVG 或 EPS 副本。
@@ -5752,3 +5745,167 @@ Click a node of the start object	单击起始对象的一个节点
 Click the matching node of the end object	单击结束对象的对应节点
 Child {}{} on {}	子对象:{}{} 位于 {}
 Tracing the bitmap... {}%	正在描摹位图... {}%
+Not available yet	尚不可用
+Asked for the first time it is needed	首次需要时询问
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	文件夹“{}”缺失或无法打开。在其恢复之前，AnyVector 使用 {}。
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	文件夹“{}”缺失或无法打开。AnyVector 会在需要时询问文件夹。
+The settings could not be saved: what you change lasts until AnyVector closes.	无法保存设置：您所做的更改仅在 AnyVector 关闭之前有效。
+The name of this folder can't be kept in the settings. Choose another folder.	无法在设置中保存此文件夹的名称。请选择其他文件夹。
+More items	更多项目
+Nothing would be left, so nothing was changed	操作后不会剩下任何内容，因此未做任何更改
+The parts of a blend can't be shaped on their own: break the blend apart first	调和的组成部分无法单独造形：请先拆分该调和
+The object clicked isn't in the same group as the selected one	单击的对象与选定的对象不在同一群组中
+&Break Contour Apart	拆分轮廓图(&B)
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector 以自有的 .cdr 格式保存绘图，CorelDRAW 无法打开这种格式。
+For CorelDRAW, save a CMX copy next to the drawing.	若要用于 CorelDRAW，请在绘图旁边保存一份 CMX 副本。
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	如果收件人使用 CorelDRAW，请发送 CMX 副本。
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	副本包含所有页面及其形状、颜色和轮廓。文本会变为曲线；不包含位图和透明度。
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} 是由 CorelDRAW 保存的。如果 AnyVector 替换它，CorelDRAW 将无法再打开它。
+Don't show this again	不再显示
+Save CMX Copy	保存 CMX 副本
+Send CMX Copy	发送 CMX 副本
+Send Drawing	发送绘图
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector 或 CorelDRAW 绘图 (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector 或 CorelDRAW 模板 (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector 模板 (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	AnyVector 自有的绘图格式 (.cdr)，以及 CorelDRAW 可以打开的 CMX 副本
+Effects were converted to curves.	效果已转换为曲线。
+Elliptical, conical and rectangular fountain fills may look different.	椭圆形、圆锥形和矩形渐变填充看起来可能不同。
+Painterly brush strokes were replaced by plain outlines.	绘画笔触已替换为普通轮廓。
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	在对象上拖动可设置渐变填充；双击线条可添加颜色节点，双击节点可将其删除；按住 Ctrl 可限制角度
+The first and the last color of a fountain fill can't be removed.	渐变填充的第一种颜色和最后一种颜色无法删除。
+Rotate Guideline	旋转辅助线
+{} guidelines selected	已选定 {} 条辅助线
+2 Points	2 点
+Angle and 1 Point	角度和 1 点
+Guideline color:	辅助线颜色：
+Preset guideline color:	预设辅助线颜色：
+One inch margins	一英寸页边距
+Bleed area	出血区域
+Page borders	页边框
+Printable area	可打印区域
+Three column newsletter	三栏新闻稿
+Basic grid	基本网格
+Upper left grid	左上网格
+(Perspective)	(透视)
+Perspectives:	透视：
+Edit Perspective	编辑透视
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	段落文本、表格、符号、调和、尺寸线和连接器不能应用透视。
+Drawing Scale	绘图比例
+Drawing Scale/Resolution	绘图比例/分辨率
+Drawing scale/resolution	绘图比例/分辨率
+Pixels have no drawing scale: choose another drawing unit to use one.	像素没有绘图比例：要使用绘图比例，请选择其他绘图单位。
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	选择一个比例，或键入自己的比例（页面在前）：1:75、5 cm = 1 m 或 1/4" = 1'。
+No matching fonts	没有匹配的字体
+Send to Cutter...	发送到刻字机...
+Send to Cutter	发送到刻字机
+Send the lines of the drawing to a vinyl cutter or plotter	将绘图的线条发送到刻字机或绘图仪
+Cutter	刻字机
+Cutter:	刻字机：
+Job	作业
+Connection	连接
+Connection:	连接：
+Cut:	切割：
+Cut contour lines	切割轮廓线
+Fill type:	填充类型：
+Outlines only	仅轮廓
+Filled objects as outlines	填充对象作为轮廓
+Gap:	间隙：
+Text is cut as curves. Bitmaps are left out.	文本按曲线切割。位图不切割。
+Blade offset:	刀片偏移：
+Overcut:	过切：
+Cut inner shapes first	先切割内部形状
+Speed:	速度：
+Force:	刀压：
+Plotter default	设备默认值
+Curve resolution:	曲线分辨率：
+Plotter units:	绘图仪单位：
+per inch	/英寸
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	刀具会越过拐角一个刀片偏移的距离，并在那里转向。如果刻字机会自行处理，请将偏移保持为 0。
+(no printer)	(无打印机)
+The cutter gets the job as it is, not through its printer driver.	作业会原样发送到刻字机，不经过其打印机驱动程序。
+Port:	端口：
+Baud rate:	波特率：
+Parity:	奇偶校验：
+Handshake:	流控制：
+No parity	无校验
+Even parity	偶校验
+Odd parity	奇校验
+Hardware (RTS/CTS)	硬件 (RTS/CTS)
+Software (XON/XOFF)	软件 (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 个数据位，1 个停止位。刻字机必须设置为相同的值。
+Address:	地址：
+Device file:	设备文件：
+Device file	设备文件
+Printer	打印机
+Serial port	串行端口
+Network	网络
+Plotter file (*.plt)	绘图仪文件 (*.plt)
+You choose the file each time you send.	每次发送时选择文件。
+(none found)	(未找到)
+There is nothing to cut.	没有可切割的内容。
+Cut length:	切割长度：
+Without cutting:	空走长度：
+Stop	停止
+Set up the connection of the cutter first.	请先设置刻字机的连接。
+Stopping...	正在停止...
+Waiting for "{}"...	正在等待“{}”...
+Sending to "{}"...	正在发送到“{}”...
+Sent to "{}".	已发送到“{}”。
+Stopped sending to "{}".	已停止发送到“{}”。
+Delete the settings of "{}"?	删除“{}”的设置？
+The job could not be sent.	无法发送作业。
+The connection to the cutter was lost:	与刻字机的连接已中断：
+The file could not be written:	无法写入文件：
+There is no "{}" in the network:	网络中没有“{}”：
+No answer from "{}". Is the cutter switched on and in the same network?	“{}”没有响应。刻字机是否已打开并且在同一网络中？
+There is no "{}" on this computer. Is the cutter connected and switched on?	此计算机上没有“{}”。刻字机是否已连接并打开？
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	您无权使用“{}”。请将您的用户添加到“{}”组，然后注销并重新登录。
+"{}" could not be opened:	无法打开“{}”：
+Another program is using "{}".	另一个程序正在使用“{}”。
+Toggle View	切换视图
+Quick Dimensions	快速度量
+Divide Rectangle	分割矩形
+The spacing leaves no room for the rectangles.	此间距没有给矩形留出空间。
+Area:	面积：
+Outline length:	轮廓长度：
+Distribute Left	左分散排列
+Distribute Centers Horizontally	水平分散排列中心
+Distribute Right	右分散排列
+Distribute Spacing Horizontally	水平分散排列间距
+Distribute Top	顶部分散排列
+Distribute Centers Vertically	垂直分散排列中心
+Distribute Bottom	底部分散排列
+Distribute Spacing Vertically	垂直分散排列间距
+Gift Voucher Card	对折礼品券
+Folded Card	对折卡片
+4 Gift Vouchers	4 张礼品券
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	四个 A5 版面，带有标题以及填写金额、姓名和日期的横线。双面打印在一张 A4 纸上，沿短边翻转，然后对折。
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	四个空白 A5 版面。双面打印在一张 A4 纸上，沿短边翻转，然后对折。
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	一张 A4 纸上有四张 A6 礼品券，带有裁剪标记，只需裁切两次。
+Back and Front	封底和封面
+Inside Pages	内页
+Gift Voucher	礼品券
+Value:\nTo:\nFrom:\nValid until:	金额：\n赠予：\n赠送人：\n有效期至：
+Opening {}...	正在打开 {}...
+the file is damaged	该文件已损坏
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector 无法在这台计算机上打开窗口。安装较新的显卡驱动程序可能会有帮助。
+&Break Extrude Group Apart	拆分立体化群组(&B)
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	从对象拖动可将其立体化；拖动 x 可移动灭点，拖动滑块可更改深度；再次单击对象可旋转立体化
+Open File	打开文件
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} 可能包含程序。仅当您信任此绘图的作者时才打开它。
+Do you want to open it?	要打开它吗？
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 及更高版本（实验性）
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW 显示的 {} 与绘图有以下差异：
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	无法创建用于 CorelDRAW 的部分：CorelDRAW 将无法打开此文件。
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	以下内容已转换为位图：阴影和内阴影、透镜、斜角、位图效果、笔刷笔触、图样和网状填充、部分渐变填充和透明度。
+Merge modes were left out.	未包含合并模式。
+Hidden objects were left out.	未包含隐藏的对象。
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} 是由 CorelDRAW 保存的。如果 AnyVector 替换它，其中的文本在 CorelDRAW 中将变为曲线，效果将变为位图，AnyVector 不认识的内容将会丢失。
+Master layers became layers of each page.	主图层已变为各页的图层。
+Spot colors became plain colors.	专色已变为普通颜色。
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	未包含链接、注释、对象数据、页名，以及哪些单个对象已锁定或不打印。
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	AnyVector 保存之后，CorelDRAW 又保存了此绘图。为 CorelDRAW 转换的内容（文本转为曲线、效果转为位图）将保持不变，未包含的内容（隐藏的对象、链接、注释、对象数据、页名）已丢失。
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	{} 在此处打开之后又由 CorelDRAW 保存过。如果 AnyVector 替换它，CorelDRAW 保存的内容将会丢失。
+CorelDRAW will not open the new file.	CorelDRAW 将无法打开新文件。
+{} is outside the Scripts folder. Do you want to run it?	{} 位于 Scripts 文件夹之外。是否运行?

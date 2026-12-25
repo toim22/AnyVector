@@ -400,8 +400,7 @@ pub fn customize_mode(app: &AnyVectorApp) -> bool {
 
 /// The Options dialog's rectangle (presses on it are the dialog's own).
 fn options_rect(ctx: &egui::Context) -> Rect {
-    let off = ctx.data(|d| d.get_temp::<egui::Vec2>(Id::unique(("dlg_offset", "options")))).unwrap_or_default();
-    Rect::from_center_size(ctx.content_rect().center() + off, crate::dialogs::options::SIZE)
+    crate::dialogs::dialog_rect(ctx, "options", crate::dialogs::options::SIZE)
 }
 
 /// Records where a bar's items are as they are drawn, and starts a drag on an Alt+press.

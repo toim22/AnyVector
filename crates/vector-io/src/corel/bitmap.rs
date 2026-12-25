@@ -1,6 +1,6 @@
 //! Bitmaps stored in a CorelDRAW drawing.
 
-use super::build::{Ctx, Loda};
+use super::build::{Ctx, Loda, RawFill, ARG_LENS};
 use super::color;
 use super::riff::Rd;
 use kurbo::Affine;
@@ -197,6 +197,40 @@ pub(super) fn object(cx: &mut Ctx, l: &Loda, world: Affine) -> Option<Object> {
     let mut st = Style::default();
     st.fill = Fill::None;
     st.outline = Outline::none();
+    // (of the whole bitmap, and as uniform as its fill: with a pattern, the number is that of the white parts)
+    let uniform = |a: &&[u8]| a.len() < 0x75 || (Rd::at(a, 0x59).u32() != 1 && matches!(cx.fills.get(&Rd::at(a, 0x71).u32()), None | Some(RawFill::Solid(_))));
+    if let Some(t) = l.arg(ARG_LENS).filter(|_| cx.ver >= 1300).filter(uniform).and_then(|a| cx.transparency(a)) {
+        st.transparency = t;
+    }
     let img = ImageObj { image: iid, w, h, crop: [0.0, 0.0, 1.0, 1.0], adjust: ImageAdjust::default() };
     Some(Object::new(cx.doc.new_id(), ObjKind::Image(img), xf, st))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vector_core::color::Color;
+    use vector_core::style::Transparency;
+
+    #[test]
+    fn a_bitmap_gets_the_transparency_that_is_one_number_for_all_of_it() {
+        let mut cx = super::super::build::tests::ctx(1500);
+        cx.images.insert(7, (1, 4, 4));
+        cx.fills.insert(1, RawFill::Solid(Color::WHITE));
+        cx.fills.insert(2, RawFill::TwoColor { pattern: 1, tile: 10.0, fg: Color::BLACK, bg: Color::WHITE });
+        let mut place = vec![0u8; 0x34];
+        place[8..12].copy_from_slice(&100_000i32.to_le_bytes());
+        place[12..16].copy_from_slice(&100_000i32.to_le_bytes());
+        place[0x30..].copy_from_slice(&7u32.to_le_bytes());
+        // (what it applies to: 0 the fill, 1 the outline, 2 both)
+        for (applies, fill, seen) in [(2u32, 1u32, Transparency::Uniform(30.0)), (0, 1, Transparency::Uniform(30.0)), (1, 1, Transparency::None), (2, 2, Transparency::None)] {
+            let mut lens = vec![0u8; 0x7d];
+            lens[8] = 5;
+            lens[0x45..0x4d].copy_from_slice(&30f64.to_le_bytes());
+            lens[0x59..0x5d].copy_from_slice(&applies.to_le_bytes());
+            lens[0x71..0x75].copy_from_slice(&fill.to_le_bytes());
+            let l = Loda { kind: 5, args: vec![(0x1e, &place), (ARG_LENS, &lens)] };
+            assert_eq!(object(&mut cx, &l, Affine::IDENTITY).unwrap().style.transparency, seen, "{applies} {fill}");
+        }
+    }
 }

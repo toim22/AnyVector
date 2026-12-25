@@ -16,6 +16,38 @@ pub struct ScriptEditorState {
     pub path: Option<std::path::PathBuf>,
     pub output: String,
     pub dirty: bool,
+    /// The script has changes to save: what goes on once that is answered.
+    pub then: Option<AfterScript>,
+}
+
+/// What leaves the script in the Script Editor.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AfterScript {
+    New,
+    Open,
+    Close,
+    /// The window closes.
+    Quit,
+}
+
+impl ScriptEditorState {
+    pub fn name(&self) -> String {
+        self.path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| crate::i18n::t("Untitled"))
+    }
+
+    /// Writes the script; false when that failed or no name was given.
+    fn save(&mut self) -> bool {
+        let p = self.path.clone().or_else(|| rfd::FileDialog::new().add_filter("AnyVector script", &["rhai"]).set_directory(crate::scripting::scripts_dir()).set_file_name("Script.rhai").save_file());
+        let Some(p) = p else { return false };
+        match std::fs::write(&p, &self.code) {
+            Ok(_) => {
+                self.path = Some(p);
+                self.dirty = false;
+            }
+            Err(e) => self.output = format!("Could not save: {e}"),
+        }
+        !self.dirty
+    }
 }
 
 
@@ -68,6 +100,7 @@ pub fn show_all(app: &mut AnyVectorApp, ctx: &egui::Context) {
     if app.dialogs.delete_page.is_some() {
         super::layout::delete_page(app, ctx);
     }
+    super::cdr_note::show(app, ctx);
     if app.dialogs.message_box.is_some() {
         message_box(app, ctx);
     }
@@ -90,8 +123,8 @@ fn confirm_quit(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 ui.label(egui::RichText::new(n).strong());
             }
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
+        super::footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if super::button(ui, "Cancel", true) {
                     choice = Some(super::Choice::Cancel);
                 }
@@ -115,6 +148,7 @@ fn confirm_quit(app: &mut AnyVectorApp, ctx: &egui::Context) {
         Some(super::Choice::No) => {
             app.dialogs.confirm_quit = false;
             app.quit_requested = true;
+            app.allow_close = true;
         }
         Some(super::Choice::Cancel) => app.dialogs.confirm_quit = false,
         None => {}
@@ -128,28 +162,7 @@ fn confirm_close(app: &mut AnyVectorApp, ctx: &egui::Context) {
         return;
     }
     let name = app.docs[i].display_name().trim_end_matches('*').to_string();
-    let mut choice = None;
-    let ((), dismissed) = window(ctx, "confirm_close", vector_core::APP_NAME, vec2(420.0, 150.0), |ui| {
-        ui.add_space(14.0);
-        ui.label(format!("Save changes to {name}?"));
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            ui.horizontal(|ui| {
-                if super::button(ui, "Cancel", true) {
-                    choice = Some(super::Choice::Cancel);
-                }
-                if super::button(ui, "No", true) {
-                    choice = Some(super::Choice::No);
-                }
-                if super::ok_button(ui, "Yes", true) {
-                    choice = Some(super::Choice::Yes);
-                }
-            });
-        });
-    });
-    if dismissed {
-        choice = Some(super::Choice::Cancel);
-    }
-    match choice {
+    match super::save_question(ctx, "confirm_close", &name) {
         Some(super::Choice::Yes) => {
             app.dialogs.confirm_close = None;
             use crate::exec::{AfterSave, SaveOutcome};
@@ -180,10 +193,8 @@ fn message_box(app: &mut AnyVectorApp, ctx: &egui::Context) {
         egui::ScrollArea::vertical().max_height(90.0).show(ui, |ui| {
             ui.label(&text);
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            if super::ok_button(ui, "OK", true) {
-                close = true;
-            }
+        super::footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = super::ok_button(ui, "OK", true));
         });
     });
     if close || dismissed {
@@ -237,33 +248,19 @@ fn script_editor(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.script_editor.clone() else { return };
     let mut run = false;
     let mut close = false;
+    let mut leave = None;
     let title = format!("Script Editor - {}{}", st.path.as_ref().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Untitled".into()), if st.dirty { "*" } else { "" });
     let ((), dismissed) = window(ctx, "script_editor", &title, vec2(820.0, 620.0), |ui| {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if ui.button("New").clicked() {
-                st = ScriptEditorState { code: SCRIPT_TEMPLATE.to_string(), ..Default::default() };
+                leave = Some(AfterScript::New);
             }
             if ui.button("Open...").clicked() {
-                if let Some(p) = rfd::FileDialog::new().add_filter("AnyVector script", &vector_io::paths::dialog_extensions(&["rhai", "vsc"])).set_directory(crate::scripting::scripts_dir()).pick_file() {
-                    if let Ok(t) = std::fs::read_to_string(&p) {
-                        st.code = t;
-                        st.path = Some(p);
-                        st.dirty = false;
-                    }
-                }
+                leave = Some(AfterScript::Open);
             }
             if ui.button("Save").clicked() {
-                let p = st.path.clone().or_else(|| rfd::FileDialog::new().add_filter("AnyVector script", &["rhai"]).set_directory(crate::scripting::scripts_dir()).set_file_name("Script.rhai").save_file());
-                if let Some(p) = p {
-                    match std::fs::write(&p, &st.code) {
-                        Ok(_) => {
-                            st.path = Some(p);
-                            st.dirty = false;
-                        }
-                        Err(e) => st.output = format!("Could not save: {e}"),
-                    }
-                }
+                st.save();
             }
             ui.separator();
             if ui.add(egui::Button::new(egui::RichText::new("▶ Run").color(Color32::WHITE)).fill(theme::PRIMARY())).clicked() {
@@ -293,10 +290,8 @@ fn script_editor(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 ui.label(egui::RichText::new(&st.output).monospace().color(theme::TEXT_DIM()));
             });
         });
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-            if super::button(ui, "Close", true) {
-                close = true;
-            }
+        super::footer(ui, 24.0, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = super::button(ui, "Close", true));
         });
     });
     if run {
@@ -307,10 +302,44 @@ fn script_editor(app: &mut AnyVectorApp, ctx: &egui::Context) {
         };
     }
     if close || dismissed {
-        app.dialogs.script_editor = None;
-    } else {
-        app.dialogs.script_editor = Some(st);
+        leave = Some(AfterScript::Close);
     }
+    // a changed script is asked about first
+    if st.then.is_none() && st.dirty {
+        st.then = leave.take();
+    }
+    if let Some(then) = st.then {
+        match super::save_question(ctx, "script_save", &st.name()) {
+            Some(super::Choice::Yes) => {
+                st.then = None;
+                leave = st.save().then_some(then);
+            }
+            Some(super::Choice::No) => {
+                st.then = None;
+                leave = Some(then);
+            }
+            Some(super::Choice::Cancel) => st.then = None,
+            None => {}
+        }
+    }
+    match leave {
+        Some(AfterScript::New) => st = ScriptEditorState { code: SCRIPT_TEMPLATE.to_string(), ..Default::default() },
+        Some(AfterScript::Open) => {
+            if let Some(p) = rfd::FileDialog::new().add_filter("AnyVector script", &vector_io::paths::dialog_extensions(&["rhai", "vsc"])).set_directory(crate::scripting::scripts_dir()).pick_file() {
+                match std::fs::read_to_string(&p) {
+                    Ok(code) => st = ScriptEditorState { code, path: Some(p), ..Default::default() },
+                    Err(e) => st.output = format!("Error: {e}"),
+                }
+            }
+        }
+        Some(AfterScript::Close | AfterScript::Quit) => {
+            app.dialogs.script_editor = None;
+            app.quit_requested |= leave == Some(AfterScript::Quit);
+            return;
+        }
+        None => {}
+    }
+    app.dialogs.script_editor = Some(st);
 }
 
 // ------------------------------------------------------------------------------------------

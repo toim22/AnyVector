@@ -154,7 +154,7 @@ fn gradients_and_images() {
     let mut doc = Document::new(100.0, 100.0);
     shape(&mut doc, Rect::new(10.0, 10.0, 90.0, 40.0).to_path(0.1), Fill::Gradient(Gradient::linear(Color::rgb(255, 0, 0), Color::rgb(0, 0, 255))), Outline::none());
     let mut g = Gradient::radial(Color::WHITE, Color::BLACK);
-    g.stops.push(GradientStop { pos: 0.5, color: Color::rgba(0, 255, 0, 100) });
+    g.stops.push(GradientStop::new(0.5, Color::rgba(0, 255, 0, 100)));
     shape(&mut doc, Rect::new(10.0, 50.0, 90.0, 90.0).to_path(0.1), Fill::Gradient(g), Outline::none());
     place_image(&mut doc, image_data(2, 2, vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128]), 20.0, 20.0, Affine::translate((5.0, 5.0)));
     let emf = page_to_emf(&doc, 0, &EmfOptions::default());
@@ -195,7 +195,14 @@ fn stop_expansion() {
     assert!(rep.windows(2).all(|w| w[0].0 <= w[1].0), "ascending");
     assert_eq!(rep.last().unwrap().1, Color::WHITE, "reflect ends white after 3 cycles");
     let rep = expand_stops(&stops, SpreadMode::Repeat, 0.0, 2.0);
-    assert!(rep.len() >= 4, "a hard stop between the cycles: {rep:?}");
+    let list = |v: &[(f32, Color)]| v.iter().map(|(p, c)| ((p * 100.0).round() as i32, c.r)).collect::<Vec<_>>();
+    // white and black at the hard stop between the cycles, each once, and white where the second one ends
+    let two = [(0, 0), (50, 255), (50, 0), (100, 255)];
+    assert_eq!(list(&rep), two);
+    for off in [-1e-9, 1e-9] {
+        assert_eq!(list(&expand_stops(&stops, SpreadMode::Repeat, off, 2.0 + off)), two, "{off}");
+        assert_eq!(list(&expand_stops(&stops, SpreadMode::Repeat, -off, 2.0 + off)), two, "{off}, wider or narrower");
+    }
 }
 
 #[test]
@@ -255,6 +262,31 @@ fn round_trip_gradient_and_bitmap() {
     let data = back.images.get(&io.image).unwrap();
     assert_eq!((data.width, data.height), (2, 1));
     assert_eq!(&data.rgba[..], &[255, 0, 0, 255, 0, 0, 255, 255]);
+}
+
+/// A PowerClip's contents come back where its frame showed them, whatever its fill rule.
+#[test]
+fn round_trip_of_frames_that_overlap() {
+    let two = |inner: f64| {
+        let mut p = Rect::new(10.0, 10.0, 90.0, 90.0).to_path(0.1);
+        p.extend(Rect::new(inner, inner, 100.0 - inner, 100.0 - inner).to_path(0.1).elements().iter().copied());
+        p
+    };
+    for even_odd in [true, false] {
+        let mut doc = Document::new(100.0, 100.0);
+        shape(&mut doc, Rect::new(0.0, 0.0, 60.0, 100.0).to_path(0.1), Fill::Solid(Color::rgb(0, 160, 0)), Outline::none());
+        shape(&mut doc, two(30.0), Fill::None, Outline::none());
+        let objs = &mut doc.pages[0].layers[0].objects;
+        let (mut frame, inside) = (objs.pop().unwrap(), objs.pop().unwrap());
+        frame.style.even_odd = even_odd;
+        objs.push(Object::new(99, ObjKind::PowerClip { frame: Box::new(frame), contents: vec![inside] }, Affine::IDENTITY, Style::default()));
+        let back = crate::emf_import::document_from_emf(&page_to_emf(&doc, 0, &EmfOptions::default())).unwrap();
+        for d in [&doc, &back] {
+            let pm = vector_render::render_page_image(d, 0, 72.0, Some(Color::WHITE), None, true).unwrap();
+            let green = |x: u32, y: u32| pm.pixel(x, y).unwrap().red() < 100;
+            assert_eq!((green(20, 50), green(45, 50), green(5, 50), green(80, 50)), (true, !even_odd, false, false), "{even_odd}");
+        }
+    }
 }
 
 #[test]

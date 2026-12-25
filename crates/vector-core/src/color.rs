@@ -90,6 +90,24 @@ impl Color {
         c
     }
 
+    /// The color in RGB numbers, for shading it: the inks of a CMYK color as they are shown.
+    pub fn shown_rgb(self) -> Color {
+        if self.is_cmyk() {
+            crate::cms::current().display_to_rgb(crate::cms::display(self))
+        } else {
+            self
+        }
+    }
+
+    /// [`Color::lerp`], with the CMYK color of a CMYK and an RGB one taken as it is shown.
+    pub fn mix(a: Color, b: Color, t: f64) -> Color {
+        if a.is_cmyk() && b.is_cmyk() {
+            Color::lerp(a, b, t)
+        } else {
+            Color::lerp(a.shown_rgb(), b.shown_rgb(), t)
+        }
+    }
+
     /// CMYK, values 0..100: the inks of a color defined in CMYK, otherwise the RGB converted
     /// with the color profiles in force (see [`crate::cms`]).
     pub fn to_cmyk(&self) -> [f64; 4] {

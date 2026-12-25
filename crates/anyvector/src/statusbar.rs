@@ -42,10 +42,18 @@ pub fn status_bar(app: &mut AnyVectorApp, ui: &mut Ui) {
     let mode = app.settings.show_tool_hints as usize;
     let (first, second) = left_texts(app, mode);
     let p = ui.painter().clone();
-    let (first, second) = (crate::i18n::t(&first), crate::i18n::t(&second));
+    let (first, mut second) = (crate::i18n::t(&first), crate::i18n::t(&second));
     let width = |t: &str| p.layout_no_wrap(t.to_string(), font.clone(), theme::TEXT()).size().x;
     let left = full.left() + 32.0;
     let room = (fx - 12.0 - left).max(0.0);
+    // the area and the outline length follow the size of the selection where nothing is cut for them (#128)
+    if let Some(d) = app.doc().filter(|d| mode == 1 && !d.selection.is_empty()) {
+        let facts = crate::measures::texts(ui.ctx(), d).unwrap_or_default();
+        let all = facts.iter().fold(second.clone(), |s, (caption, value)| format!("{s}  {} {value}", crate::i18n::t(caption)));
+        if (width(&first) + 24.0).max(124.0) + width(&all) <= room {
+            second = all;
+        }
+    }
     let (w1, x2, w2) = left_widths(room, width(&first), width(&second));
     let mut cut = vec![];
     for (id, x, w, text) in [("sb_hint", left, w1, &first), ("sb_info", left + x2, w2, &second)] {
@@ -143,7 +151,7 @@ fn left_widths(room: f32, w1: f32, w2: f32) -> (f32, f32, f32) {
 
 /// The outline well's texts: the color (none without one) and the width part, "Outline Color"
 /// with no document, "None" without an outline, "Hairline" or the width in `u`.
-pub fn outline_texts(outline: Option<(Option<vector_core::Color>, f64)>, u: vector_core::Unit, dpi: f64) -> (Option<String>, String) {
+pub fn outline_texts(outline: Option<(Option<vector_core::Color>, f64)>, u: vector_core::Unit, dpi: impl Into<vector_core::units::Measure>) -> (Option<String>, String) {
     match outline {
         None => (None, "Outline Color".to_string()),
         Some((None, _)) => (None, "None".to_string()),
@@ -160,8 +168,12 @@ fn fill_text(f: &Option<Fill>) -> String {
     }
 }
 
-/// A color as the reference status bar writes it: "R:70 G:130 B:200 (#4682C8)".
+/// A color as the reference status bar writes it: "R:70 G:130 B:200 (#4682C8)", or the inks of a
+/// CMYK color, "C:0 M:0 Y:0 K:100" (#181).
 fn color_text(c: vector_core::Color) -> String {
+    if c.is_cmyk() {
+        return c.describe();
+    }
     format!("R:{} G:{} B:{} ({})", c.r, c.g, c.b, c.to_hex())
 }
 
@@ -212,7 +224,7 @@ fn swatch(p: &egui::Painter, r: Rect, f: &Option<Fill>) {
 pub fn current_fill_outline(app: &AnyVectorApp) -> (Option<Fill>, Option<(Option<vector_core::Color>, f64)>) {
     let Some(d) = app.doc() else { return (None, None) };
     if let Some(id) = d.selection.first() {
-        if let Some(o) = d.doc.find(*id) {
+        if let Some(o) = d.doc.find(*id).map(|o| o.look()) {
             // the color says whether there is an outline; a width of 0 is a hairline (#127)
             return (Some(o.style.fill.clone()), Some((o.style.outline.color, o.style.outline.width)));
         }
@@ -229,7 +241,7 @@ fn left_texts(app: &AnyVectorApp, mode: usize) -> (String, String) {
         2 => {
             let c = app.cursor_doc.map(|p| {
                 let u = d.doc.settings.unit;
-                let dpi = d.doc.settings.dpi;
+                let dpi = d.doc.settings.measure();
                 let o = d.doc.settings.ruler_origin;
                 format!("( {}, {} )", u.format(p.x - o.x, dpi), u.format(p.y - o.y, dpi))
             });
@@ -247,7 +259,7 @@ pub fn object_info(app: &AnyVectorApp) -> String {
     let Some(d) = app.doc() else { return "Object Information".into() };
     let n = d.selection.len();
     if n == 0 {
-        return String::new();
+        return crate::guides::info(d);
     }
     // (an object inside a group or a blend is on the layer of what holds it)
     let layer_name = |id| d.doc.top_level_of(id).and_then(|t| d.doc.locate(t)).map(|(p, l, _)| d.doc.pages[p].layers[l].name.clone()).unwrap_or_default();
@@ -275,10 +287,16 @@ pub fn object_info(app: &AnyVectorApp) -> String {
         };
         // an object selected inside a group (Ctrl+click, #151): "Child Rectangle on Layer 1", as
         // CorelDRAW says it
-        if d.doc.parent_of(o.id).is_some() {
-            return format!("Child {}{} on {}", o.display_name(), extra, layer_name(o.id));
+        let info = if d.doc.parent_of(o.id).is_some() {
+            format!("Child {}{} on {}", o.display_name(), extra, layer_name(o.id))
+        } else {
+            format!("{}{} on {}", o.display_name(), extra, layer_name(o.id))
+        };
+        // its perspective comes after it (#189)
+        if o.effects.perspective.is_some() {
+            return format!("{}  {}", crate::i18n::t(&info), crate::i18n::t("(Perspective)"));
         }
-        return format!("{}{} on {}", o.display_name(), extra, layer_name(o.id));
+        return info;
     }
     format!("{n} objects selected on {}", layer_name(d.selection[0]))
 }
@@ -287,13 +305,24 @@ fn object_details(app: &AnyVectorApp) -> String {
     let Some(d) = app.doc() else { return String::new() };
     let Some(bb) = d.selection_bounds() else { return String::new() };
     let u = d.doc.settings.unit;
-    let dpi = d.doc.settings.dpi;
+    let dpi = d.doc.settings.measure();
     format!("W: {}  H: {}  Center: ({}, {})", u.format(bb.width(), dpi), u.format(bb.height(), dpi), u.format(bb.center().x, dpi), u.format(bb.center().y, dpi))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::left_widths;
+    use super::{fill_text, left_widths, outline_texts};
+    use vector_core::style::Fill;
+    use vector_core::Color;
+
+    #[test]
+    fn a_color_reads_in_its_own_model() {
+        // the first swatch of the default palette (#181): it read as the RGB of a dark gray
+        let black = vector_core::color::Palette::default_palette().colors[0].color;
+        assert_eq!(fill_text(&Some(Fill::Solid(black))), "C:0 M:0 Y:0 K:100");
+        assert_eq!(outline_texts(Some((Some(black), 1.0)), vector_core::Unit::Millimeters, 300.0).0.as_deref(), Some("C:0 M:0 Y:0 K:100"));
+        assert_eq!(fill_text(&Some(Fill::Solid(Color::rgb(70, 130, 200)))), "R:70 G:130 B:200 (#4682C8)");
+    }
 
     #[test]
     fn the_hint_gives_up_its_room_first() {

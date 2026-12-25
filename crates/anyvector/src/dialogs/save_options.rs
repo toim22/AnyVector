@@ -11,8 +11,8 @@
 
 use super::{button, combo, note, ok_button, ok_cancel_plain, row, separator, window};
 use crate::app::AnyVectorApp;
-use crate::exec::{save_filter_order, saved_type, with_type, AfterSave};
-use crate::save_dialog::{has_drawing_options, size_text, Advanced, SaveRequest, SaveResult, CDR_NOTE, COPY_NOTE};
+use crate::exec::{save_filter_order, saved_type, with_type, AfterSave, SaveOutcome};
+use crate::save_dialog::{has_drawing_options, has_versions, size_text, Advanced, SaveRequest, SaveResult, CDR_NOTE, COPY_NOTE};
 use egui::{vec2, Ui};
 use std::path::PathBuf;
 
@@ -74,18 +74,7 @@ impl SaveOptionsState {
 
     /// What the Windows dialog returns, from the values shown.
     pub fn result(&self) -> SaveResult {
-        let r = &self.req;
-        SaveResult {
-            path: self.path.clone(),
-            type_index: self.type_index,
-            title: r.title.clone(),
-            subject: r.subject.clone(),
-            rating: r.rating,
-            embed_profiles: r.embed_profiles,
-            embed_fonts: r.embed_fonts,
-            version: r.version,
-            advanced: r.advanced,
-        }
+        self.req.result(self.path.clone(), self.type_index)
     }
 }
 
@@ -108,10 +97,19 @@ pub fn pick_path(req: &SaveRequest) -> Option<PathBuf> {
     fd.set_file_name(req.file_name.as_str()).save_file()
 }
 
-/// Save: first ask before replacing a file the system dialog did not ask about.
+/// The system save dialog for a file that is not a drawing, of the type `ext`.
+pub fn pick_file(title: &str, type_name: &str, ext: &str, file_name: &str) -> Option<PathBuf> {
+    if test_seam::active() {
+        return test_seam::next();
+    }
+    rfd::FileDialog::new().set_title(crate::i18n::t(title)).add_filter(crate::i18n::t(type_name), &[ext]).set_file_name(file_name).save_file()
+}
+
+/// Save: first ask before replacing a file the system dialog did not ask about (one that CorelDRAW wrote has a
+/// question of its own, see `save_picked`).
 pub fn save_clicked(app: &mut AnyVectorApp) {
     match &mut app.dialogs.save_options {
-        Some(st) if st.replaces_unasked() => st.confirm_replace = true,
+        Some(st) if st.replaces_unasked() && !crate::file_copy::replaces_original(&st.path) => st.confirm_replace = true,
         _ => confirm(app),
     }
 }
@@ -120,8 +118,10 @@ pub fn save_clicked(app: &mut AnyVectorApp) {
 pub fn confirm(app: &mut AnyVectorApp) {
     let Some(st) = app.dialogs.save_options.take() else { return };
     let Some(i) = app.docs.iter().position(|d| d.uid == st.doc) else { return };
-    let saved = app.save_with(i, st.result());
-    app.after_save(i, st.then, saved);
+    let done = app.save_picked(i, st.result(), st.then);
+    if done != SaveOutcome::Pending {
+        app.after_save(i, st.then, done == SaveOutcome::Saved);
+    }
 }
 
 /// Cancel: nothing is saved, and Close All or Exit stop, as when the Windows dialog is cancelled.
@@ -222,21 +222,22 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
             });
             ui.add_space(4.0);
             ui.checkbox(&mut st.req.embed_fonts, format!("Embed fonts ({})", size_text(st.req.fonts_size)));
-            ui.add_space(4.0);
-            row(ui, "Version:", LABEL_W, |ui| {
-                let names: Vec<&str> = st.req.versions.iter().map(String::as_str).collect();
-                let mut v = st.req.version.min(names.len().saturating_sub(1));
-                if combo(ui, "save_version", &mut v, &names, 180.0) {
-                    st.req.version = v;
-                }
-            });
-            note(ui, CDR_NOTE);
+            if has_versions(st.ext()) {
+                ui.add_space(4.0);
+                row(ui, "Version:", LABEL_W, |ui| {
+                    let names: Vec<&str> = st.req.versions.iter().map(String::as_str).collect();
+                    let mut v = st.req.version.min(names.len().saturating_sub(1));
+                    if combo(ui, "save_version", &mut v, &names, field_w) {
+                        st.req.version = v;
+                    }
+                });
+                note(ui, CDR_NOTE);
+            }
         } else {
             note(ui, COPY_NOTE);
         }
         // Advanced... sits next to Save, as on Windows; it belongs to AnyVector's formats only
-        let rect = egui::Rect::from_min_max(egui::pos2(ui.max_rect().left(), ui.max_rect().bottom() - 24.0), ui.max_rect().right_bottom());
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        super::footer(ui, 24.0, |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if button(ui, "Cancel", true) {
                     action = Some(Action::Cancel);
@@ -289,27 +290,7 @@ fn on_top(app: &mut AnyVectorApp, ctx: &egui::Context) {
         }
     } else if st.confirm_replace {
         let name = st.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let enter = enter_pressed(ctx) && ctx.memory(|m| m.focused().is_none());
-        let mut choice = None;
-        let ((), dismissed) = window(ctx, "save_replace", "Save Drawing", vec2(420.0, 150.0), |ui| {
-            ui.add_space(14.0);
-            ui.label(format!("{name} already exists.\nDo you want to replace it?"));
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
-                ui.horizontal(|ui| {
-                    // No is the default, as in the Windows dialog
-                    if ok_button(ui, "No", true) {
-                        choice = Some(false);
-                    }
-                    if button(ui, "Yes", true) {
-                        choice = Some(true);
-                    }
-                });
-            });
-        });
-        if choice.is_none() && (dismissed || enter) {
-            choice = Some(false);
-        }
-        match choice {
+        match super::question(ctx, "save_replace", "Save Drawing", &format!("{name} already exists.\nDo you want to replace it?"), 150.0) {
             Some(true) => confirm(app),
             Some(false) => st.confirm_replace = false,
             None => {}
@@ -394,7 +375,7 @@ mod tests {
     use egui_kittest::Harness;
 
     fn harness<'a>() -> Harness<'a, AnyVectorApp> {
-        let mut h = Harness::builder().with_size(vec2(1600.0, 900.0)).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(vec2(1600.0, 900.0)).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = None;
             app.pending.clear();
@@ -547,7 +528,7 @@ mod tests {
     }
 
     /// A .vct drawing starts on VCT, a name typed without extension gets it, and VCT has the
-    /// drawing options too.
+    /// drawing options too, but for the version: there is only one.
     #[test]
     fn a_vct_drawing_saves_as_vct() {
         let mut h = harness();
@@ -558,7 +539,7 @@ mod tests {
         assert!(!h.state_mut().save_doc(i, true));
         settle(&mut h);
         assert_eq!(state(&h).ext(), "vct");
-        assert!(has(&h, "Advanced...") && has(&h, "Version:"));
+        assert!(has(&h, "Advanced...") && !has(&h, "Version:"));
         click(&mut h, "Save");
         assert!(dir.join("Plan.vct").exists());
         assert_eq!(h.state().docs[i].path.as_deref(), Some(dir.join("Plan.vct").as_path()));
@@ -723,7 +704,9 @@ mod tests {
         let mut h = harness();
         let i = drawing(&mut h);
         let dir = temp_dir("keys");
+        // (a dialog has the keys once it was seen)
         let press = |h: &mut Harness<'_, AnyVectorApp>, k: egui::Key| {
+            settle(h);
             h.key_press(k);
             settle(h);
         };

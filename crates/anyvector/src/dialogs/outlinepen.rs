@@ -9,7 +9,7 @@ use crate::dockers::props;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
 use vector_core::style::{ArrowHead, LineCap, LineJoin, Outline, OutlinePosition};
-use vector_core::{Color, ObjKind, Object, Unit};
+use vector_core::{Color, Object, Unit};
 
 pub struct OutlinePenState {
     /// The outline being edited.
@@ -27,20 +27,12 @@ pub struct OutlinePenState {
 impl OutlinePenState {
     /// The dialog on the first selected object's outline, or on the outline of new objects.
     pub fn new(app: &AnyVectorApp) -> OutlinePenState {
-        let sel = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id)).map(first_leaf));
+        let sel = app.doc().and_then(|d| d.selection.first().and_then(|id| d.doc.find(*id)).map(Object::look));
         let (ol, overprint) = match sel {
             Some(o) => (o.style.outline.clone(), o.style.overprint_outline),
             None => (app.ts.default_outline.clone(), false),
         };
         OutlinePenState { orig: ol.clone(), ol, overprint, orig_overprint: overprint, unit: app.settings.outline_unit, selection: sel.is_some() }
-    }
-}
-
-/// The first object of `o` that draws an outline (the first leaf of a group).
-fn first_leaf(o: &Object) -> &Object {
-    match &o.kind {
-        ObjKind::Group(c) if !c.is_empty() => first_leaf(&c[0]),
-        _ => o,
     }
 }
 
@@ -155,7 +147,7 @@ fn nib(ui: &mut Ui, ol: &mut Outline) {
 
 pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
     let Some(mut st) = app.dialogs.outline_pen.take() else { return };
-    let dpi = app.doc().map(|d| d.doc.settings.dpi).unwrap_or(300.0);
+    let dpi = crate::lengths::outline_unit(app).1;
     let lw = 74.0;
     let ((ok, cancel), dismissed) = window(ctx, "outline_pen", "Outline Pen", vec2(560.0, 476.0), |ui| {
         ui.add_space(8.0);
@@ -296,10 +288,7 @@ pub fn apply(app: &mut AnyVectorApp, st: &OutlinePenState) {
     d.modify("Outline Pen", |doc, _| {
         for id in &ids {
             if let Some(o) = doc.find_mut(*id) {
-                o.walk_mut(&mut |x| {
-                    if x.is_container() && !matches!(x.kind, ObjKind::PowerClip { .. }) {
-                        return;
-                    }
+                o.each_styled(&mut |x| {
                     apply_changes(&mut x.style.outline, &st.orig, &st.ol);
                     if let Some(v) = overprint {
                         x.style.overprint_outline = v;

@@ -52,21 +52,6 @@ fn other_label(c: Cmd) -> String {
         Cmd::PrevPage => "Previous Page".into(),
         // the Transform docker's tabs
         Cmd::TransformTab(i) => ["Position", "Rotate", "Scale and Mirror", "Size", "Skew"].get(i as usize).copied().unwrap_or("Transformations").into(),
-        // the Align and Distribute docker's buttons
-        Cmd::Distribute(d) => {
-            use vector_core::ops::Distribute as Di;
-            match d {
-                Di::Left => "Distribute left",
-                Di::CenterH => "Distribute centers horizontally",
-                Di::Right => "Distribute right",
-                Di::SpacingH => "Distribute spacing horizontally",
-                Di::Top => "Distribute top",
-                Di::CenterV => "Distribute centers vertically",
-                Di::Bottom => "Distribute bottom",
-                Di::SpacingV => "Distribute spacing vertically",
-            }
-            .into()
-        }
         _ => crate::scripting::cmd_to_text(&c),
     }
 }

@@ -180,8 +180,10 @@ pub fn remember_window(cc: &eframe::CreationContext<'_>) {
         if let Ok(h) = cc.window_handle() {
             if let RawWindowHandle::Win32(w) = h.as_raw() {
                 MAIN_WINDOW.store(w.hwnd.get(), std::sync::atomic::Ordering::Relaxed);
+                crate::session_end::watch(w.hwnd.get());
             }
         }
+        sync_window_icons();
     }
     #[cfg(not(windows))]
     let _ = cc;
@@ -194,18 +196,19 @@ thread_local! {
 }
 
 /// Colors the main window's border and title bar (Windows 11 and later; elsewhere nothing
-/// changes). Called every frame; the window is only told when the color changes.
-pub fn sync_window_border(custom: Option<[u8; 3]>) {
+/// changes). Called every frame; the window is only told when the color changes. Says whether
+/// the next frame has to give the color again.
+pub fn sync_window_border(custom: Option<[u8; 3]>) -> bool {
     let c = window_border(custom);
     let (last, again) = APPLIED.with(Cell::get);
     if last == Some(c) && again == 0 {
-        return;
+        return false;
     }
     let again = if last == Some(c) { again - 1 } else { 3 };
     APPLIED.with(|a| a.set((Some(c), again)));
     let handle = MAIN_WINDOW.load(std::sync::atomic::Ordering::Relaxed);
     if handle == 0 {
-        return;
+        return again > 0;
     }
     #[cfg(windows)]
     {
@@ -220,22 +223,27 @@ pub fn sync_window_border(custom: Option<[u8; 3]>) {
             }
         }
     }
+    again > 0
 }
 
-#[cfg(target_os = "linux")]
+/// Gives the main window its icons (Windows; elsewhere they come with the window). Called every frame, for a window that is
+/// taken to a display with another scale.
+pub fn sync_window_icons() {
+    #[cfg(windows)]
+    crate::taskbar::sync_icons(MAIN_WINDOW.load(std::sync::atomic::Ordering::Relaxed));
+}
+
 thread_local! {
     /// The title last given to the main window.
     static TITLE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
-/// Gives the main window its title. Called every frame. On Linux the window is only told when
-/// the title changes: each time it is told, its title bar is drawn again, by the window manager
-/// (X11) or by AnyVector itself (Wayland without server-side title bars, as on GNOME). The frame
-/// still asks for the next one, as sending the title did.
+/// Gives the main window its title. Called every frame; the window is only told when the title
+/// changes. Telling it asks for the next frame, so telling it every time would keep frames coming
+/// while nothing happens (#174), and its title bar is drawn again each time, by the system or by
+/// AnyVector itself (Wayland without server-side title bars, as on GNOME).
 pub fn sync_window_title(ctx: &egui::Context, title: String) {
-    #[cfg(target_os = "linux")]
     if TITLE.with(|t| t.replace(title.clone())) == title {
-        ctx.request_repaint();
         return;
     }
     ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
@@ -296,6 +304,8 @@ pub const SELECTION: Color32 = Color32::from_rgb(0x1e, 0x90, 0xff);
 pub const GUIDE: Color32 = Color32::from_rgb(0x00, 0x99, 0xff);
 
 pub fn apply(ctx: &egui::Context) {
+    // Ctrl+Q converts to curves. egui closes the window with it when it is left over: in a dialog or a menu
+    ctx.options_mut(|o| o.quit_shortcuts.clear());
     install_fonts(ctx);
     apply_visuals(ctx);
     ctx.global_style_mut(|s| {
@@ -445,11 +455,12 @@ pub fn body(size: f32) -> FontId {
 
 /// How a document color (a swatch, a color well, a gradient preview) shows on screen, through
 /// the color management in force, as the drawing window shows it: CMYK inks through the CMYK
-/// profile, or by their numbers when color management is off. The RGB a CMYK color carries was
-/// worked out when it was made, possibly under other settings, so it is not used for showing it.
+/// profile, black point compensated (#181), or by their numbers when color management is off. The
+/// RGB a CMYK color carries was worked out when it was made, possibly under other settings, so it
+/// is not used for showing it.
 pub fn to_c32(c: vector_core::Color) -> Color32 {
     let d = match c.cmyk {
-        Some(k) => vector_core::cms::current().cmyk_to_display(k.map(|v| v as f64)),
+        Some(k) => vector_core::cms::current().cmyk_to_screen(k.map(|v| v as f64)),
         None => vector_core::cms::display(c),
     };
     Color32::from_rgba_unmultiplied(d.r, d.g, d.b, c.a)
@@ -477,6 +488,15 @@ mod tests {
         // and an RGB color shows as it is
         let red = cms::with_engine(cms::engine(&ColorSettings::default()), || to_c32(vector_core::Color::rgb(200, 10, 20)));
         assert_eq!(red, Color32::from_rgb(200, 10, 20));
+        // the K100 swatch looks black, though the RGB it converts to is a dark gray (#181)
+        let (k, stored) = cms::without_installed_profiles(|| {
+            cms::with_settings(&ColorSettings::default(), || {
+                let black = vector_core::Color::from_cmyk(0.0, 0.0, 0.0, 100.0);
+                (to_c32(black), black)
+            })
+        });
+        assert_eq!((stored.r, stored.g, stored.b), (55, 52, 53));
+        assert!(k.r() <= 36 && k.g() <= 33 && k.b() <= 34, "{k:?}");
     }
 
     #[test]
@@ -534,8 +554,11 @@ mod tests {
             (root.commands.iter().filter(|c| matches!(c, egui::ViewportCommand::Title(_))).count(), root.repaint_delay.is_zero())
         };
         assert_eq!(frame("AnyVector"), (1, true));
-        // the same title again: Linux doesn't redraw the title bar for it; Windows sends it every frame
-        assert_eq!(frame("AnyVector"), (if cfg!(target_os = "linux") { 0 } else { 1 }, true));
+        // the same title again isn't sent, and no more frames are asked for (#174): egui draws two
+        // after a request, then the window rests
+        assert_eq!(frame("AnyVector"), (0, true));
+        assert_eq!(frame("AnyVector"), (0, false));
+        assert_eq!(frame("AnyVector"), (0, false));
         assert_eq!(frame("AnyVector - [Untitled-1]"), (1, true));
         assert_eq!(frame("AnyVector"), (1, true));
     }

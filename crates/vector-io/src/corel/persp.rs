@@ -1,6 +1,7 @@
 //! Perspective and envelope effects. CorelDRAW keeps the object as drawn and stores the effect
 //! next to its transform: a perspective maps the object's box onto a four-sided shape, an
-//! envelope onto a shape with curved sides. The importer bakes both into the curves.
+//! envelope onto a shape with curved sides. A perspective stays an effect of the object where it
+//! can have one (#189); the importer bakes the others, and envelopes, into the curves.
 
 use kurbo::{Affine, BezPath, CubicBez, ParamCurve, PathEl, PathSeg, Point, Rect};
 use vector_core::object::{ObjKind, Object};
@@ -141,10 +142,10 @@ impl Warp {
     }
 }
 
-/// Apply `warps` (innermost first) to a page-space path.
-fn warp_path(p: &BezPath, warps: &[Warp]) -> BezPath {
-    let map = |q: Point| warps.iter().fold(q, |q, w| w.apply(q));
-    let straight = warps.iter().all(|w| matches!(w.map, Map::Persp(_)));
+/// Apply the warp to a page-space path.
+fn warp_path(p: &BezPath, warp: &Warp) -> BezPath {
+    let map = |q: Point| warp.apply(q);
+    let straight = matches!(warp.map, Map::Persp(_));
     let mut out = BezPath::new();
     let mut last = Point::ZERO;
     let mut first = Point::ZERO;
@@ -199,27 +200,49 @@ fn cubic(out: &mut BezPath, c: CubicBez, map: &dyn Fn(Point) -> Point) {
     }
 }
 
-/// Bake `warps` into an object and its contents. Bitmaps keep their box.
-pub(super) fn bake(o: &mut Object, warps: &[Warp]) {
-    if warps.is_empty() {
+/// Put an object in perspective, or into its envelope. Only bitmaps in an envelope keep their box.
+pub(super) fn apply(o: &mut Object, warp: &Warp) {
+    if live(o, warp) {
         return;
     }
     match &mut o.kind {
-        ObjKind::Group(kids) => kids.iter_mut().for_each(|k| bake(k, warps)),
+        ObjKind::Group(kids) => kids.iter_mut().for_each(|k| apply(k, warp)),
         ObjKind::PowerClip { frame, contents } => {
-            bake(frame, warps);
-            contents.iter_mut().for_each(|k| bake(k, warps));
+            apply(frame, warp);
+            contents.iter_mut().for_each(|k| apply(k, warp));
         }
-        ObjKind::Image(_) => {}
+        // its steps follow
+        ObjKind::Blend(b) => {
+            apply(&mut b.start, warp);
+            apply(&mut b.end, warp);
+        }
+        ObjKind::Image(_) => return,
         _ => {
             let p = o.world_path();
             if p.elements().is_empty() {
                 return;
             }
-            o.kind = ObjKind::Path(NodePath::from_bez(&warp_path(&p, warps)));
+            o.kind = ObjKind::Path(NodePath::from_bez(&warp_path(&p, warp)));
             o.transform = Affine::IDENTITY;
         }
     }
+    // (perspectives from inside are in the curves now)
+    o.effects.perspective = None;
+    o.effects.plane = None;
+}
+
+/// Give the object the perspective as an effect, on top of one it has. False for an envelope and
+/// for what can't have one, such as paragraph text and what holds it.
+fn live(o: &mut Object, warp: &Warp) -> bool {
+    let had = o.effects.perspective.is_some();
+    if !matches!(warp.map, Map::Persp(_)) || !(had || o.add_perspective()) {
+        return false;
+    }
+    let done = o.perspective_corners().is_some_and(|(_, q)| o.set_perspective_corners(q.map(|p| warp.apply(p))));
+    if !done && !had {
+        o.clear_perspective();
+    }
+    done
 }
 
 #[cfg(test)]
@@ -235,5 +258,62 @@ mod tests {
         assert!(near(p.apply(Point::new(0.0, 10.0)), quad[1]));
         assert!(near(p.apply(Point::new(20.0, 10.0)), quad[2]));
         assert!(near(p.apply(Point::new(20.0, 0.0)), quad[3]));
+    }
+
+    /// #189: a perspective stays an effect, so a text is still text and a bitmap is drawn in it;
+    /// it takes the points where the baked one did. What can't have one becomes a curve.
+    #[test]
+    fn perspectives_stay_live() {
+        use kurbo::Shape;
+        use vector_core::object::{BlendObj, CornerType, ImageObj, RectShape};
+        use vector_core::style::Style;
+        use vector_core::text::{CharFormat, TextObj};
+        let next = std::cell::Cell::new(0);
+        let object = |kind: ObjKind, x: f64| {
+            next.set(next.get() + 1);
+            Object::new(next.get(), kind, Affine::translate((x, 20.0)), Style::default())
+        };
+        let rect = |x: f64| object(ObjKind::Rect(RectShape { w: 40.0, h: 30.0, radii: [0.0; 4], corner: CornerType::default() }), x);
+        let image = |x: f64| object(ObjKind::Image(ImageObj { image: 1, w: 40.0, h: 30.0, crop: [0.0, 0.0, 1.0, 1.0], adjust: Default::default() }), x);
+        let text = |x: f64| object(ObjKind::Text(TextObj::artistic("CDR", CharFormat { size: 24.0, ..Default::default() })), x);
+        let frame = |x: f64| object(ObjKind::Text(TextObj::paragraph("Frame", 60.0, 30.0, CharFormat::default())), x);
+        let blend = |x: f64| object(ObjKind::Blend(BlendObj { start: Box::new(rect(x)), end: Box::new(rect(x + 60.0)), ..Default::default() }), 0.0);
+        let group = |kids: Vec<Object>| Object { transform: Affine::IDENTITY, ..object(ObjKind::Group(kids), 0.0) };
+        // file units with y up; the right side is farther away
+        let quad = [Point::new(0.0, 0.0), Point::new(0.0, 100.0), Point::new(260.0, 80.0), Point::new(260.0, 30.0)];
+        let warp = Warp { map: Map::Persp(Persp::new(0.0, 100.0, 300.0, 0.0, quad).unwrap()), space: Affine::new([1.0, 0.0, 0.0, -1.0, 0.0, 100.0]) };
+        // the box of the object baked and live
+        let check = |flat: Object, stays: bool| {
+            let mut o = flat.clone();
+            apply(&mut o, &warp);
+            assert_eq!(o.effects.perspective.is_some(), stays, "{:?}", o.kind);
+            let (mut was, mut now) = (vec![], vec![]);
+            flat.walk(&mut |x| was.extend((!x.is_container()).then(|| warp_path(&x.world_path(), &warp).bounding_box())));
+            o.walk(&mut |x| now.extend((!x.is_container()).then(|| x.world_path().bounding_box())));
+            assert_eq!(was.len(), now.len());
+            for (a, b) in was.iter().zip(&now) {
+                assert!((a.x0 - b.x0).abs() + (a.y0 - b.y0).abs() + (a.x1 - b.x1).abs() + (a.y1 - b.y1).abs() < 0.1, "{a:?} {b:?}");
+            }
+            o
+        };
+        for flat in [rect(200.0), image(200.0), text(200.0), group(vec![rect(20.0), text(80.0), group(vec![image(180.0), rect(240.0)])])] {
+            assert_eq!(std::mem::discriminant(&check(flat.clone(), true).kind), std::mem::discriminant(&flat.kind));
+        }
+        let o = check(group(vec![rect(20.0), text(80.0), frame(200.0)]), false);
+        let ObjKind::Group(kids) = &o.kind else { unreachable!() };
+        assert!(matches!(kids[1].kind, ObjKind::Text(_)) && kids[1].effects.perspective.is_some());
+        assert!(matches!(kids[2].kind, ObjKind::Path(_)) && kids[2].effects.is_empty());
+        let o = check(blend(20.0), false);
+        assert!(matches!(&o.kind, ObjKind::Blend(b) if b.start.effects.perspective.is_some() && b.end.effects.perspective.is_some()));
+        // a perspective of its own in a group with another; then all of it in an envelope
+        let mut inner = group(vec![rect(20.0), text(80.0)]);
+        apply(&mut inner, &warp);
+        let mut both = check(group(vec![inner, rect(200.0)]), true);
+        let b = both.bounds();
+        let outline = b.to_path(0.1);
+        apply(&mut both, &Warp { map: Map::Envelope(Envelope::new(b, &outline).unwrap()), space: Affine::IDENTITY });
+        both.walk(&mut |x| assert!(x.effects.is_empty() && x.effects.plane.is_none() && matches!(x.kind, ObjKind::Group(_) | ObjKind::Path(_))));
+        let now = both.bounds();
+        assert!((now.x0 - b.x0).abs() < 0.1 && (now.x1 - b.x1).abs() < 0.1 && (now.y0 - b.y0).abs() < 0.1, "{b:?} {now:?}");
     }
 }

@@ -106,6 +106,7 @@ pub fn handle(app: &mut AnyVectorApp, ctx: &egui::Context) {
     if app.splash.is_some() || app.dialogs.any_modal_open() || egui::Popup::is_any_open(ctx) || app.dockers.live.drag.is_some() {
         return;
     }
+    crate::overflow::escape(ctx);
     // while an input method composes text on the canvas its keys are not shortcuts (#147)
     if crate::tools::ime::holds_keys(app, ctx) {
         return;
@@ -218,7 +219,9 @@ pub fn handle(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 app.set_tool(ToolId::Pick);
             }
         }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        // the Escape that left a field of a bar or a docker is the field's, which drops what was typed
+        let left = app.ts.field.is_some_and(|f| ctx.memory(|m| m.had_focus_last_frame(f)));
+        if !left && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             if app.ts.is_busy() {
                 app.ts.cancel();
             } else if app.doc().is_some_and(|d| d.selection.is_empty() && d.editing_powerclip().is_some()) {
@@ -228,6 +231,7 @@ pub fn handle(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 d.selection.clear();
                 d.node_sel.clear();
                 d.seg_sel = None;
+                crate::guides::clear(d);
             }
         }
         // Enter finishes multi-click tools (polyline, Bézier)

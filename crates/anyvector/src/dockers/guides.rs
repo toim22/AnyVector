@@ -5,6 +5,7 @@ use crate::app::{Toolbar, AnyVectorApp};
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
 use kurbo::Point;
+use vector_core::units::Measure;
 use vector_core::{Color, Guide, GuideKind};
 
 /// The line styles of guides: solid, dashed, dotted, long dashes.
@@ -113,7 +114,7 @@ fn vbar(ui: &mut Ui) {
 }
 
 fn unit_field(app: &AnyVectorApp, ui: &mut Ui, id: &str, v: &mut f64, w: f32, enabled: bool) -> bool {
-    let (u, dpi) = app.doc().map(|d| (d.doc.settings.unit, d.doc.settings.dpi)).unwrap_or((app.settings.default_unit, 300.0));
+    let (u, dpi) = crate::lengths::world(app);
     crate::widgets::unit_field(ui, egui::Id::unique(("lg", id)), v, u, dpi, w, enabled)
 }
 
@@ -372,11 +373,11 @@ fn list_and_preview(app: &mut AnyVectorApp, ui: &mut Ui, on: bool, full_w: f32) 
 
 const GUIDE_TYPES: [&str; 3] = ["Horizontal", "Vertical", "Angled"];
 
-fn guide_label(g: &Guide, u: vector_core::Unit, dpi: f64, o: Point) -> String {
+pub fn guide_label(g: &Guide, u: vector_core::Unit, m: Measure, o: Point) -> String {
     match g.kind {
-        GuideKind::Horizontal => format!("{}", u.format(g.pos.y - o.y, dpi)),
-        GuideKind::Vertical => format!("{}", u.format(g.pos.x - o.x, dpi)),
-        GuideKind::Angled(a) => format!("{}, {}  {a:.1}°", u.format(g.pos.x - o.x, dpi), u.format(g.pos.y - o.y, dpi)),
+        GuideKind::Horizontal => u.format(g.pos.y - o.y, m),
+        GuideKind::Vertical => u.format(g.pos.x - o.x, m),
+        GuideKind::Angled(a) => format!("{}, {}  {a:.1}°", u.format(g.pos.x - o.x, m), u.format(g.pos.y - o.y, m)),
     }
 }
 
@@ -396,6 +397,9 @@ pub fn guidelines(app: &mut AnyVectorApp, ui: &mut Ui) {
                 d.doc.settings.show_guides = sh;
                 d.doc.settings.snap_to_guides = sn;
                 d.history.touch();
+                if sh != show {
+                    crate::guides::clear(d);
+                }
             }
         }
         ui.add_space((ui.available_width() - 28.0).max(0.0));
@@ -404,22 +408,50 @@ pub fn guidelines(app: &mut AnyVectorApp, ui: &mut Ui) {
             ui.checkbox(&mut app.settings.guides_at_scale, "Show at scale");
         });
     });
+    // the selected guidelines are those of the drawing window (#176), as a drag there shows them
+    let Some(d) = app.doc() else { return };
+    let sel = crate::guides::shown(d, &app.ts, &app.settings);
+    let lead = crate::guides::lead(&sel).cloned();
+    let o = d.doc.settings.ruler_origin;
+    // Show at scale: the positions in the drawing (#180), else where they are on paper
+    let (unit, measure) = if app.settings.guides_at_scale { crate::lengths::world(app) } else { crate::lengths::paper(app) };
     let s = &mut app.settings;
+    // the color of the selected guidelines, or of new ones
+    let mut color = lead.as_ref().map_or(s.guide_color, |(_, g)| [g.color.r, g.color.g, g.color.b]);
+    let before = color;
     ui.horizontal(|ui| {
-        style_combo(ui, "guide", &mut s.guide_line_style, c32(s.guide_color), full_w - 48.0, true);
-        color_combo(ui, "guide", &mut s.guide_color, true);
+        style_combo(ui, "guide", &mut s.guide_line_style, c32(color), full_w - 48.0, true);
+        color_combo(ui, "guide", &mut color, true);
     });
+    if color != before {
+        match app.doc_mut() {
+            Some(d) if lead.is_some() => crate::guides::set_color(d, Color::rgb(color[0], color[1], color[2])),
+            _ => app.settings.guide_color = color,
+        }
+    }
     let mut u = std::mem::take(&mut app.dockers.ui);
+    // the fields follow the selected guideline: another one, or this one moved or turned
+    let shown = lead.map(|(r, g)| (r, g, o));
+    if let Some((_, g, _)) = shown.as_ref().filter(|_| shown != u.guide_shown) {
+        u.guide_type = match g.kind {
+            GuideKind::Horizontal => 0,
+            GuideKind::Vertical => 1,
+            GuideKind::Angled(_) => 2,
+        };
+        u.guide_angle = g.angle();
+        u.guide_xy = [g.pos.x - o.x, g.pos.y - o.y];
+    }
+    u.guide_shown = shown;
     super::choice(ui, "g_type", &mut u.guide_type, &GUIDE_TYPES, full_w - 12.0);
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 ui.label("x:");
-                unit_field(app, ui, "gx", &mut u.guide_xy[0], 76.0, u.guide_type != 0);
+                crate::widgets::unit_field(ui, egui::Id::unique(("lg", "gx")), &mut u.guide_xy[0], unit, measure, 76.0, u.guide_type != 0);
             });
             ui.horizontal(|ui| {
                 ui.label("y:");
-                unit_field(app, ui, "gy", &mut u.guide_xy[1], 76.0, u.guide_type != 1);
+                crate::widgets::unit_field(ui, egui::Id::unique(("lg", "gy")), &mut u.guide_xy[1], unit, measure, 76.0, u.guide_type != 1);
             });
         });
         ui.add_enabled_ui(u.guide_type == 2, |ui| {
@@ -430,54 +462,37 @@ pub fn guidelines(app: &mut AnyVectorApp, ui: &mut Ui) {
             spin(ui, &mut u.guide_angle, -360.0..=360.0, 1.0, 1, "", 70.0);
         });
     });
-    let sel = u.guide_sel;
-    let (kind, xy, gcol) = (u.guide_type, u.guide_xy, app.settings.guide_color);
-    let angle = u.guide_angle;
+    // the line through the point typed, at the angle of the type
+    let at = Point::new(u.guide_xy[0] + o.x, u.guide_xy[1] + o.y);
+    let deg = [0.0, 90.0, u.guide_angle][u.guide_type.min(2)];
     app.dockers.ui = u;
+    let one = sel.len() == 1 && !sel[0].1.locked;
     let (add, modify) = ui
         .columns(2, |c| {
             let a = c[0].add_sized(vec2(c[0].available_width(), 24.0), egui::Button::new("Add")).clicked();
-            let m = c[1].add_enabled(sel.is_some(), egui::Button::new("Modify").frame(false).min_size(vec2(c[1].available_width(), 24.0))).clicked();
+            let m = c[1].add_enabled(one, egui::Button::new("Modify").frame(false).min_size(vec2(c[1].available_width(), 24.0))).clicked();
             (a, m)
         });
-    let make = |o: Point| Guide {
-        kind: match kind {
-            0 => GuideKind::Horizontal,
-            1 => GuideKind::Vertical,
-            _ => GuideKind::Angled(angle),
-        },
-        pos: Point::new(xy[0] + o.x, xy[1] + o.y),
-        locked: false,
-        color: Color::rgb(gcol[0], gcol[1], gcol[2]),
-    };
-    if add || modify {
-        if let Some(d) = app.doc_mut() {
-            let pi = d.page;
-            d.modify(if add { "Add Guideline" } else { "Modify Guideline" }, |doc, _| {
-                let g = make(doc.settings.ruler_origin);
-                let guides = &mut doc.pages[pi].guides;
-                match (add, sel) {
-                    (false, Some(i)) if i < guides.len() => {
-                        let locked = guides[i].locked;
-                        guides[i] = Guide { locked, ..g };
-                    }
-                    _ => guides.push(g),
-                }
-            });
+    let gcol = app.settings.guide_color;
+    if let Some(d) = app.doc_mut() {
+        if add {
+            crate::guides::add(d, Guide::new(GuideKind::Horizontal, at, Color::rgb(gcol[0], gcol[1], gcol[2])).through(at, deg), true);
+        } else if modify {
+            crate::guides::modify(d, |g| g.through(at, deg));
         }
     }
-    // the guidelines of the page
+    // the guidelines of the page, then those of the master page
     let Some(d) = app.doc() else { return };
-    let guides = d.page_ref().guides.clone();
-    let (unit, dpi, o) = (d.doc.settings.unit, d.doc.settings.dpi, d.doc.settings.ruler_origin);
+    let guides: Vec<_> = crate::guides::all(d).map(|(r, g)| (r, sel.iter().find(|(x, _)| *x == r).map_or(g, |(_, now)| now).clone())).collect();
+    let selected: Vec<_> = crate::guides::selected(d).into_iter().map(|(r, _)| r).collect();
     let list_h = (ui.available_height() - 34.0).max(120.0);
     let mut pick = None;
     egui::Frame::new().stroke(Stroke::new(1.0, theme::SEP())).show(ui, |ui| {
         ui.set_min_size(vec2(full_w - 2.0, list_h));
         egui::ScrollArea::vertical().id_salt("guide_list").max_height(list_h).show(ui, |ui| {
-            for (i, g) in guides.iter().enumerate() {
+            for (at, g) in &guides {
                 let (r, resp) = ui.allocate_exact_size(vec2(full_w - 10.0, 20.0), Sense::click());
-                if Some(i) == sel {
+                if selected.contains(at) {
                     ui.painter().rect_filled(r, 0.0, theme::ACCENT());
                 }
                 let t = match g.kind {
@@ -486,46 +501,44 @@ pub fn guidelines(app: &mut AnyVectorApp, ui: &mut Ui) {
                     GuideKind::Angled(_) => "Angled",
                 };
                 ui.painter().line_segment([pos2(r.left() + 4.0, r.center().y), pos2(r.left() + 18.0, r.center().y)], Stroke::new(2.0, Color32::from_rgb(g.color.r, g.color.g, g.color.b)));
-                ui.painter().text(pos2(r.left() + 24.0, r.center().y), egui::Align2::LEFT_CENTER, format!("{t}: {}", guide_label(g, unit, dpi, o)), egui::FontId::proportional(12.0), theme::TEXT());
-                if g.locked {
-                    ui.painter().text(pos2(r.right() - 4.0, r.center().y), egui::Align2::RIGHT_CENTER, "🔒", egui::FontId::proportional(10.0), theme::TEXT_DIM());
-                }
+                ui.painter().text(pos2(r.left() + 24.0, r.center().y), egui::Align2::LEFT_CENTER, format!("{t}: {}", guide_label(g, unit, measure, o)), egui::FontId::proportional(12.0), theme::TEXT());
+                guide_notes(ui, r, g, at.page.is_none());
                 if resp.clicked() {
-                    pick = Some(i);
+                    pick = Some(*at);
                 }
             }
         });
     });
-    if let Some(i) = pick {
-        let g = &guides[i];
-        let u = &mut app.dockers.ui;
-        u.guide_sel = Some(i);
-        u.guide_type = match g.kind {
-            GuideKind::Horizontal => 0,
-            GuideKind::Vertical => 1,
-            GuideKind::Angled(_) => 2,
-        };
-        if let GuideKind::Angled(a) = g.kind {
-            u.guide_angle = a;
+    if let Some(at) = pick {
+        let more = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+        if let Some(d) = app.doc_mut() {
+            crate::guides::select(d, at, more);
         }
-        u.guide_xy = [g.pos.x - o.x, g.pos.y - o.y];
     }
-    let sel = app.dockers.ui.guide_sel.filter(|i| *i < guides.len());
+    let sel = app.doc().map(crate::guides::selected).unwrap_or_default();
     ui.horizontal(|ui| {
         ui.add_space((ui.available_width() - 56.0).max(0.0));
-        let locked = sel.is_some_and(|i| guides[i].locked);
-        let lock = crate::widgets::icon_button(&mut app.icons, ui, if locked { "unlock" } else { "lock" }, if locked { "Unlock guideline" } else { "Lock guideline" }, sel.is_some(), false).clicked();
-        let del = crate::widgets::icon_button(&mut app.icons, ui, "delete", "Delete guideline", sel.is_some(), false).clicked();
-        let (Some(i), Some(d)) = (sel, app.doc_mut()) else { return };
-        let pi = d.page;
+        let (any, locked) = (!sel.is_empty(), !sel.is_empty() && sel.iter().all(|(_, g)| g.locked));
+        let lock = crate::widgets::icon_button(&mut app.icons, ui, if locked { "unlock" } else { "lock" }, if locked { "Unlock guideline" } else { "Lock guideline" }, any, false).clicked();
+        let del = crate::widgets::icon_button(&mut app.icons, ui, "delete", "Delete guideline", any && !locked, false).clicked();
+        let Some(d) = app.doc_mut() else { return };
         if lock {
-            d.modify(if locked { "Unlock Guideline" } else { "Lock Guideline" }, |doc, _| doc.pages[pi].guides[i].locked = !locked);
+            crate::guides::set_locked(d, !locked);
         }
         if del {
-            d.modify("Delete Guideline", |doc, _| {
-                doc.pages[pi].guides.remove(i);
-            });
-            app.dockers.ui.guide_sel = None;
+            crate::guides::delete(d);
         }
     });
+}
+
+/// At the right end of a guideline's row in a list: whose it is and whether it is locked.
+pub fn guide_notes(ui: &Ui, row: Rect, g: &Guide, master: bool) {
+    let mut x = row.right() - 4.0;
+    if g.locked {
+        let r = ui.painter().text(pos2(x, row.center().y), egui::Align2::RIGHT_CENTER, "🔒", egui::FontId::proportional(10.0), theme::TEXT_DIM());
+        x = r.left() - 4.0;
+    }
+    if master {
+        ui.painter().text(pos2(x, row.center().y), egui::Align2::RIGHT_CENTER, "Master", egui::FontId::proportional(11.0), theme::TEXT_DIM());
+    }
 }

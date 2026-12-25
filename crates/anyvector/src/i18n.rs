@@ -1,5 +1,5 @@
 //! User interface language: English (United States), the language of the source, or one of the other
-//! 14 languages CorelDRAW offers (see `corel-i18n/docs/02-language-inventory.md`).
+//! 14 languages CorelDRAW offers (see `corel-i18n/docs/02-language-inventory.md`), or Esperanto (#173).
 //!
 //! The text is translated as it is shown: egui's translator (the AnyVector patch in
 //! `vendor/egui`, see `egui::set_text_translator`) passes every label, button, menu item, tooltip
@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// The user interface languages: CorelDRAW's 15 (its setup's "Product languages").
+/// The user interface languages: CorelDRAW's 15 (its setup's "Product languages") and Esperanto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Lang {
@@ -35,11 +35,13 @@ pub enum Lang {
     EsEs,
     SvSe,
     TrTr,
+    Eo,
 }
 
 impl Lang {
-    /// In the order of the language list: English, then the others by their English name, as CorelDRAW lists them.
-    pub const ALL: [Lang; 15] = [
+    /// In the order of the language list: English, then the others by their English name, as CorelDRAW lists them,
+    /// then Esperanto, which CorelDRAW doesn't have.
+    pub const ALL: [Lang; 16] = [
         Lang::EnUs,
         Lang::ZhCn,
         Lang::ZhTw,
@@ -55,6 +57,7 @@ impl Lang {
         Lang::EsEs,
         Lang::SvSe,
         Lang::TrTr,
+        Lang::Eo,
     ];
 
     /// The code kept in the settings ("en-US", "pt-BR", ...).
@@ -75,6 +78,7 @@ impl Lang {
             Lang::EsEs => "es-ES",
             Lang::SvSe => "sv-SE",
             Lang::TrTr => "tr-TR",
+            Lang::Eo => "eo",
         }
     }
 
@@ -96,6 +100,7 @@ impl Lang {
             Lang::EsEs => "Español",
             Lang::SvSe => "Svenska",
             Lang::TrTr => "Türkçe",
+            Lang::Eo => "Esperanto",
         }
     }
 
@@ -117,6 +122,7 @@ impl Lang {
             Lang::EsEs => include_str!("../assets/i18n/es-ES.tsv"),
             Lang::SvSe => include_str!("../assets/i18n/sv-SE.tsv"),
             Lang::TrTr => include_str!("../assets/i18n/tr-TR.tsv"),
+            Lang::Eo => include_str!("../assets/i18n/eo.tsv"),
         }
     }
 
@@ -386,6 +392,9 @@ struct Template {
     /// Templates with fewer than three letters of their own ("{} of {}") only take numbers,
     /// or they would match almost anything.
     numbers_only: bool,
+    /// Whether each placeholder is a name, which the English text has in quotation marks (a
+    /// font's, a printer's, a file's). Names stay as they are: the font Impact isn't "冲击效果".
+    names: Vec<bool>,
 }
 
 /// A placeholder value that is a number, like "12", "3.5", "-2", "100%".
@@ -435,7 +444,8 @@ fn parse(tsv: &str) -> Dict {
             // a template needs some words of its own, or it would match anything
             let numbers_only = weight < 3;
             if !numbers_only || parts.iter().any(|p| !p.trim().is_empty()) {
-                d.templates.push(Template { parts, out: v.clone(), weight, numbers_only });
+                let names = parts.windows(2).map(|p| p[0].ends_with(['"', '“']) && p[1].starts_with(['"', '”'])).collect();
+                d.templates.push(Template { parts, out: v.clone(), weight, numbers_only, names });
             }
         }
         d.exact.insert(k, v);
@@ -508,7 +518,7 @@ impl Template {
     }
 
     fn fill(&self, d: &Dict, args: &[&str]) -> String {
-        let args: Vec<String> = args.iter().map(|a| exact(d, a).unwrap_or_else(|| a.to_string())).collect();
+        let args: Vec<String> = args.iter().zip(&self.names).map(|(a, name)| exact(d, a).filter(|_| !name).unwrap_or_else(|| a.to_string())).collect();
         let mut out = String::with_capacity(self.out.len() + 16);
         let mut next = 0;
         let mut it = self.out.char_indices().peekable();
@@ -577,8 +587,12 @@ fn lookup(d: &Dict, s: &str) -> Option<String> {
             }
         }
     }
-    // several lines: each line on its own
+    let filled = |t: &Template| t.matches(s).map(|args| t.fill(d, &args));
+    // several lines: a text of several lines with values, or each line on its own
     if s.contains('\n') {
+        if let Some(v) = d.templates.iter().filter(|t| t.parts.iter().any(|p| p.contains('\n'))).find_map(filled) {
+            return Some(v);
+        }
         let mut changed = false;
         let lines: Vec<String> = s
             .split('\n')
@@ -592,12 +606,7 @@ fn lookup(d: &Dict, s: &str) -> Option<String> {
             .collect();
         return changed.then(|| lines.join("\n"));
     }
-    for t in &d.templates {
-        if let Some(args) = t.matches(s) {
-            return Some(t.fill(d, &args));
-        }
-    }
-    None
+    d.templates.iter().find_map(filled)
 }
 
 /// egui's translator: the text in the user interface language, or `None` to keep it.
@@ -739,6 +748,34 @@ mod tests {
         assert_eq!(lookup(&d, "Set of tools"), None);
     }
 
+    /// A message of several lines with values in it ("Could not save the file:" and the reason) is
+    /// translated as the whole it is in the dictionary.
+    #[test]
+    fn texts_of_several_lines_take_their_values() {
+        let d = parse("Could not save {}:\\n{}\tNão foi possível salvar {}:\\n{}\nPage {} of {}\tPágina {} de {}\nName\tNome\n");
+        let said = lookup(&d, "Could not save D:\\a.cdr:\nThe disk is full.\nFree some space.");
+        assert_eq!(said.as_deref(), Some("Não foi possível salvar D:\\a.cdr:\nThe disk is full.\nFree some space."));
+        // each line on its own, when the text isn't one of the dictionary
+        assert_eq!(lookup(&d, "Page 1 of 2\nName").as_deref(), Some("Página 1 de 2\nNome"));
+        assert_eq!(lookup(&d, "Nothing here\nor here"), None);
+    }
+
+    /// #191: the notice about a missing font showed "Impact" as "冲击效果" in Chinese.
+    #[test]
+    fn names_in_quotation_marks_are_never_translated() {
+        let d = parse("Impact\t冲击效果\nBlack\t黑色\nThe font \"{}\" isn't installed, so its text is shown in \"{}\"\t字体“{}”未安装，其文本以“{}”显示\nFill {}\t填充 {}\nNo symbol “{}”\t没有符号“{}”\n");
+        assert_eq!(lookup(&d, "The font \"Black\" isn't installed, so its text is shown in \"Impact\"").as_deref(), Some("字体“Black”未安装，其文本以“Impact”显示"));
+        assert_eq!(lookup(&d, "No symbol “Black”").as_deref(), Some("没有符号“Black”"));
+        // other values still are
+        assert_eq!(lookup(&d, "Fill Black").as_deref(), Some("填充 黑色"));
+        // and in every language the notice keeps the names
+        for l in Lang::ALL.into_iter().filter(|l| *l != Lang::EnUs) {
+            let d = parse(l.tsv());
+            let note = lookup(&d, "The font \"Symbol\" isn't installed, so its text is shown in \"Impact\"").unwrap_or_else(|| panic!("{l:?}"));
+            assert!(note.contains("Symbol") && note.contains("Impact"), "{l:?}: {note}");
+        }
+    }
+
     #[test]
     fn access_keys() {
         assert_eq!(with_access_key("Exibir", Some('V')), "&Exibir");
@@ -758,6 +795,8 @@ mod tests {
         assert_eq!(Lang::from_setting("日本語"), Some(Lang::JaJp));
         assert_eq!(Lang::from_setting("zh-TW"), Some(Lang::ZhTw));
         assert_eq!(Lang::from_setting("zh"), Some(Lang::ZhCn));
+        assert_eq!(Lang::from_setting("eo"), Some(Lang::Eo));
+        assert_eq!(Lang::from_setting("Esperanto"), Some(Lang::Eo));
         assert_eq!(Lang::from_setting("ko-KR"), None);
         assert_eq!(Lang::from_setting(""), None);
         assert_eq!(Lang::resolve(""), Lang::EnUs);
@@ -806,6 +845,7 @@ mod tests {
         assert_eq!(Lang::from_posix_locale("zh"), Some(Lang::ZhCn));
         assert_eq!(Lang::from_posix_locale("ja_JP.UTF-8"), Some(Lang::JaJp));
         assert_eq!(Lang::from_posix_locale("en_GB.UTF-8"), Some(Lang::EnUs));
+        assert_eq!(Lang::from_posix_locale("eo.UTF-8"), Some(Lang::Eo));
         assert_eq!(Lang::from_posix_locale("ko_KR.UTF-8"), None);
         assert_eq!(Lang::from_posix_locale("C.UTF-8"), None);
         // every language AnyVector has, from its code written the POSIX way
@@ -830,7 +870,8 @@ mod tests {
         // LANGUAGE comes first: its first language AnyVector has
         assert_eq!(env(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "pt_BR:pt:en")]), Some(Lang::PtBr));
         assert_eq!(env(&[("LANG", "ko_KR.UTF-8"), ("LANGUAGE", "ko_KR:ko:ja")]), Some(Lang::JaJp));
-        assert_eq!(env(&[("LANG", "pt_BR.UTF-8"), ("LANGUAGE", "eo:ko")]), None);
+        assert_eq!(env(&[("LANG", "pt_BR.UTF-8"), ("LANGUAGE", "eo:ko")]), Some(Lang::Eo));
+        assert_eq!(env(&[("LANG", "pt_BR.UTF-8"), ("LANGUAGE", "th:ko")]), None);
         assert_eq!(env(&[("LANG", "de_DE.UTF-8"), ("LANGUAGE", "C:de")]), Some(Lang::EnUs));
         assert_eq!(env(&[("LANG", "de_DE.UTF-8"), ("LANGUAGE", "en_GB:de")]), Some(Lang::EnUs));
         assert_eq!(env(&[("LANG", "de_DE.UTF-8"), ("LANGUAGE", "")]), Some(Lang::DeDe));

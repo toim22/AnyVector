@@ -14,7 +14,7 @@ mod fonts;
 mod palettes;
 mod psfill;
 mod persp;
-mod riff;
+pub(crate) mod riff;
 mod text;
 mod texture;
 mod tiff;
@@ -45,10 +45,11 @@ fn container(bytes: &[u8]) -> Result<Container> {
         return Ok(Container { main: bytes.to_vec(), streams: None });
     }
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| IoError::Format("not a CorelDRAW drawing".into()))?;
-    if let Some(main) = read_entry(&mut z, "content/riffData.cdr") {
+    // with both, the newer format is the drawing, as for CorelDRAW
+    let Some(main) = read_entry(&mut z, "content/root.dat") else {
+        let main = read_entry(&mut z, "content/riffData.cdr").ok_or_else(|| IoError::Format("not a CorelDRAW drawing".into()))?;
         return Ok(Container { main, streams: None });
-    }
-    let main = read_entry(&mut z, "content/root.dat").ok_or_else(|| IoError::Format("not a CorelDRAW drawing".into()))?;
+    };
     let list = read_entry(&mut z, "content/dataFileList.dat").unwrap_or_default();
     let mut streams = vec![];
     for name in String::from_utf8_lossy(&list).split('\n').map(str::trim).filter(|n| !n.is_empty()) {

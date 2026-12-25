@@ -42,7 +42,7 @@ const RULE_Y: f32 = 568.0;
 pub const WHATS_NEW: &[&str] = &[
     "Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout",
     "The Welcome Screen with Get Started, Workspace and What's New",
-    "CDR drawing format (.cdr); the older .vct format still opens",
+    "AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens",
     "PDF, SVG and bitmap export",
     "PowerTRACE bitmap tracing",
     "Scripting with recording",

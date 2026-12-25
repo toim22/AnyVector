@@ -118,3 +118,77 @@ fn overline_sits_above_the_capitals() {
     t.format.overline = false;
     assert!(vt::layout(&t).decorations.is_empty());
 }
+
+/// Drawing, culling, the overlay and picking share the layouts of the texts (#174): a text that
+/// changed in any way gets a new one, and the unchanged one its own.
+#[test]
+fn shared_layouts_follow_every_change() {
+    use vector_core::text::{Flow, Hyphenation, Leader, ParaStyle, Span, TextAlign, TextOnPath};
+    let square = |s: f64| vector_core::path::NodePath::from_bez(&kurbo::Shape::to_path(&kurbo::Rect::new(0.0, 0.0, s, s), 0.1));
+    let base = TextObj::paragraph("Extraordinary words that wrap\nand\ta second paragraph, longer than its line", 110.0, 90.0, fmt(12.0));
+    let changes: Vec<(&str, Box<dyn Fn(&mut TextObj)>)> = vec![
+        ("a character", Box::new(|t| t.insert(3, "x"))),
+        ("font", Box::new(|t| t.format.font = "Courier New".into())),
+        ("size", Box::new(|t| t.format.size = 12.5)),
+        ("bold", Box::new(|t| t.format.bold = true)),
+        ("italic", Box::new(|t| t.format.italic = true)),
+        ("underline", Box::new(|t| t.format.underline = true)),
+        ("strikethrough", Box::new(|t| t.format.strike = true)),
+        ("overline", Box::new(|t| t.format.overline = true)),
+        ("color", Box::new(|t| t.format.color = Some(vector_core::Color::WHITE))),
+        ("tracking", Box::new(|t| t.format.tracking = 20.0)),
+        ("baseline shift", Box::new(|t| t.format.baseline_shift = 3.0)),
+        ("capitals", Box::new(|t| t.format.caps = true)),
+        ("language", Box::new(|t| t.format.lang = "de-DE".into())),
+        ("font axes", Box::new(|t| t.format.variations = vec![("wght".into(), 650.0)])),
+        ("some characters", Box::new(|t| t.spans = vec![Span { start: 2, end: 9, format: fmt(18.0) }])),
+        ("frame width", Box::new(|t| t.kind = TextKind::Paragraph { width: 140.0, height: 90.0 })),
+        ("frame height", Box::new(|t| t.kind = TextKind::Paragraph { width: 110.0, height: 30.0 })),
+        ("artistic", Box::new(|t| t.kind = TextKind::Artistic)),
+        ("alignment", Box::new(|t| t.align = TextAlign::Justify)),
+        ("line spacing", Box::new(|t| t.line_spacing = 150.0)),
+        ("paragraph spacing", Box::new(|t| t.para_spacing = 200.0)),
+        ("word spacing", Box::new(|t| t.word_spacing = 180.0)),
+        ("first line indent", Box::new(|t| t.first_indent = 9.0)),
+        ("left indent", Box::new(|t| t.left_indent = 9.0)),
+        ("right indent", Box::new(|t| t.right_indent = 30.0)),
+        ("one paragraph", Box::new(|t| t.paragraphs = vec![ParaStyle { align: Some(TextAlign::Right), ..Default::default() }])),
+        ("vertical", Box::new(|t| t.vertical = true)),
+        ("columns", Box::new(|t| t.columns = 2)),
+        ("column widths", Box::new(|t| (t.columns, t.column_widths) = (2, vec![(60.0, 10.0), (40.0, 0.0)]))),
+        ("path", Box::new(move |t| t.on_path = Some(TextOnPath { path: square(90.0), offset: 0.0, distance: 0.0, flip: false }))),
+        ("place on the path", Box::new(move |t| t.on_path = Some(TextOnPath { path: square(90.0), offset: 25.0, distance: 0.0, flip: false }))),
+        ("another path", Box::new(move |t| t.on_path = Some(TextOnPath { path: square(120.0), offset: 25.0, distance: 0.0, flip: false }))),
+        ("tabs", Box::new(|t| t.tabs = Some(vec![TabStop { pos: 50.0, align: TabAlign::Left, leader: true }]))),
+        ("tab leader", Box::new(|t| (t.tabs, t.leader) = (Some(vec![TabStop { pos: 50.0, align: TabAlign::Left, leader: true }]), Leader { ch: '-', spacing: 0 }))),
+        ("bullets", Box::new(|t| t.list = Some(ListFormat::default()))),
+        ("drop cap", Box::new(|t| t.drop_cap = Some(DropCap::default()))),
+        ("hyphens", Box::new(|t| (t.hyphenate, t.kind) = (true, TextKind::Paragraph { width: 60.0, height: 190.0 }))),
+        ("hyphen settings", Box::new(|t| (t.hyphenate, t.kind, t.hyphenation) = (true, TextKind::Paragraph { width: 60.0, height: 190.0 }, Hyphenation { min_word: 30, ..Default::default() }))),
+        ("linked frame", Box::new(|t| t.flow = Flow { start: 8, mid_para: true, para_index: 0 })),
+        ("baseline grid", Box::new(|t| (t.align_grid, t.grid) = (true, Some((17.0, 4.0))))),
+        ("frame shape", Box::new(move |t| t.frame_shape = Some(square(75.0)))),
+        ("wrap around an object", Box::new(|t| t.wrap_obstacles = vec![(0, vec![(0.0, 0.0).into(), (40.0, 0.0).into(), (40.0, 40.0).into(), (0.0, 40.0).into()])])),
+    ];
+    let fresh = |t: &TextObj| format!("{:?}", vt::layout_with(&mut vt::fonts().lock(), t));
+    let first = fresh(&base);
+    // twice, so that each one meets the layouts of the others
+    for (what, change) in changes.iter().chain(&changes) {
+        let mut t = base.clone();
+        change(&mut t);
+        assert_ne!(t, base, "{what}");
+        assert_eq!(format!("{:?}", vt::layout_shared(&t)), fresh(&t), "{what}");
+        assert_eq!(format!("{:?}", vt::layout_shared(&base)), first, "before {what}");
+    }
+}
+
+/// A drawing with many texts keeps the layouts of all of them: with room for 400, one more made
+/// every frame lay out all of them again.
+#[test]
+fn many_texts_keep_their_layouts() {
+    let texts: Vec<TextObj> = (0..2000).map(|i| TextObj::artistic(&format!("Label {i}"), fmt(9.0))).collect();
+    let first: Vec<_> = texts.iter().map(vt::layout_shared).collect();
+    for (t, l) in texts.iter().zip(&first) {
+        assert!(std::sync::Arc::ptr_eq(l, &vt::layout_shared(t)), "{} is laid out again", t.content);
+    }
+}

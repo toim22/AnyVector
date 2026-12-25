@@ -131,6 +131,7 @@ impl Interp {
             name_ids: HashMap::new(),
             ops,
             os: vec![],
+            os_base: 0,
             ds: vec![],
             systemdict: systemdict.clone(),
             userdict: new_dict(200),

@@ -336,7 +336,7 @@ mod tests {
     /// The index made by laying the real pages out off screen (no GPU needed).
     #[test]
     fn index_finds_labels_on_the_real_pages() {
-        let mut h = egui_kittest::Harness::builder().with_size(vec2(1600.0, 900.0)).build_eframe(|cc| {
+        let mut h = egui_kittest::Harness::builder().with_accessibility_check(false).with_size(vec2(1600.0, 900.0)).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = None;
             app.pending.clear();

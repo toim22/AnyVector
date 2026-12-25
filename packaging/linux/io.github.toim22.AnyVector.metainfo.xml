@@ -8,6 +8,7 @@
   <summary>Vector graphics editor</summary>
   <summary xml:lang="cs">Editor vektorové grafiky</summary>
   <summary xml:lang="de">Vektorgrafik-Editor</summary>
+  <summary xml:lang="eo">Vektorgrafika redaktilo</summary>
   <summary xml:lang="es">Editor de gráficos vectoriales</summary>
   <summary xml:lang="fr">Éditeur de graphiques vectoriels</summary>
   <summary xml:lang="it">Editor di grafica vettoriale</summary>
@@ -29,10 +30,11 @@
     </p>
     <ul>
       <li>Opens drawings saved by CorelDRAW, and SVG, PDF, EPS, PostScript, Adobe Illustrator, DXF and CMX files</li>
+      <li>Saves drawings as .cdr files in its own format, which CorelDRAW cannot open, and CMX copies for CorelDRAW</li>
       <li>Shape, curve, text, table, dimension and connector tools, and effects such as blend, contour, envelope, extrude and drop shadow</li>
       <li>Bitmap effects, bitmap tracing and color management</li>
       <li>Publishes to PDF, including PDF/X and PDF/A, and prints with a preview and prepress options</li>
-      <li>Interface in 15 languages</li>
+      <li>Interface in 16 languages</li>
     </ul>
     <p>CorelDRAW is a trademark of its owner. AnyVector is an independent product, not affiliated with it.</p>
   </description>
@@ -51,6 +53,9 @@
   <content_rating type="oars-1.1"/>
   <!-- the Linux versions, newest first; add the version here when it changes in Cargo.toml (xtask/tests/linux_packaging.rs) -->
   <releases>
+    <release version="0.2.0" date="2026-12-25">
+      <url>https://github.com/toim22/AnyVector/releases/tag/v0.2.0-linux</url>
+    </release>
     <release version="0.1.2" date="2026-11-30">
       <url>https://github.com/toim22/AnyVector/releases/tag/v0.1.2-linux</url>
     </release>

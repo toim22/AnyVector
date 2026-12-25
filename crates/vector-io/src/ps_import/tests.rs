@@ -286,6 +286,128 @@ fn illustrator_operators_without_their_procset() {
     assert!(doc.palette.iter().any(|c| c.name == "Orange Spot"));
 }
 
+/// A drawing as Illustrator 5 to 8 save it: no procsets, layers, palettes, a guide and the usual trailers (issue 166).
+fn illustrator_file(art: &str) -> Vec<u8> {
+    format!(
+        "%!PS-Adobe-3.0\n%%Creator: Adobe Illustrator(TM) 7.0\n%%BoundingBox: 0 0 100 100\n%%DocumentNeededResources: procset Adobe_level2_AI5 1.0 0\n\
+         %%+ procset Adobe_Illustrator_AI5 1.0 0\n%%EndComments\n%%BeginProlog\n%%IncludeResource: procset Adobe_level2_AI5 1.0 0\n\
+         %%IncludeResource: procset Adobe_Illustrator_AI5 1.0 0\n%%EndProlog\n%%BeginSetup\nAdobe_level2_AI5 /initialize get exec\n\
+         Adobe_Illustrator_AI5_vars Adobe_Illustrator_AI5 /initialize get exec\n%AI5_Begin_NonPrinting\nNp\n\
+         %AI3_BeginPattern: (Dots)\n(Dots) 0 0 10 10 [\n(0 O 0 R 1 g 1 G) @\n(2 2 m 8 2 L 8 8 L f) &\n] E\n%AI3_EndPattern\n\
+         %AI5_BeginPalette\n0 0 Pb\nPn\nPc\n1 0 0 0 k\nPc\nPB\n%AI5_EndPalette\n%AI5_End_NonPrinting--\n%%EndSetup\n\
+         {art}\n%%PageTrailer\ngsave annotatepage grestore showpage\n%%Trailer\nAdobe_Illustrator_AI5 /terminate get exec\n\
+         Adobe_level2_AI5 /terminate get exec\n%%EOF\n"
+    )
+    .into_bytes()
+}
+
+const LAYER: &str = "%AI5_BeginLayer\n1 1 1 1 0 0 0 79 128 255 Lb\n(Layer 1) Ln\n0 A\n0 O\n0 0 1 0 k\n800 Ar\n0 J 0 j 1 w 4 M []0 d\n%AI3_Note:\n0 D\n\
+                     10 10 m\n30 10 L\n30 30 L\n10 30 L\n10 10 L\nf\n\
+                     50 -20 m\n50 120 L\n(N) *\n\
+                     0 1 0 0 k\n60 60 m\n80 60 L\n80 80 L\n60 80 L\n60 60 L\nf\nLB\n%AI5_EndLayer--";
+
+#[test]
+fn illustrator_operators_that_paint_nothing_leave_no_note() {
+    let (doc, notes) = load_with_notes(&illustrator_file(LAYER)).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(doc.pages.len(), 1);
+    let objs = objects(&doc);
+    assert_eq!(objs.len(), 2, "the guide is no object");
+    assert_eq!(solid(&objs[0]), ink(0.0, 0.0, 1.0, 0.0));
+    assert_eq!(solid(&objs[1]), ink(0.0, 1.0, 0.0, 0.0));
+    // the guide's line isn't in the object after it either
+    let ObjKind::Path(p) = &objs[1].kind else { panic!() };
+    assert_eq!(p.subpaths.len(), 1);
+    let b = objs[1].bounds();
+    assert!(near(b.x0, 60.0) && near(b.x1, 80.0) && near(b.y0, 20.0) && near(b.y1, 40.0), "{b:?}");
+}
+
+#[test]
+fn the_page_hook_changes_nothing_but_the_note() {
+    // the same drawing with and without `annotatepage`, in a file that uses nothing else of Illustrator's
+    let shapes = "1 0 0 setrgbcolor 10 10 20 20 rectfill 5 6 7";
+    let more = "0 0 1 setrgbcolor newpath 60 60 10 0 360 arc fill";
+    let (with, notes) = load(&format!("{shapes} gsave annotatepage grestore {more}"));
+    let (without, _) = load(&format!("{shapes} gsave grestore {more}"));
+    assert!(notes.is_empty(), "{notes:?}");
+    let boxes = |d: &Document| objects(d).iter().map(|o| (o.bounds(), solid(o))).collect::<Vec<_>>();
+    assert_eq!(boxes(&with), boxes(&without));
+    assert_eq!(objects(&with).len(), 2);
+    // a program that defines the hook itself gets what it asked for
+    let (doc, notes) = load("userdict /annotatepage { 0 0 5 5 rectfill } put 10 10 20 20 rectfill gsave annotatepage grestore showpage");
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(objects(&doc).len(), 2);
+    // the end of an Illustrator 1.1 file
+    let (doc, notes) = load("Adobe_Illustrator_1.1 begin n 0 g 10 10 m 30 10 l 30 30 l f _E end");
+    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(objects(&doc).len(), 1);
+}
+
+#[test]
+fn what_can_change_the_picture_is_still_reported() {
+    // a placed image, a pattern fill and a gradient's definition
+    let art = "[1 0 0 1 10 10] 0 0 2 2 2 2 8 1 0 0 0 0 XI\nXH\n(Dots) 0 0 1 1 0 0 0 0 0 [1 0 0 1 0 0] p\n(Fade) 0 2 Bd\n10 10 m 30 10 L 30 30 L f";
+    let (doc, notes) = load_with_notes(&illustrator_file(art)).unwrap();
+    assert_eq!(objects(&doc).len(), 1);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].starts_with("Left out: 4 use(s) of PostScript operators"), "{}", notes[0]);
+    for op in ["XI", "XH", "Bd"] {
+        assert!(notes[0].contains(op), "{}", notes[0]);
+    }
+    assert!(!notes[0].contains("annotatepage"), "{}", notes[0]);
+}
+
+#[test]
+fn illustrator_operators_take_the_operands_their_version_writes() {
+    // one line per operator: the operand stack has to be as deep after it as before
+    let lines = [
+        "1 1 1 1 0 0 0 79 128 255 Lb",
+        "1 1 1 1 0 0 1 0 79 128 255 0 50 Lb",
+        "(Layer 1) Ln",
+        "1 0 0 Xa",
+        "0 1 1 0 1 0 0 Xa",
+        "0 1 1 0 1 0 0 XA",
+        "/Helvetica 12 Tf",
+        "/Helvetica 12 9.2 -2.5 Tf",
+        "0 0 2 2 3 Th",
+        "36 0 Xb",
+        "XB",
+        "10 10 m 20 20 L (N) *",
+        "10 10 m 20 20 L *",
+        "Bb",
+        "1 (Fade) 10 20 0 150 1 0 0 1 0 0 Bg",
+        "0 BB",
+        "Mb",
+        "Md",
+        "MB",
+        "0 0 Pb",
+        "Pn",
+        "Pc",
+        "PB",
+        "*w",
+        "*W",
+        "annotatepage",
+        "_E",
+        "Np",
+    ];
+    let mut i = Interp::new(Affine::IDENTITY);
+    let _ = i.run_file(filters::bytes_file(b"/below 77\n".to_vec()));
+    for l in lines {
+        i.os_base = i.os.len();
+        let _ = i.run_file(filters::bytes_file(l.as_bytes().to_vec()));
+        assert_eq!(i.os.len(), 2, "{l}");
+        assert_eq!(i.counts.error_total, 0, "{l}: {:?} {:?}", i.counts.unknown, i.counts.errors);
+    }
+    // the text has the size of the font, not the descent that comes last
+    let art = "0 To\n1 0 0 1 10 50 0 Tp\nTP\n0 Tr\n0 g\n/Helvetica 12 9.2 -2.5 Tf\n(Hello) Tx\nTO";
+    let (doc, notes) = load_with_notes(&illustrator_file(art)).unwrap();
+    // (Linux has another font for Helvetica, and says so)
+    assert!(notes.iter().all(|n| n.contains("isn't installed")), "{notes:?}");
+    let ObjKind::Text(t) = &objects(&doc)[0].kind else { panic!("text expected") };
+    assert_eq!(t.content, "Hello");
+    assert!(near(t.format.size, 12.0), "{}", t.format.size);
+}
+
 #[test]
 fn axial_and_radial_shadings_are_fountain_fills() {
     let (doc, _) = load(

@@ -2038,7 +2038,6 @@ Choose your cloud sync folder (OneDrive, Dropbox...)	Bulut eşitleme klasörün�
 The file {} no longer exists.	{} dosyası artık yok.
 the cloud folder	bulut klasörü
 Templates	Şablonlar
-CDRT/CDT - CorelDRAW Template (*.cdrt;*.cdt)	CDRT/CDT - CorelDRAW Şablonu (*.cdrt;*.cdt)
 Template saved	Şablon kaydedildi
 Save As Template	Şablon Olarak Kaydet
 TWAIN sources are not supported. Choose Select WIA Source: scanners and cameras that come with a WIA driver are acquired through Windows Image Acquisition.	TWAIN kaynakları desteklenmiyor. WIA Kaynağını Seç'i seçin: WIA sürücüsüyle gelen tarayıcı ve kameralardan Windows Görüntü Alma ile görüntü alınır.
@@ -2879,7 +2878,6 @@ Get Started	Başlarken
 What's New	Yenilikler
 Menus, right-click menus, toolbars, the toolbox and every property bar follow the reference layout	Menüler, sağ tıklama menüleri, araç çubukları, araç kutusu ve tüm özellik çubukları başvuru yerleşimini izler
 The Welcome Screen with Get Started, Workspace and What's New	Başlarken, Çalışma Alanı ve Yenilikler bölümleriyle Karşılama Ekranı
-CDR drawing format (.cdr); the older .vct format still opens	CDR çizim biçimi (.cdr); eski .vct biçimi de açılabilir
 PDF, SVG and bitmap export	PDF, SVG ve bitmap olarak dışa aktarma
 PowerTRACE bitmap tracing	PowerTRACE ile bitmap izleme
 Scripting with recording	Kayıt özellikli komut dosyaları
@@ -5471,7 +5469,6 @@ Drag from an object to extrude it	Ekstrüzyon uygulamak için bir nesneden sür�
 Click an object, then choose a transparency type on the property bar; drag to set a gradient transparency	Bir nesneye tıklayın, ardından özellik çubuğunda bir saydamlık türü seçin; gradyan saydamlık ayarlamak için sürükleyin
 Click to sample a color; then click an object to apply it (Shift+click applies to the outline)	Renk örneği almak için tıklayın; ardından uygulamak için bir nesneye tıklayın (Shift+tıklama anahatta uygular)
 Click an object to copy its properties, then click other objects to apply them	Özelliklerini kopyalamak için bir nesneye tıklayın, ardından uygulamak için diğer nesnelere tıklayın
-Click an object to select it; drag to set a gradient fill	Seçmek için bir nesneye tıklayın; gradyan dolgu ayarlamak için sürükleyin
 Click an object to create a mesh; click a patch and choose a color from the palette	Ağ oluşturmak için bir nesneye tıklayın; bir yamaya tıklayıp paletten bir renk seçin
 Click inside an enclosed area to create a filled object	Dolgulu nesne oluşturmak için kapalı bir alanın içine tıklayın
 Drag to paint with realistic brush strokes	Gerçekçi fırça darbeleriyle boyamak için sürükleyin
@@ -5606,7 +5603,6 @@ this drawing was saved by CorelDRAW 1 or 2, a format older than AnyVector can re
 not a CorelDRAW drawing	CorelDRAW çizimi değil
 the CorelDRAW drawing is empty or damaged	CorelDRAW çizimi boş veya hasarlı
 the CorelDRAW drawing has no pages	CorelDRAW çiziminde sayfa yok
-CDT - CorelDRAW Template (*.cdt;*.cdrt)	CDT - CorelDRAW Şablonu (*.cdt;*.cdrt)
 {} came in with these differences from the original:	{} özgün dosyadan şu farklarla açıldı:
 Left out: {} object(s) of a kind AnyVector doesn't read yet (type {})	Dışarıda bırakıldı: AnyVector'ün henüz okuyamadığı türde {} nesne (tür {})
 Texture "{}" isn't in CorelDRAW's texture library, so it's shown as a plain texture ({} fill(s))	"{}" dokusu CorelDRAW'un doku kitaplığında olmadığından düz doku olarak gösteriliyor ({} dolgu)
@@ -5693,13 +5689,10 @@ CMX - CorelDRAW-compatible copy (*.cmx)	CMX - CorelDRAW uyumlu kopya (*.cmx)
 PDF - Portable Document Format, copy (*.pdf)	PDF - Portable Document Format, kopya (*.pdf)
 SVG - Scalable Vector Graphics, copy (*.svg)	SVG - Scalable Vector Graphics, kopya (*.svg)
 EMF - Enhanced Windows Metafile, copy (*.emf)	EMF - Enhanced Windows Metafile, kopya (*.emf)
-AnyVector .cdr files open in AnyVector. To open in CorelDRAW, save as CMX, PDF, SVG or EMF.	AnyVector .cdr dosyaları AnyVector'da açılır. CorelDRAW'da açmak için CMX, PDF, SVG veya EMF olarak kaydedin.
+For CorelDRAW, choose its version (new: check the file there) or save as CMX, PDF, SVG or EMF.	CorelDRAW için onun sürümünü seçin (yeni: dosyayı orada kontrol edin) veya CMX, PDF, SVG ya da EMF olarak kaydedin.
 Saves a copy for other programs. The drawing keeps its own file.	Diğer programlar için bir kopya kaydeder. Çizim kendi dosyasında kalır.
 Saving a .cdr drawing that CorelDRAW cannot open	CorelDRAW'ın açamadığı bir .cdr çizimini kaydetme
 Remind me that CorelDRAW cannot open AnyVector .cdr files	CorelDRAW'ın AnyVector .cdr dosyalarını açamadığını hatırlat
-CorelDRAW cannot open this file: AnyVector .cdr files open in AnyVector.	CorelDRAW bu dosyayı açamaz: AnyVector .cdr dosyaları AnyVector'da açılır.
-To open the drawing in CorelDRAW, use File ▸ Save As and choose CMX (CorelDRAW-compatible), PDF, SVG or EMF.	Çizimi CorelDRAW'da açmak için Dosya ▸ Farklı Kaydet'i kullanın ve CMX (CorelDRAW uyumlu), PDF, SVG veya EMF'yi seçin.
-This note is shown once. Turn it back on in Tools ▸ Options ▸ AnyVector ▸ Save.	Bu not yalnızca bir kez gösterilir. Araçlar ▸ Seçenekler ▸ AnyVector ▸ Kaydet bölümünden yeniden açabilirsiniz.
 {} was saved with these differences from the drawing:	{} çizimden şu farklarla kaydedildi:
 {} was not written by AnyVector or CorelDRAW, or it is damaged.	{} AnyVector veya CorelDRAW tarafından yazılmamış ya da hasarlı.
 If it came from another program, open a PDF, SVG or EPS copy of it instead.	Başka bir programdan geldiyse onun yerine PDF, SVG veya EPS kopyasını açın.
@@ -5752,3 +5745,167 @@ Click a node of the start object	Başlangıç nesnesinin bir düğümüne tıkla
 Click the matching node of the end object	Bitiş nesnesinin eşleşen düğümüne tıklayın
 Child {}{} on {}	Alt nesne: {}{}, {} üzerinde
 Tracing the bitmap... {}%	Bitmap izleniyor... %{}
+Not available yet	Henüz kullanılamıyor
+Asked for the first time it is needed	İlk gerektiğinde sorulur
+The {} folder is missing or can't be opened. AnyVector uses {} until it is back.	{} klasörü yok veya açılamıyor. AnyVector, geri gelene kadar {} klasörünü kullanır.
+The {} folder is missing or can't be opened. AnyVector asks for a folder when it needs one.	{} klasörü yok veya açılamıyor. AnyVector gerektiğinde bir klasör sorar.
+The settings could not be saved: what you change lasts until AnyVector closes.	Ayarlar kaydedilemedi: yaptığınız değişiklikler AnyVector kapanana kadar geçerlidir.
+The name of this folder can't be kept in the settings. Choose another folder.	Bu klasörün adı ayarlarda saklanamıyor. Başka bir klasör seçin.
+More items	Diğer öğeler
+Nothing would be left, so nothing was changed	Geriye hiçbir şey kalmayacaktı, bu nedenle hiçbir şey değiştirilmedi
+The parts of a blend can't be shaped on their own: break the blend apart first	Bir karışımın parçaları tek başına şekillendirilemez: önce karışımı parçalara ayırın
+The object clicked isn't in the same group as the selected one	Tıklanan nesne, seçili nesneyle aynı grupta değil
+&Break Contour Apart	Konturu &Parçalara Ayır
+AnyVector saves drawings in its own .cdr format, which CorelDRAW cannot open.	AnyVector çizimleri, CorelDRAW'un açamadığı kendi .cdr biçiminde kaydeder.
+For CorelDRAW, save a CMX copy next to the drawing.	CorelDRAW için çizimin yanına bir CMX kopyası kaydedin.
+If the drawing is for someone who uses CorelDRAW, send a CMX copy.	Çizim CorelDRAW kullanan biri içinse bir CMX kopyası gönderin.
+The copy has every page with its shapes, colors and outlines. Text becomes curves; bitmaps and transparency are left out.	Kopyada tüm sayfalar şekilleri, renkleri ve anahatlarıyla yer alır. Metin eğrilere dönüşür; bitmap'ler ve saydamlık dahil edilmez.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW can no longer open it.	{} CorelDRAW tarafından kaydedilmiş. AnyVector bu dosyayı değiştirirse CorelDRAW onu artık açamaz.
+Don't show this again	Bunu bir daha gösterme
+Save CMX Copy	CMX Kopyası Kaydet
+Send CMX Copy	CMX Kopyası Gönder
+Send Drawing	Çizimi Gönder
+CDR - AnyVector or CorelDRAW Drawing (*.cdr)	CDR - AnyVector veya CorelDRAW Çizimi (*.cdr)
+CDT - AnyVector or CorelDRAW Template (*.cdt;*.cdrt)	CDT - AnyVector veya CorelDRAW Şablonu (*.cdt;*.cdrt)
+CDRT - AnyVector Template (*.cdrt;*.cdt)	CDRT - AnyVector Şablonu (*.cdrt;*.cdt)
+AnyVector's own drawing format (.cdr), and CMX copies that CorelDRAW opens	AnyVector'un kendi çizim biçimi (.cdr) ve CorelDRAW'un açtığı CMX kopyaları
+Effects were converted to curves.	Efektler eğrilere dönüştürüldü.
+Elliptical, conical and rectangular fountain fills may look different.	Eliptik, konik ve dikdörtgen gradyan dolgular farklı görünebilir.
+Painterly brush strokes were replaced by plain outlines.	Ressam fırçası darbeleri düz anahatlarla değiştirildi.
+Drag on an object to set a gradient fill; double-click its line to add a color node, double-click a node to remove it; Ctrl constrains the angle	Gradyan dolgu ayarlamak için bir nesnenin üzerinde sürükleyin; renk düğümü eklemek için çizgiye çift tıklayın, kaldırmak için düğüme çift tıklayın; Ctrl açıyı kısıtlar
+The first and the last color of a fountain fill can't be removed.	Gradyan dolgunun ilk ve son rengi kaldırılamaz.
+Rotate Guideline	Kılavuz Çizgisini Döndür
+{} guidelines selected	{} kılavuz çizgisi seçildi
+2 Points	2 Nokta
+Angle and 1 Point	Açı ve 1 Nokta
+Guideline color:	Kılavuz çizgisi rengi:
+Preset guideline color:	Hazır kılavuz çizgisi rengi:
+One inch margins	Bir inçlik kenar boşlukları
+Bleed area	Taşma payı alanı
+Page borders	Sayfa kenarlıkları
+Printable area	Yazdırılabilir alan
+Three column newsletter	Üç sütunlu bülten
+Basic grid	Temel ızgara
+Upper left grid	Sol üst ızgara
+(Perspective)	(Perspektif)
+Perspectives:	Perspektifler:
+Edit Perspective	Perspektifi Düzenle
+Paragraph text, tables, symbols, blends, dimension lines and connectors can't be put in perspective.	Paragraf metni, tablolar, semboller, karışımlar, ölçü çizgileri ve bağlayıcılar perspektife alınamaz.
+Drawing Scale	Çizim ölçeği
+Drawing Scale/Resolution	Çizim ölçeği/çözünürlük
+Drawing scale/resolution	Çizim ölçeği/çözünürlük
+Pixels have no drawing scale: choose another drawing unit to use one.	Piksellerin çizim ölçeği yoktur: ölçek kullanmak için başka bir çizim birimi seçin.
+Choose a scale or type your own, page first: 1:75, 5 cm = 1 m or 1/4" = 1'.	Bir ölçek seçin ya da önce sayfa olacak şekilde kendi ölçeğinizi yazın: 1:75, 5 cm = 1 m veya 1/4" = 1'.
+No matching fonts	Eşleşen yazı tipi yok
+Send to Cutter...	Kesim Plotterine Gönder...
+Send to Cutter	Kesim Plotterine Gönder
+Send the lines of the drawing to a vinyl cutter or plotter	Çizimin çizgilerini bir kesim plotterine veya plottera gönder
+Cutter	Kesim plotteri
+Cutter:	Kesim plotteri:
+Job	İş
+Connection	Bağlantı
+Connection:	Bağlantı:
+Cut:	Kesilecek:
+Cut contour lines	Kesim konturu çizgileri
+Fill type:	Dolgu türü:
+Outlines only	Yalnızca anahatlar
+Filled objects as outlines	Dolgulu nesneler anahat olarak
+Gap:	Boşluk:
+Text is cut as curves. Bitmaps are left out.	Metin eğri olarak kesilir. Bitmap'ler atlanır.
+Blade offset:	Bıçak ofseti:
+Overcut:	Fazla kesim:
+Cut inner shapes first	Önce iç şekilleri kes
+Speed:	Hız:
+Force:	Kuvvet:
+Plotter default	Plotter varsayılanı
+Curve resolution:	Eğri çözünürlüğü:
+Plotter units:	Plotter birimleri:
+per inch	/inç
+The knife goes past a corner by the blade offset and turns there. Leave the offset at 0 when the cutter does this itself.	Bıçak, köşeyi bıçak ofseti kadar geçer ve orada döner. Kesim plotteri bunu kendisi yapıyorsa ofseti 0 olarak bırakın.
+(no printer)	(yazıcı yok)
+The cutter gets the job as it is, not through its printer driver.	Kesim plotteri işi olduğu gibi alır, yazıcı sürücüsünden geçmez.
+Port:	Bağlantı noktası:
+Baud rate:	Baud hızı:
+Parity:	Eşlik:
+Handshake:	Akış denetimi:
+No parity	Eşlik yok
+Even parity	Çift eşlik
+Odd parity	Tek eşlik
+Hardware (RTS/CTS)	Donanım (RTS/CTS)
+Software (XON/XOFF)	Yazılım (XON/XOFF)
+8 data bits, 1 stop bit. The cutter must be set to the same values.	8 veri biti, 1 durdurma biti. Kesim plotteri aynı değerlere ayarlanmış olmalıdır.
+Address:	Adres:
+Device file:	Aygıt dosyası:
+Device file	Aygıt dosyası
+Printer	Yazıcı
+Serial port	Seri bağlantı noktası
+Network	Ağ
+Plotter file (*.plt)	Plotter dosyası (*.plt)
+You choose the file each time you send.	Dosyayı her gönderimde siz seçersiniz.
+(none found)	(bulunamadı)
+There is nothing to cut.	Kesilecek bir şey yok.
+Cut length:	Kesim uzunluğu:
+Without cutting:	Kesmeden:
+Stop	Durdur
+Set up the connection of the cutter first.	Önce kesim plotterinin bağlantısını ayarlayın.
+Stopping...	Durduruluyor...
+Waiting for "{}"...	"{}" bekleniyor...
+Sending to "{}"...	"{}" hedefine gönderiliyor...
+Sent to "{}".	"{}" hedefine gönderildi.
+Stopped sending to "{}".	"{}" hedefine gönderim durduruldu.
+Delete the settings of "{}"?	"{}" ayarları silinsin mi?
+The job could not be sent.	İş gönderilemedi.
+The connection to the cutter was lost:	Kesim plotteriyle bağlantı kesildi:
+The file could not be written:	Dosya yazılamadı:
+There is no "{}" in the network:	Ağda "{}" yok:
+No answer from "{}". Is the cutter switched on and in the same network?	"{}" yanıt vermiyor. Kesim plotteri açık ve aynı ağda mı?
+There is no "{}" on this computer. Is the cutter connected and switched on?	Bu bilgisayarda "{}" yok. Kesim plotteri bağlı ve açık mı?
+You are not allowed to use "{}". Add your user to the group "{}", then log out and in again.	"{}" kullanma izniniz yok. Kullanıcınızı "{}" grubuna ekleyin, ardından oturumu kapatıp yeniden açın.
+"{}" could not be opened:	"{}" açılamadı:
+Another program is using "{}".	"{}" başka bir program tarafından kullanılıyor.
+Toggle View	Görünümü Değiştir
+Quick Dimensions	Hızlı Ölçüler
+Divide Rectangle	Dikdörtgeni Böl
+The spacing leaves no room for the rectangles.	Bu aralık dikdörtgenlere yer bırakmıyor.
+Area:	Alan:
+Outline length:	Anahat uzunluğu:
+Distribute Left	Sola dağıt
+Distribute Centers Horizontally	Merkezleri yatay dağıt
+Distribute Right	Sağa dağıt
+Distribute Spacing Horizontally	Aralığı yatay dağıt
+Distribute Top	Üste dağıt
+Distribute Centers Vertically	Merkezleri dikey dağıt
+Distribute Bottom	Alta dağıt
+Distribute Spacing Vertically	Aralığı dikey dağıt
+Gift Voucher Card	Hediye çeki kartı
+Folded Card	Katlamalı kart
+4 Gift Vouchers	4 hediye çeki
+Four A5 panels with a title and lines for the value, the names and the date. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Başlık ile değer, adlar ve tarih için satırlar içeren dört A5 yüz. Bir A4 kâğıdın iki yüzüne, kısa kenardan çevirerek yazdırın ve bir kez katlayın.
+Four empty A5 panels. Print it on both sides of an A4 sheet, flipped on the short edge, and fold it once.	Dört boş A5 yüz. Bir A4 kâğıdın iki yüzüne, kısa kenardan çevirerek yazdırın ve bir kez katlayın.
+Four A6 vouchers on one A4 sheet, with crop marks for the two cuts.	Bir A4 kâğıtta dört A6 hediye çeki; iki kesim için kırpma işaretleriyle.
+Back and Front	Arka ve ön yüz
+Inside Pages	İç sayfalar
+Gift Voucher	Hediye Çeki
+Value:\nTo:\nFrom:\nValid until:	Değer:\nKime:\nKimden:\nSon geçerlilik tarihi:
+Opening {}...	{} açılıyor...
+the file is damaged	dosya hasarlı
+AnyVector can't open its window on this computer. A newer driver for the graphics card may help.	AnyVector bu bilgisayarda penceresini açamıyor. Grafik kartı için daha yeni bir sürücü yardımcı olabilir.
+&Break Extrude Group Apart	Ekstrüzyon Grubunu &Parçalara Ayır
+Drag from an object to extrude it; drag the x to move its vanishing point and the slider to change its depth; click the object again to turn the extrusion	Ekstrüzyon uygulamak için bir nesneden sürükleyin; kaçış noktasını taşımak için x işaretini, derinliği değiştirmek için kaydırıcıyı sürükleyin; ekstrüzyonu döndürmek için nesneye yeniden tıklayın
+Open File	Dosyayı Aç
+{} can contain a program. Open it only if you trust the person who made this drawing.	{} bir program içerebilir. Yalnızca bu çizimi yapan kişiye güveniyorsanız açın.
+Do you want to open it?	Açmak istiyor musunuz?
+CorelDRAW X5 and later (experimental)	CorelDRAW X5 ve sonrası (deneysel)
+CorelDRAW shows {} with these differences from the drawing:	CorelDRAW, {} dosyasını çizimden şu farklarla gösterir:
+The part for CorelDRAW could not be made: CorelDRAW will not open this file.	CorelDRAW için olan bölüm oluşturulamadı: CorelDRAW bu dosyayı açmayacak.
+These became bitmaps: drop and inner shadows, lenses, bevels, bitmap effects, brush strokes, pattern and mesh fills, some fountain fills and transparencies.	Bunlar bitmap'e dönüştürüldü: gölgeler ve iç gölgeler, mercekler, eğimler, bitmap efektleri, fırça darbeleri, desen ve ağ dolguları, bazı gradyan dolgular ve saydamlıklar.
+Merge modes were left out.	Birleştirme modları dahil edilmedi.
+Hidden objects were left out.	Gizli nesneler dahil edilmedi.
+{} was saved by CorelDRAW. If AnyVector replaces it, CorelDRAW finds its text as curves and its effects as bitmaps, and what AnyVector does not know of it is lost.	{} CorelDRAW tarafından kaydedilmiş. AnyVector bu dosyayı değiştirirse CorelDRAW metni eğri, efektleri bitmap olarak bulur ve AnyVector'ın tanımadığı içerik kaybolur.
+Master layers became layers of each page.	Ana katmanlar her sayfanın katmanları oldu.
+Spot colors became plain colors.	Spot renkler normal renklere dönüştü.
+Links, comments, object data, page names, and which single objects are locked or not printed were left out.	Bağlantılar, yorumlar, nesne verileri, sayfa adları ve hangi tek nesnelerin kilitli olduğu ya da yazdırılmadığı bilgisi dahil edilmedi.
+CorelDRAW has saved this drawing since AnyVector did. What was converted for CorelDRAW (text to curves, effects to bitmaps) stays that way, and what was left out for it (hidden objects, links, comments, object data, page names) is gone.	CorelDRAW bu çizimi AnyVector'dan sonra kaydetmiş. CorelDRAW için dönüştürülenler (metin eğrilere, efektler bitmap'lere) öyle kalır, dahil edilmeyenler (gizli nesneler, bağlantılar, yorumlar, nesne verileri, sayfa adları) ise kaybolmuştur.
+CorelDRAW has saved {} since it was opened here. If AnyVector replaces it, what CorelDRAW saved is lost.	CorelDRAW, {} dosyasını burada açıldıktan sonra kaydetti. AnyVector dosyayı değiştirirse CorelDRAW tarafından kaydedilenler kaybolur.
+CorelDRAW will not open the new file.	CorelDRAW yeni dosyayı açmayacak.
+{} is outside the Scripts folder. Do you want to run it?	{} Scripts klasörünün dışında. Çalıştırmak istiyor musunuz?

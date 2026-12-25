@@ -3,7 +3,7 @@
 
 use super::{button, window};
 use crate::app::AnyVectorApp;
-use crate::propbar::edit_sel;
+use crate::propbar::edit_look;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
 
@@ -191,11 +191,10 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
                 }
             });
         });
-        let rect = Rect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 30.0), ui.max_rect().right_bottom());
-        ui.painter().hline(rect.x_range(), rect.top() - 4.0, Stroke::new(1.0, theme::SEP()));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        ui.painter().hline(ui.max_rect().x_range(), ui.max_rect().bottom() - 34.0, Stroke::new(1.0, theme::SEP()));
+        super::footer(ui, 30.0, |ui| {
             ui.horizontal(|ui| {
-                ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0)).stroke(Stroke::new(1.0, theme::ACCENT()))).on_hover_text("Help");
+                super::help_button(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     cancel = button(ui, "Cancel", true);
                     ui.add_space(4.0);
@@ -217,7 +216,7 @@ pub fn show(app: &mut AnyVectorApp, ctx: &egui::Context) {
         } else if !app.settings.custom_dashes.contains(&d) {
             app.settings.custom_dashes.push(d.clone());
         }
-        edit_sel(app, "Line Style", move |x| x.style.outline.dash = d.clone());
+        edit_look(app, "Line Style", move |x| x.style.outline.dash = d.clone());
         return;
     }
     if !(cancel || dismissed) {

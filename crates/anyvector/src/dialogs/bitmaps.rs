@@ -5,6 +5,7 @@
 use super::{button, ok_button, window};
 use crate::app::AnyVectorApp;
 use crate::bitmaps::{self, Px};
+use crate::docview::DocView;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Pos2, Rect, Sense, Stroke, TextureHandle, Ui, UiBuilder, Vec2};
 use kurbo::Affine;
@@ -39,9 +40,6 @@ pub struct BitmapDialogs {
     pub hold_traces: bool,
     /// The settings of the last trace (Repeat Last Trace, Open Last Trace Settings).
     pub last_trace: Option<TraceOpts>,
-    /// Bitmaps being edited in the image editor: the file, the object and its last change.
-    pub edits: Vec<(std::path::PathBuf, ObjId, Option<std::time::SystemTime>)>,
-    pub edits_checked: f64,
 }
 
 impl BitmapDialogs {
@@ -125,7 +123,12 @@ pub fn selected_mode(app: &AnyVectorApp) -> Option<u8> {
 /// (else the old one). `area`: the part of the object's local box the pixels cover (the box
 /// itself when None, keeping the crop).
 pub fn replace_bitmap(app: &mut AnyVectorApp, label: &str, id: ObjId, px: &Px, mode: Option<u8>, area: Option<kurbo::Rect>) {
-    let Some(d) = app.doc_mut() else { return };
+    if let Some(d) = app.doc_mut() {
+        replace_in(d, label, id, px, mode, area);
+    }
+}
+
+fn replace_in(d: &mut DocView, label: &str, id: ObjId, px: &Px, mode: Option<u8>, area: Option<kurbo::Rect>) {
     let Some(ObjKind::Image(io)) = d.doc.find(id).map(|o| o.kind.clone()) else { return };
     let Some(old) = d.doc.images.get(&io.image).cloned() else { return };
     let data = px.image(&old);
@@ -258,52 +261,31 @@ pub fn update_link(app: &mut AnyVectorApp) {
 
 /// Edit Bitmap: the bitmap opens in the default image editor; saving it there updates it here.
 pub fn edit_bitmap(app: &mut AnyVectorApp) {
-    let Some(t) = need_bitmap(app) else { return };
-    let dir = crate::platform::temp_dir().join("AnyVector");
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join(format!("bitmap-{}.png", t.obj));
-    let bytes = vector_io::image_io::encode_png(t.full.w as u32, t.full.h as u32, &t.full.p.iter().flat_map(|c| *c).collect::<Vec<u8>>());
-    if let Err(e) = std::fs::write(&path, bytes) {
-        app.dialogs.message_box = Some(("Edit Bitmap".into(), format!("Could not write {}: {e}", path.display())));
-        return;
-    }
-    let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let Some(path) = file_to_edit(app) else { return };
     let _ = crate::platform::open_file(&path);
-    app.dialogs.bm.edits.retain(|e| e.1 != t.obj);
-    app.dialogs.bm.edits.push((path, t.obj, stamp));
     app.flash("Edit the bitmap and save it: AnyVector updates it.");
 }
 
-/// Reads back the bitmaps saved in the image editor (checked once a second).
-pub fn poll_edits(app: &mut AnyVectorApp, ctx: &egui::Context) {
-    if app.dialogs.bm.edits.is_empty() {
-        return;
+/// The selected bitmap as a file for the image editor.
+pub(crate) fn file_to_edit(app: &mut AnyVectorApp) -> Option<std::path::PathBuf> {
+    // what was saved in the file is taken before it is written again
+    crate::outside::look(app);
+    let t = need_bitmap(app)?;
+    let path = crate::outside::folder("AnyVector").join(format!("bitmap-{}.png", crate::outside::own_name(app.doc()?, t.obj)));
+    let bytes = vector_io::image_io::encode_png(t.full.w as u32, t.full.h as u32, &t.full.p.iter().flat_map(|c| *c).collect::<Vec<u8>>());
+    if let Err(e) = std::fs::write(&path, bytes) {
+        app.dialogs.message_box = Some(("Edit Bitmap".into(), format!("Could not write {}: {e}", path.display())));
+        return None;
     }
-    ctx.request_repaint_after(std::time::Duration::from_secs(1));
-    let now = ctx.input(|i| i.time);
-    if now - app.dialogs.bm.edits_checked < 1.0 {
-        return;
-    }
-    app.dialogs.bm.edits_checked = now;
-    let mut changed = vec![];
-    for e in app.dialogs.bm.edits.iter_mut() {
-        let stamp = std::fs::metadata(&e.0).and_then(|m| m.modified()).ok();
-        if stamp.is_some() && stamp != e.2 {
-            e.2 = stamp;
-            changed.push((e.0.clone(), e.1));
-        }
-    }
-    for (path, obj) in changed {
-        let Ok(bytes) = std::fs::read(&path) else { continue };
-        let Ok(img) = vector_io::image_io::decode(&bytes, "bitmap.png") else { continue };
-        replace_bitmap(app, "Edit Bitmap", obj, &Px::of(&img), None, None);
-    }
-    let alive: Vec<bool> = app.dialogs.bm.edits.iter().map(|e| app.docs.iter().any(|d| d.doc.find(e.1).is_some())).collect();
-    let mut k = 0;
-    app.dialogs.bm.edits.retain(|_| {
-        k += 1;
-        alive[k - 1]
-    });
+    crate::outside::watch(app, app.doc()?.group, t.obj, &path, take_edited);
+    Some(path)
+}
+
+/// The bitmap was saved in the image editor.
+fn take_edited(d: &mut DocView, obj: ObjId, _: &std::path::Path, bytes: &[u8]) -> bool {
+    let Ok(img) = vector_io::image_io::decode(bytes, "bitmap.png") else { return false };
+    replace_in(d, "Edit Bitmap", obj, &Px::of(&img), None, None);
+    true
 }
 
 pub fn open_convert(app: &mut AnyVectorApp) {
@@ -595,11 +577,10 @@ fn at<R>(ui: &mut Ui, r: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
 /// The bottom row: optional ?, Reset, then OK and Cancel at the right; (ok, cancel, reset).
 fn bottom(ui: &mut Ui, help: bool, reset: bool) -> (bool, bool, bool) {
     let (mut ok, mut cancel, mut rs) = (false, false, false);
-    let r = Rect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - 26.0), ui.max_rect().right_bottom());
-    at(ui, r, |ui| {
+    super::footer(ui, 26.0, |ui| {
         ui.horizontal(|ui| {
             if help {
-                ui.add(egui::Button::new("?").min_size(vec2(24.0, 24.0))).on_hover_text("Help");
+                super::help_button(ui);
                 ui.add_space(6.0);
             }
             if reset {
@@ -676,7 +657,7 @@ fn convert(app: &mut AnyVectorApp, ctx: &egui::Context) {
             ui.checkbox(&mut st.transparent, "Transparent background");
         });
         ui.add_space(8.0);
-        let dpi = st.dpi.trim().parse::<f64>().unwrap_or(300.0).clamp(10.0, 2400.0);
+        let dpi = vector_core::Unit::parse_number(&st.dpi).unwrap_or(300.0).clamp(10.0, 2400.0);
         let px = (size_pt.0 * dpi / 72.0).ceil() * (size_pt.1 * dpi / 72.0).ceil();
         let bytes = px * [0.125, 0.5, 1.0, 1.0, 3.0, 4.0][st.mode];
         ui.label(format!("Uncompressed file size: {:.2} MB", bytes / 1024.0 / 1024.0));
@@ -694,7 +675,7 @@ fn convert_apply(app: &mut AnyVectorApp, st: &ConvertState) {
     let Some(d) = app.doc() else { return };
     let ids = d.selection.clone();
     let (Some(sd), Some(bb)) = (crate::exec::selection_document(&d.doc, &ids), d.doc.selection_bounds(&ids)) else { return };
-    let dpi = st.dpi.trim().parse::<f64>().unwrap_or(300.0).clamp(10.0, 2400.0);
+    let dpi = vector_core::Unit::parse_number(&st.dpi).unwrap_or(300.0).clamp(10.0, 2400.0);
     let bg = if st.transparent { None } else { Some(Color::WHITE) };
     let Some(pm) = vector_render::render_page_image(&sd, 0, dpi, bg, None, st.antialias) else { return };
     let px = Px::from_pixmap(&pm);
@@ -1759,9 +1740,10 @@ fn straighten(app: &mut AnyVectorApp, ctx: &egui::Context) {
         });
         let y = ui.max_rect().bottom() - 46.0;
         hline(ui, left + 5.0..=ui.max_rect().right() - 5.0, y);
-        let br = Rect::from_min_max(pos2(left + 5.0, ui.max_rect().bottom() - 26.0), pos2(ui.max_rect().right() - 5.0, ui.max_rect().bottom()));
-        at(ui, br, |ui| {
+        super::footer(ui, 26.0, |ui| {
+            ui.set_max_width(ui.max_rect().width() - 5.0);
             ui.horizontal(|ui| {
+                ui.add_space(5.0);
                 ui.checkbox(&mut st.preview, "Preview");
                 ui.add_space(8.0);
                 if button(ui, "Reset", true) {
@@ -2011,9 +1993,10 @@ fn lab(app: &mut AnyVectorApp, ctx: &egui::Context) {
         }
         let y = ui.max_rect().bottom() - 46.0;
         hline(ui, left + 5.0..=ui.max_rect().right() - 5.0, y);
-        let br = Rect::from_min_max(pos2(left + 5.0, ui.max_rect().bottom() - 26.0), pos2(ui.max_rect().right() - 5.0, ui.max_rect().bottom()));
-        at(ui, br, |ui| {
+        super::footer(ui, 26.0, |ui| {
+            ui.set_max_width(ui.max_rect().width() - 5.0);
             ui.horizontal(|ui| {
+                ui.add_space(5.0);
                 ui.checkbox(&mut st.preview, "Preview");
                 ui.add_space(8.0);
                 if button(ui, "Reset", true) {
@@ -2427,6 +2410,7 @@ fn trace(app: &mut AnyVectorApp, ctx: &egui::Context) {
                     pm.fill(if wire { tiny_skia::Color::TRANSPARENT } else { tiny_skia::Color::WHITE });
                     let view = Affine::scale(w / bb.width().max(1e-6)) * Affine::translate((-bb.x0, -bb.y0));
                     let opts = vector_render::RenderOptions { draw_page: false, wireframe: wire, ..Default::default() };
+                    let _screen = vector_core::cms::on_screen();
                     vector_render::Renderer::new().render_objects(&d.doc, &r.objects, view, &mut pm, &opts);
                     let ci = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
                     st.after = Some((key, ctx.load_texture("bm_trace_after", ci, egui::TextureOptions::LINEAR)));

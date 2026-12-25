@@ -443,21 +443,26 @@ fn split_then_fuse() {
 fn map_nodes_untwists_the_blend() {
     let mut doc = Document::new(800.0, 600.0);
     let a = rect(&mut doc, (0.0, 0.0), 100.0, 100.0, Color::BLACK);
-    // the same square a quarter turn round: interpolated point by point it shrinks in the middle
+    // the same square a quarter turn round: its first node is another corner, which twists nothing
     let mut b = rect(&mut doc, (400.0, 0.0), 100.0, 100.0, Color::WHITE);
     b.apply_transform(Affine::rotate_about(std::f64::consts::FRAC_PI_2, Point::new(400.0, 0.0)));
     let id = blend(&mut doc, a, b, 1);
-    let area = |o: &Object| o.world_path().area().abs();
-    let twisted = area(&blend_steps(get(&doc, id), || 0)[0]);
-    // match the top-left corner of the start with the top-left corner of the end
+    let area = |doc: &Document| blend_steps(get(doc, id), || 0)[0].world_path().area().abs();
+    assert!((area(&doc) - 10000.0).abs() < 1.0, "unmapped step area {}", area(&doc));
     let bl = get(&doc, id).clone();
-    let (sa, fa) = bp::map_node_at(&bl.start, Point::new(-50.0, -50.0), 1.0).unwrap();
-    let (sb, fb) = bp::map_node_at(&bl.end, Point::new(350.0, -50.0), 1.0).unwrap();
+    let node = |o: &Object, x: f64, y: f64| bp::map_node_at(o, Point::new(x, y), 1.0).unwrap();
+    let (sa, fa) = node(&bl.start, -50.0, -50.0);
+    // the top-left corner of the start matched with the top-right one of the end: the step is
+    // turned halfway between them, and as much smaller
+    let (sb, fb) = node(&bl.end, 450.0, -50.0);
     assert_eq!((sa, sb), (0, 0));
     assert!(bp::map_nodes(&mut doc, id, sa, fa, fb));
-    let mapped = area(&blend_steps(get(&doc, id), || 0)[0]);
-    assert!(twisted < 7000.0, "the unmapped blend should twist (area {twisted})");
-    assert!((mapped - 10000.0).abs() < 100.0, "mapped step area {mapped}");
+    assert!((area(&doc) - 5000.0).abs() < 1.0, "twisted step area {}", area(&doc));
+    // and with the top-left one
+    let (sb, fb) = node(&bl.end, 350.0, -50.0);
+    assert_eq!((sa, sb), (0, 0));
+    assert!(bp::map_nodes(&mut doc, id, sa, fa, fb));
+    assert!((area(&doc) - 10000.0).abs() < 1.0, "mapped step area {}", area(&doc));
     // an open curve has no node to map
     let mut bez = BezPath::new();
     bez.move_to((0.0, 0.0));

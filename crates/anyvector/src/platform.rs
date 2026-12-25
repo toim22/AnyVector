@@ -4,14 +4,14 @@
 //! | Action | Windows | Linux |
 //! | --- | --- | --- |
 //! | [`open_url`] | `cmd /C start "" "<url>"`, without a console window | `xdg-open <url>` |
-//! | [`open_file`] | `cmd /C start "" "<file>"` | `xdg-open <file>` |
-//! | [`open_folder`] | `explorer <folder>` | `xdg-open <folder>` |
-//! | [`reveal`] | `explorer /select,<file>` | the file manager's D-Bus method `org.freedesktop.FileManager1.ShowItems` (Files, Dolphin, Nemo, Caja and Thunar have it), called with `dbus-send`, else `gdbus`; when no file manager answers, `xdg-open <folder>` |
+//! | [`open_file`] | `explorer "<file>"` | `xdg-open <file>` |
+//! | [`open_folder`] | `explorer "<folder>"` | `xdg-open <folder>` |
+//! | [`reveal`] | `explorer /select,"<file>"` | the file manager's D-Bus method `org.freedesktop.FileManager1.ShowItems` (Files, Dolphin, Nemo, Caja and Thunar have it), called with `dbus-send`, else `gdbus`; when no file manager answers, `xdg-open <folder>` |
 //! | [`open_mailto`] | `cmd /C start "" "mailto:?subject=<subject>"` | `xdg-open mailto:?subject=<subject>` |
 //! | `send_mail` | Simple MAPI (in `exec.rs`) | `xdg-email --utf8 --subject <subject> --attach <file>` |
 //!
 //! On Windows the target of `start` reaches `cmd` through an environment variable, in quotes, so
-//! a `&` in a URL or file name is not read as another command. Nothing here waits for the program it
+//! a `&` in a URL is not read as another command. Nothing here waits for the program it
 //! starts: an error comes back only when the program could not be started, as on Windows. On Linux
 //! a thread waits for each program to end, so none stays behind as a zombie process, and a program
 //! that ends with an error is logged.
@@ -44,7 +44,20 @@ pub fn open_url(url: &str) -> io::Result<()> {
 
 /// Open a document with the program the desktop opens it with (Edit Bitmap, linked files).
 pub fn open_file(path: &Path) -> io::Result<()> {
-    os::open_file(path)
+    let program = os::file_command(path)?;
+    if cfg!(test) {
+        // the tests start no other programs
+        #[cfg(test)]
+        OPENED.with(|o| o.borrow_mut().push(path.to_path_buf()));
+        return Ok(());
+    }
+    os::run(program)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The files that [`open_file`] would have opened.
+    pub(crate) static OPENED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(vec![]) };
 }
 
 /// Open a folder in the file manager.
@@ -215,44 +228,52 @@ mod win {
         c
     }
 
-    pub(super) fn file_command(path: &Path) -> Command {
-        start(path.as_os_str())
+    /// A path for Explorer's command line: with backslashes, and in quotes, as a comma would end it. An error when
+    /// Explorer would read another one and maybe open another file: it drops quotes, and all after 259 characters.
+    fn quoted(path: &Path) -> io::Result<String> {
+        // (`a.exe","\..\b.png` is `b.png`)
+        let path = std::path::absolute(path)?.display().to_string();
+        if path.contains('"') || path.encode_utf16().count() > 259 {
+            return Err(io::Error::from_raw_os_error(206)); // "The filename or extension is too long."
+        }
+        Ok(format!("\"{path}\""))
     }
 
-    pub(super) fn folder_command(dir: &Path) -> Command {
+    /// Explorer goes by the extension; `start` would run a program that is named like a picture.
+    pub(super) fn file_command(path: &Path) -> io::Result<Command> {
         let mut c = Command::new("explorer");
-        c.arg(dir);
-        c
+        c.raw_arg(quoted(path)?);
+        Ok(c)
     }
 
-    pub(super) fn reveal_command(path: &Path) -> Command {
+    pub(super) fn reveal_command(path: &Path) -> io::Result<Command> {
         let mut c = Command::new("explorer");
-        c.arg(format!("/select,{}", path.display()));
-        c
+        c.raw_arg(format!("/select,{}", quoted(path)?));
+        Ok(c)
     }
 
     pub(super) fn mailto_command(subject: &str) -> Command {
         start(OsStr::new(&super::mailto_url(subject)))
     }
 
-    pub(super) fn open_url(url: &str) -> io::Result<()> {
-        url_command(url).spawn().map(drop)
+    pub(super) fn run(mut c: Command) -> io::Result<()> {
+        c.spawn().map(drop)
     }
 
-    pub(super) fn open_file(path: &Path) -> io::Result<()> {
-        file_command(path).spawn().map(drop)
+    pub(super) fn open_url(url: &str) -> io::Result<()> {
+        run(url_command(url))
     }
 
     pub(super) fn open_folder(dir: &Path) -> io::Result<()> {
-        folder_command(dir).spawn().map(drop)
+        file_command(dir).and_then(run)
     }
 
     pub(super) fn reveal(path: &Path) {
-        let _ = reveal_command(path).spawn();
+        let _ = reveal_command(path).and_then(run);
     }
 
     pub(super) fn open_mailto(subject: &str) -> io::Result<()> {
-        mailto_command(subject).spawn().map(drop)
+        run(mailto_command(subject))
     }
 }
 
@@ -377,8 +398,9 @@ mod xdg {
         run(open_command(&Tools::default(), OsStr::new(url)))
     }
 
-    pub(super) fn open_file(path: &Path) -> io::Result<()> {
-        run(open_command(&Tools::default(), path.as_os_str()))
+    pub(super) fn file_command(path: &Path) -> io::Result<Command> {
+        // as the system finds the file: programs can read `link/..` in another way, and `file:/a.sh` as a URL
+        Ok(open_command(&Tools::default(), std::fs::canonicalize(path)?.as_os_str()))
     }
 
     pub(super) fn open_folder(dir: &Path) -> io::Result<()> {
@@ -546,7 +568,7 @@ mod tests {
         }
     }
 
-    /// The Windows commands: `start` for pages, files and e-mail, Explorer for folders.
+    /// The Windows commands: `start` for pages and e-mail, Explorer for files and folders.
     #[cfg(windows)]
     #[test]
     fn windows_runs_start_and_explorer() {
@@ -561,13 +583,17 @@ mod tests {
         let url = "https://github.com/toim22/AnyVector/issues/new?labels=bug&title=T";
         assert_eq!(line(&win::url_command(url)), start);
         assert_eq!(target(&win::url_command(url)), url);
-        let file = Path::new(r"C:\Users\Ana\AppData\Local\Temp\AnyVector\bitmap-12.png");
-        assert_eq!(line(&win::file_command(file)), start);
-        assert_eq!(target(&win::file_command(file)), file.to_str().unwrap());
-        let dir = Path::new(r"C:\Users\Ana\AppData\Roaming\AnyVector\Templates");
-        assert_eq!(line(&win::folder_command(dir)), ["explorer", r"C:\Users\Ana\AppData\Roaming\AnyVector\Templates"]);
-        let doc = Path::new(r"C:\Users\Ana\Documents\My Logo.cdr");
-        assert_eq!(line(&win::reveal_command(doc)), ["explorer", r"/select,C:\Users\Ana\Documents\My Logo.cdr"]);
+        // the last two would be programs for Explorer
+        let dots = format!(r"C:\tool.exe{}\..\Users\Ana\Art, old\logo & co.png", r"\.".repeat(150));
+        for file in [r"C:\Users\Ana\Art, old\logo & co.png", "C:/Users/Ana/Art, old/logo & co.png", r#"C:\tool.exe","\..\Users\Ana\Art, old\logo & co.png"#, &dots] {
+            // (as Explorer gets it: with the quotes, and none escaped)
+            assert_eq!(format!("{:?}", win::file_command(Path::new(file)).unwrap()), r#""explorer" "C:\Users\Ana\Art, old\logo & co.png""#);
+            assert_eq!(format!("{:?}", win::reveal_command(Path::new(file)).unwrap()), r#""explorer" /select,"C:\Users\Ana\Art, old\logo & co.png""#);
+        }
+        // of a longer path Explorer reads 259 characters
+        let path = |n: usize| PathBuf::from(format!(r"C:\{}", "é".repeat(n - 3)));
+        assert!(win::file_command(&path(259)).is_ok() && win::file_command(&path(260)).is_err());
+        assert!(win::file_command(Path::new(r#"C:\a",C:\tool.exe"#)).is_err());
         assert_eq!(target(&win::mailto_command("Logo & Card")), "mailto:?subject=Logo%20%26%20Card");
         // a quote would end cmd's quotes: as in a URL, %22
         assert_eq!(target(&win::url_command("https://example.com/?q=\"a\"")), "https://example.com/?q=%22a%22");
@@ -661,6 +687,20 @@ mod tests {
             assert_eq!(f.args("xdg-open"), ["https://github.com/toim22/AnyVector/issues/new?labels=bug&title=T"]);
             let t = Tools { xdg_open: f.missing(), ..t };
             assert!(run(open_command(&t, OsStr::new("/tmp"))).is_err(), "a missing xdg-open is an error, as a missing cmd is on Windows");
+        }
+
+        /// `link/..` is the folder above the one that the link leads to, not the folder of the link.
+        #[test]
+        fn a_file_is_opened_as_the_system_finds_it() {
+            let f = Fakes::new("very-file");
+            let dir = std::fs::canonicalize(&f.dir).unwrap();
+            std::fs::create_dir_all(dir.join("job/art")).unwrap();
+            std::os::unix::fs::symlink(dir.join("job/art"), dir.join("link")).unwrap();
+            for file in ["photo.png", "job/photo.png"] {
+                std::fs::write(dir.join(file), "").unwrap();
+            }
+            assert_eq!(file_command(&dir.join("link/../photo.png")).unwrap().get_args().collect::<Vec<_>>(), [dir.join("job/photo.png")]);
+            assert!(file_command(&dir.join("gone.png")).is_err());
         }
 
         #[test]

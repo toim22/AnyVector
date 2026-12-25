@@ -90,6 +90,7 @@ fn thumbnail(ctx: &egui::Context, p: &Path) -> Option<egui::TextureHandle> {
         let doc = vector_io::open(p).ok()?;
         let page = doc.pages.first()?;
         let dpi = (160.0 * 72.0 / page.width.max(page.height).max(1.0)).clamp(4.0, 300.0);
+        let _screen = vector_core::cms::on_screen();
         let pm = vector_render::render_page_image(&doc, 0, dpi, Some(vector_core::Color::WHITE), None, true)?;
         let img = image::RgbaImage::from_raw(pm.width(), pm.height(), pm.data().to_vec())?;
         (img.width(), img.height(), img.into_raw())
@@ -354,10 +355,15 @@ fn asset_list(app: &mut AnyVectorApp, ui: &mut Ui, items: &[(PathBuf, String)], 
                             pt.line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, theme::SEP()));
                         }
                         let tr = if list { Rect::from_min_size(pos2(r.left() + 16.0, r.top() + 6.0), vec2(size, size)) } else { Rect::from_min_size(pos2(r.center().x - size / 2.0, r.top() + 6.0), vec2(size, size)) };
-                        if visible && !app.dockers.ui.assets.thumbs.contains_key(p) && loaded < 3 {
-                            loaded += 1;
-                            let t = thumbnail(&ctx, p);
-                            app.dockers.ui.assets.thumbs.insert(p.clone(), t);
+                        if visible && !app.dockers.ui.assets.thumbs.contains_key(p) {
+                            if loaded < 3 {
+                                loaded += 1;
+                                let t = thumbnail(&ctx, p);
+                                app.dockers.ui.assets.thumbs.insert(p.clone(), t);
+                            } else {
+                                // the others in the next frames: a window at rest draws none by itself
+                                ctx.request_repaint();
+                            }
                         }
                         if let Some(Some(t)) = app.dockers.ui.assets.thumbs.get(p) {
                             let ts = t.size_vec2();
@@ -446,7 +452,7 @@ fn asset_list(app: &mut AnyVectorApp, ui: &mut Ui, items: &[(PathBuf, String)], 
     });
 }
 
-fn act(app: &mut AnyVectorApp, r: &str) {
+pub(crate) fn act(app: &mut AnyVectorApp, r: &str) {
     let sel = app.dockers.ui.assets.sel.clone();
     let remember = |app: &mut AnyVectorApp, p: &Path| {
         let s = p.to_string_lossy().to_string();
@@ -480,7 +486,7 @@ fn act(app: &mut AnyVectorApp, r: &str) {
             remember(app, &p);
             match r {
                 "open" => {
-                    app.open_path(&p);
+                    app.open_later(&p);
                 }
                 "import_orig" => {
                     if !app.has_doc() {
@@ -540,9 +546,9 @@ fn act(app: &mut AnyVectorApp, r: &str) {
         "edit" => {
             if let Some(p) = sel {
                 if is_raster(&p) {
-                    let _ = crate::platform::open_file(&p);
+                    crate::outside::open(app, p, None);
                 } else {
-                    app.open_path(&p);
+                    app.open_later(&p);
                 }
             }
         }

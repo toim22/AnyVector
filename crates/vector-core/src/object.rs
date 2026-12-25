@@ -537,6 +537,29 @@ pub struct DimensionObj {
     /// Draw Box Around Text (`BoxedText`): a box stroked with the dimension's outline.
     #[serde(default)]
     pub boxed_text: bool,
+    /// The font of the value (#179).
+    #[serde(default = "text::default_font_family", skip_serializing_if = "is_default_font")]
+    pub font: String,
+    /// What the measured points are attached to, in their order (#179). None: they stay where they
+    /// are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Option<crate::dimensions::DimLink>>,
+    /// Horizontal or Vertical Dimension: it measures the width (true) or the height. None, in
+    /// drawings from before the dimensions could be attached: where the value is tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measures_width: Option<bool>,
+    /// How its lengths read: the resolution and the drawing scale of the document (#180), which
+    /// `Document::update_dimensions` puts here.
+    #[serde(skip, default = "on_paper")]
+    pub measure: crate::units::Measure,
+}
+
+fn is_default_font(f: &String) -> bool {
+    *f == text::default_font_family()
+}
+
+fn on_paper() -> crate::units::Measure {
+    96.0.into()
 }
 
 /// Where the value of a dimension sits against its dimension line, CorelDRAW's
@@ -586,6 +609,10 @@ impl Default for DimensionObj {
             text_centered: true,
             horizontal_text: false,
             boxed_text: false,
+            font: text::default_font_family(),
+            links: vec![],
+            measures_width: None,
+            measure: on_paper(),
         }
     }
 }
@@ -654,6 +681,10 @@ pub struct BlendObj {
     /// of the end object is matched from those points (fractions of its length) on.
     #[serde(default)]
     pub map: Option<(usize, f64, f64)>,
+    /// The start object is on top of the blend and the end object at the bottom (#185); else the
+    /// other way round, as in the drawings from before this was kept.
+    #[serde(default)]
+    pub start_on_top: bool,
 }
 
 /// The path a blend follows. It is embedded like the start and end objects, so the blend stays
@@ -720,6 +751,42 @@ impl BlendObj {
         }
         self.splits.iter().position(|s| s.obj.id == id).map(BlendPart::Split)
     }
+
+    /// The start and the end object, the lower one first.
+    pub fn ends(&self) -> [&Object; 2] {
+        if self.start_on_top { [&self.end, &self.start] } else { [&self.start, &self.end] }
+    }
+
+    /// The parts in the order they are drawn, the lowest first: the path under everything, then
+    /// the split objects from the lower end to the one on top.
+    pub fn parts(&self) -> Vec<BlendPart> {
+        let mut v = vec![BlendPart::Start];
+        v.extend((0..self.splits.len()).map(BlendPart::Split));
+        v.push(BlendPart::End);
+        if self.start_on_top {
+            v.reverse();
+        }
+        if self.path.is_some() {
+            v.insert(0, BlendPart::Path);
+        }
+        v
+    }
+
+    /// Everything the blend draws, the lowest first, with the `steps` that [`blend_steps`] makes
+    /// of it: the canvas, the exports and Break Apart all stack a blend this way (#185).
+    pub fn stacked<'a>(&'a self, steps: &'a [Object]) -> Vec<&'a Object> {
+        let mut v = Vec::with_capacity(steps.len() + 3);
+        v.push(self.start.as_ref());
+        v.extend(steps);
+        v.push(self.end.as_ref());
+        if self.start_on_top {
+            v.reverse();
+        }
+        if let Some(p) = &self.path {
+            v.insert(0, p.obj.as_ref());
+        }
+        v
+    }
 }
 
 impl Default for BlendObj {
@@ -740,6 +807,7 @@ impl Default for BlendObj {
             spacing: None,
             splits: vec![],
             map: None,
+            start_on_top: false,
         }
     }
 }
@@ -1012,72 +1080,16 @@ impl Default for ContourEffect {
     }
 }
 
-impl ContourEffect {
-    /// The join of the steps' corners.
-    pub fn join(&self) -> kurbo::Join {
-        match self.corner {
-            1 => kurbo::Join::Round,
-            2 => kurbo::Join::Bevel,
-            _ => kurbo::Join::Miter,
-        }
-    }
-}
-
-/// The steps of a contour in drawing order (the farthest from the object first): each one's
-/// path in document space, fill and outline color. To center adds steps of `offset` until the
-/// object is filled; Inside and Outside spread `steps` steps with the object acceleration.
-pub fn contour_rings(o: &Object, c: &ContourEffect) -> Vec<(BezPath, crate::style::Fill, Option<Color>)> {
-    use crate::style::Fill;
-    let base = o.world_path();
-    let join = c.join();
-    let to_center = c.dir == ContourDir::ToCenter;
-    let n = if to_center { 64 } else { c.steps.clamp(1, 64) };
-    let mut paths = vec![];
-    for k in 1..=n {
-        let lin = k as f64 / n as f64;
-        let d = if to_center { c.offset.max(0.01) * k as f64 } else { c.offset * n as f64 * accel(lin, c.accel) };
-        let p = geom::offset_path(&base, if c.dir == ContourDir::Outside { d } else { -d }, join);
-        if p.elements().is_empty() || p.area().abs() < 1e-3 {
-            break;
-        }
-        paths.push(p);
-    }
-    let count = if to_center { paths.len().max(1) } else { n as usize };
-    let start_fill = o.style.fill.main_color().unwrap_or(Color::WHITE);
-    let start_ol = o.style.outline.color.unwrap_or(Color::BLACK);
-    let mut v: Vec<_> = paths
-        .into_iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let lin = (i + 1) as f64 / count as f64;
-            let t = accel(lin, if c.link_accel { c.accel } else { c.color_accel });
-            // fountain fills blend their first color to the fill color and their last one
-            // to the last fill color
-            let fill = match (&o.style.fill, c.last_fill) {
-                (Fill::Gradient(g), Some(lf)) if g.stops.len() >= 2 => {
-                    let mut g = g.clone();
-                    let m = g.stops.len();
-                    g.stops[0].color = blend_color(g.stops[0].color, c.end_fill, t, c.color_dir);
-                    g.stops[m - 1].color = blend_color(g.stops[m - 1].color, lf, t, c.color_dir);
-                    Fill::Gradient(g)
-                }
-                _ => Fill::Solid(blend_color(start_fill, c.end_fill, t, c.color_dir)),
-            };
-            (p, fill, Some(blend_color(start_ol, c.end_outline, t, c.color_dir)))
-        })
-        .collect();
-    if c.dir == ContourDir::Outside {
-        v.reverse();
-    }
-    v
-}
+pub use crate::contour::contour_rings;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExtrudeEffect {
-    /// Extrusion vector in points (towards the vanishing point).
+    /// How far the far face is moved, in points, before the rotation; the front types move it the
+    /// other way (see [`ExtrudeEffect::vanishing_point`], [`ExtrudeEffect::percent`]).
     pub depth: Vec2,
     pub color: Color,
     pub shade: Color,
+    /// Used by nothing (older versions can't open a drawing without it).
     pub steps: u32,
     /// Extrusion type: 0 small back, 1 small front, 2 big back, 3 big front, 4 back parallel, 5 front parallel.
     #[serde(default)]
@@ -1110,10 +1122,14 @@ pub struct ExtrudeEffect {
     /// The bevel's color (None: the object's fill).
     #[serde(default)]
     pub bevel_color: Option<Color>,
-    /// Size of the far face against the object (None: from the kind). Imported CorelDRAW
-    /// extrusions scale it toward their vanishing point.
+    /// Size of the far face against the object (None: from the kind): the Depth, stored as what
+    /// it does.
     #[serde(default)]
     pub scale: Option<f64>,
+    /// The line along the sides of an object that is drawn without its outline (color and width):
+    /// the frame of a PowerClip under the contents.
+    #[serde(skip)]
+    pub line: Option<(Color, f64)>,
 }
 
 /// The position of an extrusion light that is turned off.
@@ -1125,7 +1141,7 @@ fn two() -> u8 {
 
 impl Default for ExtrudeEffect {
     fn default() -> Self {
-        ExtrudeEffect { depth: Vec2::new(18.0, -18.0), color: Color::rgb(128, 128, 128), shade: Color::BLACK, steps: 24, kind: 0, vp_page: false, rotation: [0.0; 3], color_mode: 2, bevel: None, bevel_only: false, lights: vec![], drape: false, bevel_fill: false, bevel_color: None, scale: None }
+        ExtrudeEffect { depth: Vec2::new(18.0, -18.0), color: Color::rgb(128, 128, 128), shade: Color::BLACK, steps: 24, kind: 0, vp_page: false, rotation: [0.0; 3], color_mode: 2, bevel: None, bevel_only: false, lights: vec![], drape: false, bevel_fill: false, bevel_color: None, scale: None, line: None }
     }
 }
 
@@ -1355,6 +1371,12 @@ pub struct Effects {
     /// Connector anchors set with the Anchor Editing tool (empty = the geometric anchors).
     #[serde(default)]
     pub anchors: Vec<ObjAnchor>,
+    /// Object ▸ Perspective ▸ Add Perspective (#189).
+    #[serde(default)]
+    pub perspective: Option<Box<crate::perspective::PerspectiveEffect>>,
+    /// What the perspectives of the groups around the object do to it.
+    #[serde(default)]
+    pub plane: Option<Box<crate::perspective::Projective>>,
 }
 
 /// A connector anchor of an object: a normalized point of its bounding box, the direction
@@ -1465,6 +1487,10 @@ pub struct LensEffect {
     pub remove_face: bool,
     /// Viewpoint: the lens shows what is at this point instead of what is under it.
     pub viewpoint: Option<Point>,
+    /// The lens takes its color from the object's uniform fill, as in CorelDRAW (#186, see
+    /// [`crate::lens`]). Lenses of drawings saved before that keep their own color.
+    #[serde(default)]
+    pub follow_fill: bool,
 }
 
 impl LensEffect {
@@ -1487,6 +1513,7 @@ impl LensEffect {
             frozen: false,
             remove_face: false,
             viewpoint: None,
+            follow_fill: false,
         }
     }
 }
@@ -1516,42 +1543,49 @@ pub fn heat_color(t: f64) -> Color {
     Color::rgb(P[i].0, P[i].1, P[i].2)
 }
 
-/// A color seen through a lens that changes colors (0..255 RGB); other lenses leave it alone.
-pub fn lens_color(l: &LensEffect, rgb: [f32; 3]) -> [f32; 3] {
-    let [r, g, b] = rgb;
-    let rate = (l.rate / 100.0) as f32;
-    let c = [l.color.r as f32, l.color.g as f32, l.color.b as f32];
-    let lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    let out = match l.kind {
-        LensKind::Brighten if rate >= 0.0 => rgb.map(|v| v + (255.0 - v) * rate),
-        LensKind::Brighten => rgb.map(|v| v * (1.0 + rate)),
-        LensKind::ColorAdd => [r + c[0] * rate, g + c[1] * rate, b + c[2] * rate],
-        LensKind::ColorLimit => {
-            let k = |v: f32, cv: f32| v * (1.0 - rate + rate * cv / 255.0);
-            [k(r, c[0]), k(g, c[1]), k(b, c[2])]
-        }
-        LensKind::CustomColorMap => {
-            let m = blend_color(l.color, l.color2, (lum / 255.0) as f64, l.palette);
-            [m.r as f32, m.g as f32, m.b as f32]
-        }
-        LensKind::HeatMap => {
-            let m = heat_color(lum as f64 / 255.0 * 0.999 + l.rotation / 100.0);
-            [m.r as f32, m.g as f32, m.b as f32]
-        }
-        LensKind::Invert => rgb.map(|v| 255.0 - v),
-        LensKind::TintedGrayscale => c.map(|cv| cv * lum / 255.0),
-        LensKind::Transparency => [c[0] + (r - c[0]) * rate, c[1] + (g - c[1]) * rate, c[2] + (b - c[2]) * rate],
-        _ => rgb,
+/// How colors (0..255 RGB) look through a lens that changes them; other lenses leave them alone.
+/// The lens's own colors count as they look now, on screen or not (see [`crate::cms::display`]).
+pub fn lens_colors(l: &LensEffect) -> impl Fn([f32; 3]) -> [f32; 3] {
+    let look = |c: Color| {
+        let c = crate::cms::display(c);
+        [c.r as f32, c.g as f32, c.b as f32]
     };
-    out.map(|v| v.clamp(0.0, 255.0))
+    let (kind, rate, rotation, c) = (l.kind, (l.rate / 100.0) as f32, l.rotation, look(l.color));
+    // the colors of a map, from the darkest brightness to the lightest
+    let steps = if kind == LensKind::CustomColorMap { 256 } else { 0 };
+    let map: Vec<[f32; 3]> = (0..steps).map(|i| look(blend_color(l.color, l.color2, i as f64 / 255.0, l.palette))).collect();
+    move |rgb| {
+        let [r, g, b] = rgb;
+        let lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        let out = match kind {
+            LensKind::Brighten if rate >= 0.0 => rgb.map(|v| v + (255.0 - v) * rate),
+            LensKind::Brighten => rgb.map(|v| v * (1.0 + rate)),
+            LensKind::ColorAdd => [r + c[0] * rate, g + c[1] * rate, b + c[2] * rate],
+            LensKind::ColorLimit => {
+                let k = |v: f32, cv: f32| v * (1.0 - rate + rate * cv / 255.0);
+                [k(r, c[0]), k(g, c[1]), k(b, c[2])]
+            }
+            LensKind::CustomColorMap => map[(lum.round() as usize).min(255)],
+            LensKind::HeatMap => {
+                let m = heat_color(lum as f64 / 255.0 * 0.999 + rotation / 100.0);
+                [m.r as f32, m.g as f32, m.b as f32]
+            }
+            LensKind::Invert => rgb.map(|v| 255.0 - v),
+            LensKind::TintedGrayscale => c.map(|cv| cv * lum / 255.0),
+            LensKind::Transparency => [c[0] + (r - c[0]) * rate, c[1] + (g - c[1]) * rate, c[2] + (b - c[2]) * rate],
+            _ => rgb,
+        };
+        out.map(|v| v.clamp(0.0, 255.0))
+    }
 }
 
 impl Effects {
     pub fn is_empty(&self) -> bool {
-        self == &Effects::default()
+        // (what the groups around the object do isn't its own)
+        self == &Effects { plane: self.plane.clone(), ..Default::default() }
     }
     pub fn warps_geometry(&self) -> bool {
-        self.distort.is_some() || self.envelope.is_some()
+        self.distort.is_some() || self.envelope.is_some() || self.perspective.is_some() || self.plane.is_some()
     }
 }
 
@@ -1736,7 +1770,7 @@ impl Object {
             ObjKind::Polygon(p) => polygon_path(p),
             ObjKind::Spiral(s) => spiral_path(s),
             ObjKind::Path(np) => np.to_bez(),
-            ObjKind::Text(t) => text::layout(t).to_path(),
+            ObjKind::Text(t) => text::layout_shared(t).to_path(),
             ObjKind::Image(i) => Rect::new(0.0, 0.0, i.w, i.h).to_path(0.1),
             ObjKind::Table(t) => Rect::new(0.0, 0.0, t.width(), t.height()).to_path(0.1),
             ObjKind::Dimension(d) => dimension_path(d),
@@ -1762,6 +1796,9 @@ impl Object {
         }
         if let Some(d) = &self.effects.distort {
             out = distort_warp(&out, bb, d);
+        }
+        if let Some(m) = self.perspective_map() {
+            out = m.path(&out);
         }
         out
     }
@@ -1795,14 +1832,15 @@ impl Object {
                 if self.effects.warps_geometry() {
                     self.world_path().bounding_box()
                 } else {
-                    let l = text::layout(t);
+                    let l = text::layout_shared(t);
                     self.transform.transform_rect_bbox(l.bounds)
                 }
             }
-            // the lines and the value, wherever its placement puts it
+            // the lines and the value, wherever its placement puts it, with the shape around it
             ObjKind::Dimension(d) => {
                 let p = self.world_path();
                 let t = dimension_text(d).ink_outline().map(|t| (self.transform * t).bounding_box());
+                let t = t.map(|t| callout_outline(d, t).map_or(t, |s| t.union(s.bounding_box())));
                 match (p.elements().is_empty(), t) {
                     (false, Some(t)) => p.bounding_box().union(t),
                     (false, None) => p.bounding_box(),
@@ -1823,32 +1861,73 @@ impl Object {
 
     /// Bounds including outline width and effects (for rendering invalidation and export).
     pub fn visual_bounds(&self) -> Rect {
-        let mut b = self.bounds();
-        if self.style.outline.is_visible() {
-            let w = self.style.outline.width.max(1.0);
-            b = b.inflate(w, w);
-        }
+        let (bounds, outlined) = (self.bounds(), self.outlined_bounds());
+        let mut b = outlined;
         if let Some(s) = &self.effects.drop_shadow {
-            let sb = b + s.offset;
+            // a perspective shadow lies on the ground, its outline is as wide as the object's
+            let on_ground = s.placement(bounds);
+            let reach = (bounds.x0 - outlined.x0).max(bounds.y0 - outlined.y0).max(outlined.x1 - bounds.x1).max(outlined.y1 - bounds.y1).max(0.0);
+            let sb = on_ground.transform_rect_bbox(outlined).union(on_ground.transform_rect_bbox(bounds).inflate(reach, reach));
             b = b.union(sb.inflate(s.feather * 2.0, s.feather * 2.0));
         }
         if let Some(s) = &self.effects.block_shadow {
-            b = b.union(b + s.offset);
+            // (its corners are mitered: they reach further out than its sides)
+            let grown = s.expand.max(0.0) * 2.0;
+            let sb = outlined.inflate(grown, grown);
+            b = b.union(sb).union(sb + s.offset);
         }
-        if let Some(e) = &self.effects.extrude {
-            b = b.union(b + e.depth);
+        if let Some(r) = crate::extrude::reach(self) {
+            b = b.union(r);
         }
-        if let Some(c) = &self.effects.contour {
-            if c.dir == ContourDir::Outside {
-                let d = c.offset * c.steps as f64;
-                b = b.inflate(d, d);
-            }
+        if let Some(r) = crate::contour::reach(self) {
+            let w = crate::contour::start_outline(self).map_or(0.0, |l| l.width.max(1.0));
+            b = b.union(r.inflate(w, w));
         }
         b
     }
 
+    /// The bounds with the outlines, without the effects of the object itself: what casts its shadow.
+    pub fn outlined_bounds(&self) -> Rect {
+        // the outlines and effects of the objects inside a container reach past its shape
+        let mut b = match &self.kind {
+            ObjKind::Group(c) => union_bounds(c.iter().filter(|o| !o.unplaced()).map(Object::visual_bounds)),
+            ObjKind::PowerClip { frame, .. } if !frame.unplaced() => frame.visual_bounds(),
+            ObjKind::Blend(_) => {
+                let reach = self.children().into_iter().filter(|o| !o.unplaced()).map(|o| {
+                    let (a, v) = (o.bounds(), o.visual_bounds());
+                    (a.x0 - v.x0).max(a.y0 - v.y0).max(v.x1 - a.x1).max(v.y1 - a.y1)
+                });
+                let reach = reach.fold(0.0, f64::max);
+                self.bounds().inflate(reach, reach)
+            }
+            _ => self.bounds(),
+        };
+        if self.style.outline.is_visible() {
+            let w = self.style.outline.width.max(1.0);
+            b = b.inflate(w, w);
+        }
+        b
+    }
+
+    /// Only symbols, whose size the object itself does not know (see [`Self::bounds_with`])?
+    fn unplaced(&self) -> bool {
+        match &self.kind {
+            ObjKind::Symbol(_) => true,
+            ObjKind::Group(c) => c.iter().all(Object::unplaced),
+            ObjKind::PowerClip { frame, .. } => frame.unplaced(),
+            _ => false,
+        }
+    }
+
     /// Apply an affine transform in document space.
     pub fn apply_transform(&mut self, a: Affine) {
+        // the contour's distance scales too, and the object fills what is left of the new box; the
+        // contents of a PowerClip go where a contour of its frame lets the frame go
+        let down = crate::contour::holder_depth(self);
+        let holder = crate::contour::frame_mut(self, down);
+        let a = crate::contour::transform(holder, a);
+        let contour = holder.effects.contour.take();
+        self.effects.transform_perspective(a);
         let unlocked = self.powerclip_unlocked;
         match &mut self.kind {
             ObjKind::Group(c) => {
@@ -1892,6 +1971,11 @@ impl Object {
                 let t = a * self.transform;
                 for p in d.points.iter_mut() {
                     *p = t * *p;
+                }
+                // a width turned a quarter is a height
+                let c = t.as_coeffs();
+                if c[1].abs() > c[0].abs() {
+                    d.measures_width = d.measures_width.map(|w| !w);
                 }
                 self.transform = Affine::IDENTITY;
             }
@@ -1951,6 +2035,9 @@ impl Object {
             if a.as_coeffs()[0].abs() > 0.0 {
                 sh.offset = v.to_vec2();
             }
+        }
+        if contour.is_some() {
+            crate::contour::frame_mut(self, down).effects.contour = contour;
         }
     }
 
@@ -2355,7 +2442,7 @@ fn fmt_measure(d: &DimensionObj, v_pt: f64, angle: bool) -> String {
     let s = if angle {
         format!("{:.*}°", d.precision, v_pt)
     } else {
-        let v = d.unit.to_unit(v_pt, 96.0);
+        let v = d.unit.to_unit(v_pt, d.measure);
         let mut n = format!("{:.*}", d.precision, v);
         if !d.leading_zero && (n.starts_with("0.") || n.starts_with("-0.")) {
             n = n.replacen("0.", ".", 1);
@@ -2369,6 +2456,34 @@ fn fmt_measure(d: &DimensionObj, v_pt: f64, angle: bool) -> String {
     format!("{}{}{}", d.prefix, s, d.suffix)
 }
 
+/// Does a Horizontal or Vertical Dimension from `a` to `b` measure the width with its value put at
+/// `p`: above or below them rather than beside them? A width or a height of nothing isn't measured.
+pub fn measures_width(a: Point, b: Point, p: Point) -> bool {
+    let (w, h) = ((b.x - a.x).abs(), (b.y - a.y).abs());
+    if w < 1e-6 || h < 1e-6 {
+        return w >= h;
+    }
+    let outside = |v: f64, x: f64, y: f64| (x.min(y) - v).max(v - x.max(y));
+    outside(p.y, a.y, b.y) >= outside(p.x, a.x, b.x)
+}
+
+/// Two measured points closer than this (in points) are one spot: objects moved against each other
+/// with the space between them measured.
+pub(crate) const DIM_NOTHING: f64 = 1e-6;
+
+/// The direction of a dimension line from `a` to `b` with its value put at `p`. When there is
+/// nothing to measure, the line passes through `p` across the way there.
+pub(crate) fn dimension_dir(a: Point, b: Point, p: Point) -> Vec2 {
+    let (v, off) = (b - a, p - a);
+    if v.hypot() >= DIM_NOTHING {
+        v.normalize()
+    } else if off.hypot() >= DIM_NOTHING {
+        Vec2::new(off.y, -off.x).normalize()
+    } else {
+        Vec2::new(1.0, 0.0)
+    }
+}
+
 pub fn dimension_label(d: &DimensionObj) -> (String, Point, f64) {
     let pts = &d.points;
     match d.kind {
@@ -2378,7 +2493,7 @@ pub fn dimension_label(d: &DimensionObj) -> (String, Point, f64) {
             }
             let (a, b) = (pts[0], pts[1]);
             let lp = pts.get(2).copied().unwrap_or(a.midpoint(b));
-            let dir = (b - a).normalize();
+            let dir = dimension_dir(a, b, lp);
             let normal = Vec2::new(-dir.y, dir.x);
             let off = (lp - a).dot(normal);
             let mid = a.midpoint(b) + normal * off;
@@ -2390,7 +2505,7 @@ pub fn dimension_label(d: &DimensionObj) -> (String, Point, f64) {
             }
             let (a, b) = (pts[0], pts[1]);
             let lp = pts.get(2).copied().unwrap_or(a.midpoint(b));
-            let horizontal = (lp.y - a.y.max(b.y)).abs() > (lp.x - a.x.max(b.x)).abs() || (lp.y < a.y.min(b.y) || lp.y > a.y.max(b.y));
+            let horizontal = d.measures_width.unwrap_or_else(|| (lp.y - a.y.max(b.y)).abs() > (lp.x - a.x.max(b.x)).abs() || (lp.y < a.y.min(b.y) || lp.y > a.y.max(b.y)));
             if horizontal {
                 (fmt_measure(d, (b.x - a.x).abs(), false), Point::new((a.x + b.x) / 2.0, lp.y), 0.0)
             } else {
@@ -2424,6 +2539,9 @@ pub fn dimension_path(d: &DimensionObj) -> BezPath {
     let pts = &d.points;
     let kind = d.arrow;
     let arrow = |bp: &mut BezPath, tip: Point, dir: Vec2, size: f64| {
+        if dir.hypot() < DIM_NOTHING {
+            return;
+        }
         let dir = dir.normalize();
         let n = Vec2::new(-dir.y, dir.x);
         match kind {
@@ -2476,7 +2594,7 @@ pub fn dimension_path(d: &DimensionObj) -> BezPath {
         DimensionKind::Parallel | DimensionKind::Segment if pts.len() >= 2 => {
             let (a, b) = (pts[0], pts[1]);
             let lp = pts.get(2).copied().unwrap_or(a.midpoint(b));
-            let dir = (b - a).normalize();
+            let dir = dimension_dir(a, b, lp);
             let normal = Vec2::new(-dir.y, dir.x);
             let off = (lp - a).dot(normal);
             let a2 = a + normal * off;
@@ -2628,7 +2746,7 @@ impl DimCarrier {
         match d.kind {
             DimensionKind::Parallel | DimensionKind::Segment if pts.len() >= 2 => {
                 let (a, b) = (pts[0], pts[1]);
-                if (b - a).hypot2() < 1e-18 {
+                if (b - a).hypot() < DIM_NOTHING {
                     return None;
                 }
                 let lp = pts.get(2).copied().unwrap_or(a.midpoint(b));
@@ -2807,13 +2925,25 @@ impl DimText {
     }
 }
 
-fn dimension_glyphs(text: &str, size: f64) -> BezPath {
-    if text.is_empty() {
-        return BezPath::new();
-    }
-    let mut t = TextObj::artistic(text, text::CharFormat { size, ..Default::default() });
+/// The value of a dimension as artistic text, centred.
+pub(crate) fn dimension_artistic(d: &DimensionObj, text: &str) -> TextObj {
+    let mut t = TextObj::artistic(text, text::CharFormat { font: d.font.clone(), size: d.font_size, ..Default::default() });
     t.align = text::TextAlign::Center;
-    text::layout(&t).to_path()
+    t
+}
+
+/// The shape around the text of a callout, `ink` being the box around the letters.
+pub fn callout_outline(d: &DimensionObj, ink: Rect) -> Option<BezPath> {
+    if d.kind != DimensionKind::Callout || d.callout_shape == 0 {
+        return None;
+    }
+    let g = d.callout_gap.max(0.0);
+    let r = ink.inflate(g, g);
+    Some(match d.callout_shape {
+        1 => r.to_path(0.1),
+        2 => kurbo::RoundedRect::from_rect(r, (r.height() / 4.0).min(8.0)).to_path(0.1),
+        _ => kurbo::Ellipse::from_rect(r.inflate(r.width() * 0.2, r.height() * 0.3)).to_path(0.1),
+    })
 }
 
 /// The value of a dimension and where it goes (CorelDRAW's `Placement`, `TextCentered`,
@@ -2824,7 +2954,7 @@ fn dimension_glyphs(text: &str, size: f64) -> BezPath {
 pub fn dimension_text(d: &DimensionObj) -> DimText {
     let text = dimension_label(d).0;
     let size = d.font_size;
-    let glyphs = dimension_glyphs(&text, size);
+    let glyphs = if text.is_empty() { BezPath::new() } else { text::layout(&dimension_artistic(d, &text)).to_path() };
     let ink = (!glyphs.elements().is_empty()).then(|| glyphs.bounding_box());
     let pad = size * DIM_TEXT_PAD;
     let gap = size * DIM_TEXT_GAP;
@@ -3212,30 +3342,12 @@ pub fn blend_steps(b: &BlendObj, mut new_id: impl FnMut() -> ObjId) -> Vec<Objec
     crate::blend_path::steps(b, &mut new_id)
 }
 
-/// Interpolate two objects for a blend step (t in 0..1). Geometry is matched by flattening both
-/// to the same number of points per subpath.
-pub fn blend_step(a: &Object, b: &Object, t: f64, id: ObjId, rotation: f64) -> Object {
-    blend_step_paths(a, b, &a.world_path(), &b.world_path(), (None, None), t, id, rotation)
-}
-
-/// [`blend_step`] on given outlines of `a` and `b` (the objects give the styles), with the closed
-/// subpath of each outline that Map Nodes matched read from that fraction of its length on.
-#[allow(clippy::too_many_arguments)]
-pub fn blend_step_paths(a: &Object, b: &Object, pa: &BezPath, pb: &BezPath, map: (Option<(usize, f64)>, Option<(usize, f64)>), t: f64, id: ObjId, rotation: f64) -> Object {
-    let ra = resample_from(pa, 96, map.0);
-    let rb = resample_from(pb, 96, map.1);
-    let mut np = crate::path::NodePath::new();
-    let n = ra.len().min(rb.len());
-    for k in 0..n {
-        let (ca, closed) = &ra[k];
-        let (cb, _) = &rb[k];
-        let pts: Vec<Point> = ca.iter().zip(cb.iter()).map(|(p, q)| p.lerp(*q, t)).collect();
-        np.subpaths.push(crate::path::polyline(&pts, *closed).subpaths.remove(0));
-    }
-    let mut bp = np.to_bez();
+/// The step of a blend at `t` (0..1) of the way from `a` to `b`: the outline there (see
+/// [`crate::pairing`]) with their fills and outlines blended, turned by its part of `rotation`.
+pub fn blend_step(a: &Object, b: &Object, mut outline: BezPath, t: f64, id: ObjId, rotation: f64) -> Object {
     if rotation != 0.0 {
-        let c = bp.bounding_box().center();
-        bp = Affine::rotate_about((rotation * t).to_radians(), c) * bp;
+        let c = outline.bounding_box().center();
+        outline = Affine::rotate_about((rotation * t).to_radians(), c) * outline;
     }
     let mut style = a.style.clone();
     style.fill = lerp_fill(&a.style.fill, &b.style.fill, t);
@@ -3243,7 +3355,7 @@ pub fn blend_step_paths(a: &Object, b: &Object, pa: &BezPath, pb: &BezPath, map:
         style.outline.color = Some(Color::lerp(ca, cb, t));
     }
     style.outline.width = a.style.outline.width + (b.style.outline.width - a.style.outline.width) * t;
-    let mut o = Object::new(id, ObjKind::Path(NodePath::from_bez(&bp)), Affine::IDENTITY, style);
+    let mut o = Object::new(id, ObjKind::Path(NodePath::from_bez(&outline)), Affine::IDENTITY, style);
     o.name = "Blend step".into();
     o
 }
@@ -3262,52 +3374,6 @@ pub fn lerp_fill(a: &crate::style::Fill, b: &crate::style::Fill, t: f64) -> crat
             }
         }
     }
-}
-
-/// Resample each subpath to `n` evenly spaced points.
-pub fn resample(path: &BezPath, n: usize) -> Vec<(Vec<Point>, bool)> {
-    resample_from(path, n, None)
-}
-
-/// [`resample`], with the closed subpath `map.0` read from the fraction `map.1` of its length
-/// on (Map Nodes).
-pub fn resample_from(path: &BezPath, n: usize, map: Option<(usize, f64)>) -> Vec<(Vec<Point>, bool)> {
-    let polys = geom::flatten_polylines(path, 0.2);
-    polys
-        .into_iter()
-        .enumerate()
-        .map(|(si, (pts, closed))| {
-            let mut pts = pts;
-            if closed {
-                pts.push(pts[0]);
-            }
-            let mut acc = vec![0.0];
-            for w in pts.windows(2) {
-                acc.push(acc.last().unwrap() + (w[1] - w[0]).hypot());
-            }
-            let total = *acc.last().unwrap();
-            let off = match map {
-                Some((k, f)) if k == si && closed && f.is_finite() => f.rem_euclid(1.0) * total,
-                _ => 0.0,
-            };
-            let mut out = vec![];
-            let m = if closed { n } else { n + 1 };
-            for i in 0..m {
-                let mut s = total * i as f64 / n as f64;
-                if off > 0.0 {
-                    s = (s + off).rem_euclid(total.max(1e-12));
-                }
-                let mut k = 0;
-                while k + 1 < acc.len() - 1 && acc[k + 1] < s {
-                    k += 1;
-                }
-                let seg = (acc[k + 1] - acc[k]).max(1e-12);
-                let tt = ((s - acc[k]) / seg).clamp(0.0, 1.0);
-                out.push(pts[k].lerp(pts[(k + 1).min(pts.len() - 1)], tt));
-            }
-            (out, closed)
-        })
-        .collect()
 }
 
 #[cfg(test)]

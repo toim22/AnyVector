@@ -7,7 +7,7 @@ use vector_core::Color;
 /// The color of the selection the Color docker edits: its fill (or outline) color.
 fn selection_color(app: &AnyVectorApp, outline: bool) -> Option<Color> {
     let d = app.doc()?;
-    let o = d.doc.find(*d.selection.first()?)?;
+    let o = d.doc.find(*d.selection.first()?)?.look();
     if outline {
         o.style.outline.color
     } else {

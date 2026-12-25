@@ -34,7 +34,10 @@ Description: vector graphics editor
  .
  It opens drawings saved by CorelDRAW, and SVG, PDF, EPS, PostScript, Adobe
  Illustrator, DXF and CMX files, and publishes to PDF. Its interface is
- available in 15 languages.
+ available in 16 languages.
+ .
+ Drawings are saved as .cdr files in AnyVector's own format, which CorelDRAW
+ cannot open; for CorelDRAW, save a CMX copy.
  .
  CorelDRAW is a trademark of its owner. AnyVector is an independent product,
  not affiliated with it.

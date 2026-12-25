@@ -29,15 +29,27 @@ pub struct PatternLink {
 impl ViewMode {
 }
 
+/// The picture of the drawing window (see `picture`).
+#[derive(Default)]
 pub struct RenderCache {
+    /// A hash of all the picture depends on; 0 makes a new one.
     pub key: u64,
     pub tex: Option<egui::TextureHandle>,
-}
-
-impl Default for RenderCache {
-    fn default() -> Self {
-        RenderCache { key: 0, tex: None }
-    }
+    pub made: Option<crate::picture::Made>,
+    /// The view a gesture (the wheel, a pan) left last.
+    pub moved: Option<crate::picture::View>,
+    /// The drawing was just opened, and its first picture may come later (see `opening`).
+    pub opened: bool,
+    /// Window ▸ Refresh Window, for Options ▸ Display ▸ Manual refresh.
+    pub refresh: bool,
+    /// The picture a worker thread is drawing, and the document as the threads of a gesture draw it.
+    pub job: Option<crate::picture::Job>,
+    pub copy: Option<crate::picture::Copy>,
+    /// What is known of the objects of the document while only the view changes.
+    pub known: Option<std::sync::Arc<vector_render::known::Known>>,
+    /// Tests hold the worker threads with it.
+    #[cfg(test)]
+    pub hold: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Text editing state (caret/selection in characters).
@@ -54,10 +66,13 @@ pub struct DocView {
     pub doc: Document,
     pub history: History,
     pub path: Option<PathBuf>,
+    /// The drawing was saved in the version that CorelDRAW opens too, which the next save keeps: what was said then
+    /// about how it is different there.
+    pub for_coreldraw: Option<Vec<String>>,
     pub title: String,
     pub selection: Vec<ObjId>,
-    /// The guideline clicked with the Pick tool (page, index into its `guides`): Delete removes it.
-    pub guide_sel: Option<(usize, usize)>,
+    /// The selected guidelines (see `crate::guides`).
+    pub guide_sel: crate::guides::GuideSel,
     /// The shadow of the selected object clicked with the Pick tool (#106): the property bar
     /// shows that shadow's bar and Delete removes the shadow. See [`DocView::shadow_focus`].
     pub shadow_sel: Option<(ObjId, vector_core::object::ShadowPart)>,
@@ -77,6 +92,8 @@ pub struct DocView {
     /// the display scale is applied) after the first document has already been fitted.
     pub auto_fit: Option<(f64, Vec2)>,
     pub view_mode: ViewMode,
+    /// The view mode before this one, which View ▸ Toggle View goes back to.
+    pub last_view_mode: ViewMode,
     /// View ▸ Simulate Overprints.
     pub simulate_overprint: bool,
     pub cache: RenderCache,
@@ -118,12 +135,23 @@ pub struct DocView {
     pub pattern: Option<PatternLink>,
 }
 
+/// What a window has open for editing on the page, with the document taken apart for it. Every undo step keeps it.
+#[derive(Clone, Debug, Default)]
+struct OpenEdits {
+    window: u64,
+    symbol: Option<crate::dialogs::object::SymbolEdit>,
+    rollover: Option<ObjId>,
+    symmetry: Option<crate::dialogs::symmetry::SymEdit>,
+    persp: Option<crate::dialogs::symmetry::PerspEdit>,
+}
+
 pub fn view_affine(zoom: f64, origin: Vec2) -> Affine {
     Affine::translate((origin.x as f64, origin.y as f64)) * Affine::scale(zoom)
 }
 
 impl DocView {
-    pub fn new(doc: Document, title: String, undo_levels: usize) -> DocView {
+    pub fn new(mut doc: Document, title: String, undo_levels: usize) -> DocView {
+        doc.update_dimensions();
         static UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let uid = UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         DocView {
@@ -134,9 +162,10 @@ impl DocView {
             doc,
             history: History::new(undo_levels),
             path: None,
+            for_coreldraw: None,
             title,
             selection: vec![],
-            guide_sel: None,
+            guide_sel: Default::default(),
             shadow_sel: None,
             page: 0,
             layer: 0,
@@ -146,6 +175,7 @@ impl DocView {
             needs_fit: true,
             auto_fit: None,
             view_mode: ViewMode::Enhanced,
+            last_view_mode: ViewMode::Wireframe,
             simulate_overprint: false,
             cache: RenderCache::default(),
             node_sel: vec![],
@@ -165,6 +195,13 @@ impl DocView {
         }
     }
 
+    pub fn set_view_mode(&mut self, m: ViewMode) {
+        if m != self.view_mode {
+            self.last_view_mode = std::mem::replace(&mut self.view_mode, m);
+        }
+        self.cache.key = 0;
+    }
+
     /// The shadow clicked with the Pick tool (#106), while its object is still the only one
     /// selected and still has that shadow.
     pub fn shadow_focus(&self) -> Option<vector_core::object::ShadowPart> {
@@ -173,7 +210,8 @@ impl DocView {
         if self.selection != [id] {
             return None;
         }
-        let fx = &self.doc.find(id)?.effects;
+        let o = self.doc.find(id)?.shown();
+        let fx = &o.effects;
         let has = match part {
             ShadowPart::Drop => fx.drop_shadow.is_some(),
             ShadowPart::Inner => fx.inner_shadow.is_some(),
@@ -191,12 +229,18 @@ impl DocView {
     }
 
     /// The document name without the modified mark and the drawing extension, in any case
-    /// (`LOGO.CDR` gives `LOGO`).
+    /// (`LOGO.CDR` gives `LOGO`). Files get this name: a drawing that has none yet can be called "Flyer 5/6", or
+    /// like a pattern in a drawing from someone else.
     pub fn stem(&self) -> String {
         let n = self.display_name();
         let n = n.trim_end_matches('*');
         let n = if self.window_no > 0 { n.rsplit_once(':').map(|(a, _)| a).unwrap_or(n) } else { n };
-        vector_io::paths::strip_extension(n, &["cdr", "vct"]).to_string()
+        let n = vector_io::paths::strip_extension(n, &["cdr", "vct"]);
+        if self.path.is_some() {
+            n.to_string()
+        } else {
+            vector_io::paths::name_for_file(n)
+        }
     }
 
     pub fn display_name(&self) -> String {
@@ -211,9 +255,77 @@ impl DocView {
         }
     }
 
+    /// The file has another drawing now: Save asks for a name, and starts on that of the file.
+    pub fn leave_file(&mut self) {
+        if let Some(name) = self.path.take().as_ref().and_then(|p| p.file_name()) {
+            self.title = name.to_string_lossy().to_string();
+        }
+    }
+
     /// Record an undo step before modifying the document.
     pub fn checkpoint(&mut self, label: &str) {
+        self.doc.keep_lens_colors();
         self.history.push(label, &self.doc, &self.selection, self.page, &self.rot_center);
+        let open = self.open_edits();
+        if let Some(s) = self.history.undo.last_mut() {
+            s.open = Some(open);
+        }
+    }
+
+    fn open_edits(&self) -> std::sync::Arc<OpenEdits> {
+        let (symbol, rollover) = (self.symbol_edit.clone(), self.rollover_edit);
+        std::sync::Arc::new(OpenEdits { window: self.uid, symbol, rollover, symmetry: self.symmetry_edit.clone(), persp: self.persp_edit.clone() })
+    }
+
+    /// Undo or redo brings back the document of a step: what was open for editing then is open again. An edit that
+    /// stays open keeps its settings (mirror lines, planes), which are no steps.
+    fn reopen(&mut self, then: vector_core::history::Open) {
+        let Some(then) = then.and_then(|o| o.downcast::<OpenEdits>().ok()) else { return };
+        // a step made in another window says nothing about what is open in this one
+        fn put<T: Clone>(now: &mut Option<T>, then: &Option<T>, own: bool, same: impl Fn(&T, &T) -> bool) -> bool {
+            let stays = match (&*now, then) {
+                (Some(a), Some(b)) => !own || same(a, b),
+                (Some(_), None) => !own,
+                (None, Some(_)) => false,
+                (None, None) => true,
+            };
+            if !stays {
+                *now = then.clone();
+            }
+            !stays
+        }
+        let own = then.window == self.uid;
+        let mut changed = put(&mut self.symbol_edit, &then.symbol, own, |a, b| a.ids == b.ids);
+        changed |= put(&mut self.rollover_edit, &then.rollover, own, |a, b| a == b);
+        if changed {
+            self.focus = self.symbol_edit.as_ref().map(|se| se.members(&self.doc)).or(self.rollover_edit.map(|id| vec![id])).unwrap_or_default();
+        }
+        changed |= put(&mut self.symmetry_edit, &then.symmetry, own, |a, b| a.first_new == b.first_new);
+        changed |= put(&mut self.persp_edit, &then.persp, own, |a, b| a.started == b.started);
+        if changed {
+            self.cache.key = 0;
+        }
+    }
+
+    /// Leaves what is open to the window `other` of the same document, where it is open too.
+    pub fn leave_edits_to(&mut self, other: &DocView) {
+        let ids = |d: &DocView| d.symbol_edit.as_ref().map(|se| se.ids.clone());
+        let symmetry = |d: &DocView| d.symmetry_edit.as_ref().map(|se| se.first_new);
+        let persp = |d: &DocView| d.persp_edit.as_ref().map(|pe| pe.started);
+        if self.symbol_edit.is_some() && ids(self) == ids(other) {
+            self.symbol_edit = None;
+            self.focus.clear();
+        }
+        if self.rollover_edit.is_some() && self.rollover_edit == other.rollover_edit {
+            self.rollover_edit = None;
+            self.focus.clear();
+        }
+        if symmetry(self) == symmetry(other) {
+            self.symmetry_edit = None;
+        }
+        if persp(self) == persp(other) {
+            self.persp_edit = None;
+        }
     }
 
     /// Run a modification as one undoable step.
@@ -243,12 +355,24 @@ impl DocView {
         self.doc.update_connectors();
         self.doc.update_page_numbers();
         self.doc.update_text_flow();
+        self.doc.update_perspectives();
+        self.doc.update_dimensions();
+        // what is drawn while a symbol is edited belongs to it
+        if let Some(se) = &self.symbol_edit {
+            self.focus = se.members(&self.doc);
+        }
         // one walk of the document, not one per selected object: after an ungroup the selection
         // can hold every object of a large drawing
         let ids = self.doc.all_ids();
         self.selection.retain(|id| ids.contains(id));
         self.node_sel.retain(|(id, _, _)| ids.contains(id));
         self.seg_sel = self.seg_sel.filter(|(id, _, _)| ids.contains(id));
+        // the nodes of a curve in perspective can't be edited: they aren't where it is drawn (#189)
+        if !self.node_sel.is_empty() || self.seg_sel.is_some() {
+            let warped: Vec<ObjId> = self.doc.find_all(&self.selection).iter().filter(|o| o.perspective_map().is_some()).map(|o| o.id).collect();
+            self.node_sel.retain(|n| !warped.contains(&n.0));
+            self.seg_sel = self.seg_sel.filter(|s| !warped.contains(&s.0));
+        }
         if self.page >= self.doc.pages.len() {
             self.page = self.doc.pages.len().saturating_sub(1);
         }
@@ -272,7 +396,12 @@ impl DocView {
     }
 
     pub fn undo(&mut self) -> Option<String> {
+        let (now, then) = (self.open_edits(), self.history.undo.last().and_then(|s| s.open.clone()));
         let r = self.history.undo(&mut self.doc, &mut self.selection, &mut self.page, &mut self.rot_center);
+        if let Some(s) = self.history.redo.last_mut().filter(|_| r.is_some()) {
+            s.open = Some(now);
+        }
+        self.reopen(then);
         // a PowerClip being edited that the step took away is no longer edited
         self.focus.retain(|id| self.doc.find(*id).is_some());
         self.text_edit = None;
@@ -283,7 +412,12 @@ impl DocView {
     }
 
     pub fn redo(&mut self) -> Option<String> {
+        let (now, then) = (self.open_edits(), self.history.redo.last().and_then(|s| s.open.clone()));
         let r = self.history.redo(&mut self.doc, &mut self.selection, &mut self.page, &mut self.rot_center);
+        if let Some(s) = self.history.undo.last_mut().filter(|_| r.is_some()) {
+            s.open = Some(now);
+        }
+        self.reopen(then);
         // a PowerClip being edited that the step took away is no longer edited
         self.focus.retain(|id| self.doc.find(*id).is_some());
         self.text_edit = None;
@@ -635,6 +769,12 @@ mod tests {
         for (file, stem) in [("LOGO.CDR", "LOGO"), ("Logo.Cdr", "Logo"), ("logo.cdr", "logo"), ("Old.VCT", "Old"), ("Plan.svg", "Plan.svg"), ("Ação.CDR", "Ação")] {
             d.path = Some(std::path::Path::new("dir").join(file));
             assert_eq!(d.stem(), stem, "{file}");
+        }
+        // a drawing without a file can have any name
+        d.path = None;
+        for (title, stem) in [("Flyer 5/6", "Flyer 5_6"), ("Flyer v1.2", "Flyer v1.2"), ("Flyer 5/6.cdr", "Flyer 5_6")] {
+            d.title = title.into();
+            assert_eq!(d.stem(), stem);
         }
         // a second window of the document, then modified
         d.path = Some(std::path::PathBuf::from("LOGO.CDR"));

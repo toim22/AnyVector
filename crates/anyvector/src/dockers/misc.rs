@@ -4,7 +4,7 @@
 use super::{choice, drop_mark, heading, icon_button, icon_button_resp, list_row, no_doc, separator, table_header};
 use crate::app::AnyVectorApp;
 use crate::commands::Cmd;
-use crate::propbar::edit_sel;
+use crate::propbar::edit_whole;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Ui};
 use vector_core::document::{SavedView, SymbolDef};
@@ -225,7 +225,7 @@ pub fn object_data(app: &mut AnyVectorApp, ui: &mut Ui) {
         if let Some(t) = app.ts.picked_object.take() {
             app.dockers.ui.pick_slot = 0;
             let src = app.doc().and_then(|d| d.doc.find(t)).map(|x| x.data.clone()).unwrap_or_default();
-            edit_sel(app, "Copy Data From", |x| {
+            edit_whole(app, "Copy Data From", |x| {
                 for (k, v) in &src {
                     match x.data.iter_mut().find(|e| e.0 == *k) {
                         Some(e) => e.1 = v.clone(),
@@ -249,7 +249,7 @@ pub fn object_data(app: &mut AnyVectorApp, ui: &mut Ui) {
             app.ts.pick_target = Some(crate::tools::PickTarget::DockerObject);
         }
         if icon_button(app, ui, "od_clear", "Clear all fields", has) {
-            edit_sel(app, "Clear Object Data", |x| x.data.clear());
+            edit_whole(app, "Clear Object Data", |x| x.data.clear());
         }
     });
     ui.add_space(2.0);
@@ -277,7 +277,7 @@ pub fn object_data(app: &mut AnyVectorApp, ui: &mut Ui) {
             ui.data_mut(|m| m.remove::<String>(id));
             if val != cur {
                 let (k, v) = (f.clone(), val.clone());
-                edit_sel(app, "Object Data", |x| match x.data.iter_mut().find(|e| e.0 == k) {
+                edit_whole(app, "Object Data", |x| match x.data.iter_mut().find(|e| e.0 == k) {
                     Some(e) => e.1 = v.clone(),
                     None => x.data.push((k.clone(), v.clone())),
                 });
@@ -333,6 +333,7 @@ fn delete_symbol(app: &mut AnyVectorApp, id: u64) {
 /// Insert an instance of a symbol at the center of the page; a library's symbol is added to the
 /// document first, linked to the library.
 fn insert_symbol(app: &mut AnyVectorApp, s: &SymbolDef, library: Option<&std::path::Path>) {
+    let lib = app.dockers.ui.sym_cache.as_ref().filter(|c| Some(c.0.as_path()) == library).map(|c| c.1.clone()).unwrap_or_default();
     let Some(d) = app.doc_mut() else { return };
     let link = library.map(|p| p.to_string_lossy().to_string());
     let c = d.page_ref().rect().center();
@@ -342,7 +343,7 @@ fn insert_symbol(app: &mut AnyVectorApp, s: &SymbolDef, library: Option<&std::pa
             None => s.id,
             Some(l) => match doc.symbols.iter().find(|x| x.name == s.name && x.link.as_deref() == Some(l.as_str())) {
                 Some(x) => x.id,
-                None => crate::dialogs::object::add_linked_symbol(doc, s, l),
+                None => crate::dialogs::object::add_linked_symbol(doc, s, &lib, l),
             },
         };
         let bb = doc.symbol_bounds(id).unwrap_or_default();
@@ -482,7 +483,7 @@ pub fn symbols(app: &mut AnyVectorApp, ui: &mut Ui) {
             if r.lost_focus() {
                 let name = name.trim().to_string();
                 app.dockers.ui.sym_rename = None;
-                if !name.is_empty() {
+                if !name.is_empty() && !crate::widgets::escaped(ui) {
                     let id = s.id;
                     if let Some(d) = app.doc_mut() {
                         d.modify("Rename Symbol", |doc, _| {
@@ -578,6 +579,7 @@ fn thumb(app: &mut AnyVectorApp, ctx: &egui::Context, key: &str, objs: &[Object]
         return Some(t.clone());
     }
     let doc = &app.doc()?.doc;
+    let _screen = vector_core::cms::on_screen();
     let pm = vector_render::render_objects_image(doc, objs, 72, None)?;
     let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
     let t = ctx.load_texture(key, img, egui::TextureOptions::LINEAR);
@@ -592,6 +594,16 @@ pub fn export(app: &mut AnyVectorApp, ui: &mut Ui) {
     if !app.has_doc() {
         return no_doc(ui);
     }
+    // the list shows the drawing in front; the items of the other open ones wait
+    let front = app.doc().map(|d| d.group);
+    let open: Vec<u64> = app.docs.iter().map(|d| d.group).collect();
+    let (here, others): (Vec<_>, Vec<_>) = std::mem::take(&mut app.dockers.ui.export_items).into_iter().filter(|it| open.contains(&it.doc)).partition(|it| Some(it.doc) == front);
+    app.dockers.ui.export_items = here;
+    export_list(app, ui);
+    app.dockers.ui.export_items.extend(others);
+}
+
+fn export_list(app: &mut AnyVectorApp, ui: &mut Ui) {
     use super::EXPORT_DOCKER_FORMATS as F;
     let doc_pages: Vec<u64> = app.doc().map(|d| d.doc.pages.iter().map(|p| p.id).collect()).unwrap_or_default();
     // items whose page or object no longer exists are removed
@@ -748,37 +760,19 @@ pub fn export(app: &mut AnyVectorApp, ui: &mut Ui) {
         }
     });
     if let Some(i) = like {
-        let base = app.dockers.ui.export_items[i].clone();
-        let n0 = app.dockers.ui.export_items.len();
+        // (the command runs after this frame)
+        app.dockers.ui.export_like = Some(app.dockers.ui.export_items[i].clone());
         app.run(Cmd::ExportDockerAddSelection);
-        for it in app.dockers.ui.export_items.iter_mut().skip(n0) {
-            it.format = base.format;
-            it.dpi = base.dpi;
-            it.folder = base.folder.clone();
-            it.suffix = base.suffix.clone();
-        }
     }
     for i in dup.into_iter().rev() {
         let mut c = app.dockers.ui.export_items[i].clone();
         c.selected = false;
         app.dockers.ui.export_items.insert(i + 1, c);
     }
-    let mut done = 0;
     run.sort_unstable();
     run.dedup();
-    for i in run {
-        let Some(it) = app.dockers.ui.export_items.get(i).cloned() else { continue };
-        match crate::exec::export_item(app, &it) {
-            Ok(_) => done += 1,
-            Err(e) => {
-                app.dialogs.message_box = Some(("Export".into(), format!("Could not export {}:\n{e}", it.name)));
-                break;
-            }
-        }
-    }
-    if done > 0 {
-        app.flash(format!("Exported {done} item(s)."));
-    }
+    let items: Vec<_> = run.into_iter().filter_map(|i| app.dockers.ui.export_items.get(i).cloned()).collect();
+    export_items(app, items);
     delete.sort_unstable();
     delete.dedup();
     for i in delete.into_iter().rev() {
@@ -788,14 +782,47 @@ pub fn export(app: &mut AnyVectorApp, ui: &mut Ui) {
     }
 }
 
+/// Exports items of the docker, each to a file of its own; asks first when that replaces files.
+pub fn export_items(app: &mut AnyVectorApp, items: Vec<super::ExportItem>) {
+    // objects without a name are all called after the drawing
+    let mut taken = std::collections::HashSet::new();
+    let files: Vec<std::path::PathBuf> = items
+        .iter()
+        .map(|it| {
+            let first = crate::exec::export_item_file(it);
+            let numbered = (2..).map(|n| {
+                let (stem, ext) = (first.file_stem().unwrap_or_default().to_string_lossy(), first.extension().unwrap_or_default().to_string_lossy());
+                first.with_file_name(format!("{stem} ({n}).{ext}"))
+            });
+            std::iter::once(first.clone()).chain(numbered).find(|p| taken.insert(p.to_string_lossy().to_lowercase())).unwrap_or(first)
+        })
+        .collect();
+    crate::dialogs::before_replacing(app, "Export", &files.clone(), None, move |app| {
+        let mut done = 0;
+        for (it, file) in items.iter().zip(&files) {
+            match crate::exec::export_item_to(app, it, file) {
+                Ok(()) => done += 1,
+                Err(e) => {
+                    app.dialogs.message_box = Some(("Export".into(), format!("Could not export {}:\n{e}", it.name)));
+                    break;
+                }
+            }
+        }
+        if done > 0 {
+            app.flash(format!("Exported {done} item(s)."));
+        }
+    });
+}
+
 /// The thumbnail of an Export docker item: its page or its object.
 fn export_thumb(app: &mut AnyVectorApp, ctx: &egui::Context, it: &super::ExportItem) -> Option<egui::TextureHandle> {
     let d = app.doc()?;
     let rev = d.history.revision;
-    let key = format!("exp:{:?}:{:?}:{rev}", it.page, it.object);
+    let key = format!("exp:{}:{:?}:{:?}:{rev}", it.doc, it.page, it.object);
     if let Some(t) = app.ts.texture_cache.get(&key) {
         return Some(t.clone());
     }
+    let _screen = vector_core::cms::on_screen();
     let pm = match (it.page, it.object) {
         (Some(pid), _) => {
             let i = d.doc.pages.iter().position(|p| p.id == pid)?;
@@ -918,6 +945,7 @@ fn tray_thumb(app: &mut AnyVectorApp, ctx: &egui::Context, it: &TrayItem) -> Opt
     if let Some(t) = app.ts.texture_cache.get(&key) {
         return Some(t.clone());
     }
+    let _screen = vector_core::cms::on_screen();
     let pm = vector_render::render_objects_image(&it.doc, &it.doc.pages[0].layers[0].objects, 128, None)?;
     let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
     let t = ctx.load_texture(&key, img, egui::TextureOptions::LINEAR);
@@ -940,7 +968,7 @@ pub fn tray(app: &mut AnyVectorApp, ui: &mut Ui) {
             let r = ui.add(egui::TextEdit::singleline(name).desired_width(w));
             if r.lost_focus() {
                 let name = name.trim().to_string();
-                if !name.is_empty() {
+                if !name.is_empty() && !crate::widgets::escaped(ui) {
                     app.dockers.ui.trays[sel].name = name;
                 }
                 app.dockers.ui.tray_rename = None;
@@ -1055,7 +1083,7 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.add_enabled_ui(has, |ui| {
         if super::choice(ui, "lr_behavior", &mut b, &["Link", "Bookmark"], w) {
             let to_bm = b == 1;
-            edit_sel(app, "Behavior", |x| {
+            edit_whole(app, "Behavior", |x| {
                 if to_bm {
                     x.link.bookmark = Some(x.link.bookmark.clone().unwrap_or_default());
                     x.url = None;
@@ -1070,7 +1098,7 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
         lbl(ui, "Bookmark:", true);
         let mut name = link.bookmark.clone().unwrap_or_default();
         if ui.add_enabled(has, egui::TextEdit::singleline(&mut name).desired_width(w)).on_hover_text("Add descriptive information about a bookmark or anchor.").changed() {
-            edit_sel(app, "Bookmark", |x| x.link.bookmark = Some(name.clone()));
+            edit_whole(app, "Bookmark", |x| x.link.bookmark = Some(name.clone()));
         }
     } else {
         lbl(ui, "URL:", true);
@@ -1090,16 +1118,16 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
             }
             v
         }).unwrap_or_default();
-        if app.dockers.ui.link_url.is_empty() || !has {
-            app.dockers.ui.link_url = url.clone();
-        }
         ui.add_enabled_ui(has, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let r = ui.add(egui::TextEdit::singleline(&mut app.dockers.ui.link_url).desired_width(w - 20.0)).on_hover_text("Assign a hyperlink to the Web object or bookmark.");
-                if r.lost_focus() && app.dockers.ui.link_url != url {
-                    let u = app.dockers.ui.link_url.trim().to_string();
-                    edit_sel(app, "Hyperlink", |x| x.url = (!u.is_empty()).then(|| u.clone()));
+                let id = egui::Id::unique(("link_url", o.as_ref().map(|o| o.id)));
+                let mut text = crate::widgets::field_text(ui, id, &url);
+                let r = ui.add(egui::TextEdit::singleline(&mut text).id(id).desired_width(w - 20.0)).on_hover_text("Assign a hyperlink to the Web object or bookmark.");
+                crate::widgets::keep_field_text(ui, &r, &text, &url);
+                if r.lost_focus() && text != url {
+                    let u = text.trim().to_string();
+                    edit_whole(app, "Hyperlink", |x| x.url = (!u.is_empty()).then(|| u.clone()));
                 }
                 let (ar, aresp) = ui.allocate_exact_size(vec2(20.0, 22.0), Sense::click());
                 crate::widgets::chevron(ui.painter(), ar.center(), 3.0, crate::theme::TEXT());
@@ -1111,8 +1139,7 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
                     for m in &marks {
                         if ui.button(m).clicked() {
                             let u = m.clone();
-                            app.dockers.ui.link_url = u.clone();
-                            edit_sel(app, "Hyperlink", |x| x.url = Some(u.clone()));
+                            edit_whole(app, "Hyperlink", |x| x.url = Some(u.clone()));
                         }
                     }
                 });
@@ -1128,19 +1155,19 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
                 super::choice(ui, "lr_target_off", &mut 0, &[""], w);
             } else if super::choice(ui, "lr_target", &mut t, &targets, w) {
                 let v = targets[t].to_string();
-                edit_sel(app, "Target Frame", |x| x.link.target = v.clone());
+                edit_whole(app, "Target Frame", |x| x.link.target = v.clone());
             }
         });
         let mut alt = link.alt.clone();
         if ui.add_enabled(on, egui::TextEdit::singleline(&mut alt).desired_width(w)).changed() {
-            edit_sel(app, "Alt Comments", |x| x.link.alt = alt.clone());
+            edit_whole(app, "Alt Comments", |x| x.link.alt = alt.clone());
         }
         ui.add_space(8.0);
         lbl(ui, "Define hotspot using:", on);
         ui.indent("lr_hot", |ui| {
             for (k, t) in [(true, "Shape"), (false, "Bounds")] {
                 if super::radio(ui, link.hotspot_shape == k, t, on) {
-                    edit_sel(app, "Hotspot", |x| x.link.hotspot_shape = k);
+                    edit_whole(app, "Hotspot", |x| x.link.hotspot_shape = k);
                 }
                 ui.add_space(3.0);
             }
@@ -1399,7 +1426,8 @@ pub fn sources(app: &mut AnyVectorApp, ui: &mut Ui) {
     match (act, sel) {
         (Some(0), Some(id)) => {
             if let Some(p) = links.iter().find(|l| l.0 == id) {
-                let _ = crate::platform::open_file(&linked_file(&p.1, app.doc().and_then(|d| d.path.as_deref())));
+                let file = linked_file(&p.1, app.doc().and_then(|d| d.path.as_deref()));
+                crate::outside::open(app, file, None);
             }
         }
         (Some(1), Some(id)) => sync_links(app, &[id]),
@@ -1490,7 +1518,7 @@ pub fn views(app: &mut AnyVectorApp, ui: &mut Ui) {
         }
         let fill = (cur == Some(i)).then_some(theme::ACCENT());
         let (resp, _) = list_row(app, ui, 0, None, "", v.name.as_str(), fill);
-        let resp = resp.on_hover_text(format!("Page {}, {:.0}%", v.page + 1, v.zoom / (96.0 / 72.0) * 100.0));
+        let resp = resp.on_hover_text(format!("Page {}, {}%", v.page + 1, crate::toolbar::zoom_number(v.zoom / (96.0 / 72.0) * 100.0)));
         if resp.clicked() {
             app.dockers.ui.view_sel = Some(i);
             go = Some(v.clone());
@@ -1612,6 +1640,15 @@ fn rhai_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 fn run_script_file(app: &mut AnyVectorApp, p: &std::path::Path) {
+    let p = p.to_path_buf();
+    if crate::scripting::trusted(app, &p) {
+        run_trusted(app, &p);
+    } else {
+        crate::dialogs::ask_first(app, "Run Script", crate::scripting::question(&p), move |app| run_trusted(app, &p));
+    }
+}
+
+fn run_trusted(app: &mut AnyVectorApp, p: &std::path::Path) {
     match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|s| crate::scripting::run_script(app, &s)) {
         Ok(()) => app.dockers.ui.script_error = None,
         Err(e) => app.dockers.ui.script_error = Some(e),
@@ -1676,6 +1713,12 @@ pub fn scripts(app: &mut AnyVectorApp, ui: &mut Ui) {
     for f in &app.settings.script_folders {
         folders.push((f.clone(), f.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| f.to_string_lossy().to_string()), true));
     }
+    // those of Options ▸ Plug-ins
+    let plugins = app.settings.plugin_folders.iter().filter(|(f, on)| *on && !folders.iter().any(|(have, ..)| have == f)).map(|(f, _)| f.clone()).collect::<Vec<_>>();
+    folders.extend(plugins.into_iter().map(|f| {
+        let name = f.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| f.to_string_lossy().to_string());
+        (f, name, false)
+    }));
     let simple = app.dockers.ui.script_simple;
     let sel_fill = |key: &str, app: &AnyVectorApp| (app.dockers.ui.script_sel.as_deref() == Some(key)).then_some(theme::ACCENT());
     let mut run = None;
@@ -1730,7 +1773,7 @@ pub fn scripts(app: &mut AnyVectorApp, ui: &mut Ui) {
                     if r.inner.lost_focus() {
                         let name = name.trim().to_string();
                         app.dockers.ui.script_rename = None;
-                        if !name.is_empty() && name != stem {
+                        if !name.is_empty() && name != stem && !crate::widgets::escaped(ui) {
                             let to = f.with_file_name(format!("{name}.rhai"));
                             if to.exists() || std::fs::rename(&f, &to).is_err() {
                                 app.dockers.ui.script_error = Some(format!("Could not rename {stem} to {name}"));

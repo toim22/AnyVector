@@ -5,7 +5,7 @@
 use super::{separator, spin};
 use crate::app::AnyVectorApp;
 use crate::commands::Cmd;
-use crate::propbar::edit_sel;
+use crate::propbar::{edit_look, edit_sel};
 use crate::propbar::text as pt;
 use crate::theme;
 use egui::{pos2, vec2, Color32, Rect, Sense, Stroke, Ui};
@@ -39,8 +39,8 @@ const ROW: f32 = 26.0;
 
 fn sel_obj(app: &AnyVectorApp) -> Option<Object> {
     let d = app.doc()?;
-    let o = d.doc.find(*d.selection.first()?)?;
-    matches!(o.kind, ObjKind::Text(_)).then(|| o.clone())
+    let o = d.doc.find(*d.selection.first()?)?.shown();
+    matches!(o.kind, ObjKind::Text(_)).then(|| o.into_owned())
 }
 
 fn text_of(o: &Option<Object>) -> Option<&TextObj> {
@@ -133,6 +133,26 @@ fn opt_spin(ui: &mut Ui, v: Option<f64>, range: std::ops::RangeInclusive<f64>, s
             None
         }
     }
+}
+
+/// The number field being dragged or typed in, the same from its first change to its last: they are
+/// one undo step (see `ToolState::live_slider`).
+pub(crate) fn live_key(ui: &Ui) -> Option<u64> {
+    let (now, pressed) = ui.input(|i| (i.time, i.pointer.press_start_time()));
+    if let Some((id, t)) = ui.ctx().dragged_id().zip(pressed) {
+        return Some(id.with(t.to_bits()).value());
+    }
+    // since when the field has the keyboard
+    let typing = egui::Id::unique("tx_typing");
+    let focused = ui.memory(|m| m.focused());
+    let since = ui.data(|d| d.get_temp::<(egui::Id, f64)>(typing)).filter(|(id, _)| Some(*id) == focused);
+    let Some(id) = focused else {
+        ui.data_mut(|d| d.remove::<(egui::Id, f64)>(typing));
+        return None;
+    };
+    let t = since.map_or(now, |s| s.1);
+    ui.data_mut(|d| d.insert_temp(typing, (id, t)));
+    Some(id.with(t.to_bits()).value())
 }
 
 /// A combo of names, `w` wide; returns the picked index.
@@ -263,19 +283,25 @@ const LINE_TYPES: [&str; 7] = ["(none)", "Single Thin", "Single Thin Word", "Sin
 fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut TextUi) {
     let f: CharFormat = pt::format(app);
     let has = o.is_some();
-    let editing_range = app.doc().and_then(|d| d.text_edit.as_ref()).is_some_and(|te| te.caret != te.anchor);
+    // characters selected while editing, or picked with the Shape tool
+    let some_chars = pt::targets(app).iter().any(|t| t.1.is_some());
+    let live = live_key(ui);
+    let number = |app: &mut AnyVectorApp, label: &str, f: &dyn Fn(&mut CharFormat)| {
+        app.ts.live_slider = live;
+        pt::apply(app, label, f);
+    };
     let i = st.indicators;
     let w = ui.available_width();
     let wide = (w - 134.0).max(120.0);
     // font and size
     ui.horizontal(|ui| {
-        font_combo(app, ui, &f.font, wide);
+        pt::font_box(app, ui, egui::Id::unique("tx_font"), wide, "Choose a typeface for new or selected text.");
         ind(app, ui, i);
         // in the text unit (#109)
         let (tu, dpi) = crate::lengths::text_unit(app);
         let mut size = f.size;
         if crate::lengths::spin(ui, &mut size, tu, dpi, 0.5..=3000.0, 1.0, crate::lengths::size_decimals(tu), 64.0) {
-            pt::apply(app, "Font Size", &move |c| c.size = size);
+            number(app, "Font Size", &move |c| c.resize(size));
         }
         end_ind(app, ui, i);
     });
@@ -300,10 +326,10 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
     ui.add_space(8.0);
     // range kerning and underline
     ui.horizontal(|ui| {
-        lead(app, ui, "tx_kern", "Range Kerning", editing_range);
-        let v = editing_range.then_some(f.tracking);
+        lead(app, ui, "tx_kern", "Range Kerning", some_chars);
+        let v = some_chars.then_some(f.tracking);
         if let Some(x) = opt_spin(ui, v, -100.0..=500.0, 1.0, 0, " %", wide - 22.0) {
-            pt::apply(app, "Range Kerning", &move |c| c.tracking = x);
+            number(app, "Range Kerning", &move |c| c.tracking = x);
         }
         ind(app, ui, i);
         ui.add_space((ui.available_width() - 44.0).max(0.0));
@@ -333,14 +359,14 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
             if has {
                 let base = fill_color.unwrap_or(Color::BLACK);
                 let nf = super::props::new_fill(app, k as u8, base);
-                edit_sel(app, "Text Fill", |o| o.style.fill = nf.clone());
+                edit_look(app, "Text Fill", |o| o.style.fill = nf.clone());
             }
         }
         let mut c = fill_color;
         if super::color_pick_w(ui, "tx_fill_color", &mut c, false, fill_kind == 1 || !has, 48.0) {
             if let Some(c) = c {
                 if has {
-                    edit_sel(app, "Text Color", |o| o.style.fill = Fill::Solid(c));
+                    edit_look(app, "Text Color", |o| o.style.fill = Fill::Solid(c));
                 } else {
                     app.ts.text_format.color = Some(c);
                 }
@@ -388,7 +414,7 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
         });
         let mut c = ol.as_ref().and_then(|x| x.color);
         if super::color_pick_w(ui, "tx_ol_color", &mut c, true, has, 48.0) {
-            edit_sel(app, "Outline Color", |o| o.style.outline.color = c);
+            edit_look(app, "Outline Color", |o| o.style.outline.color = c);
         }
         if more_btn(ui, "Outline", has) {
             open_props(app, 0);
@@ -407,29 +433,31 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
         crate::dockers::drop_mark(ui, pos.rect);
         egui::Popup::menu(&pos).show(|ui| {
             crate::menus::menu_style(ui);
-            let size = f.size;
-            for (t, v) in [("None", 0.0), ("Superscript (auto)", size * 0.33), ("Subscript (auto)", -size * 0.2)] {
-                let on = (f.baseline_shift - v).abs() < 1e-6;
-                if crate::menus::item(app, ui, t, true, on) {
-                    pt::apply(app, "Position", &move |c| c.baseline_shift = v);
+            for (t, share) in [("None", 0.0), ("Superscript (auto)", pt::SUPERSCRIPT), ("Subscript (auto)", pt::SUBSCRIPT)] {
+                if crate::menus::item(app, ui, t, true, pt::shifted_up(&f, share)) {
+                    pt::apply(app, "Position", &move |c| c.baseline_shift = c.size * share);
                 }
             }
             let _ = crate::menus::item(app, ui, "Superscript (synthesized)", false, false);
             let _ = crate::menus::item(app, ui, "Subscript (synthesized)", false, false);
         });
         ind(app, ui, i);
-        let caps = tbtn(app, ui, "all_caps", "Change text capitalization.", true, f.caps);
+        let small = f.small_caps && !f.caps;
+        let caps = tbtn(app, ui, if small { "small_caps" } else { "all_caps" }, "Change text capitalization.", true, f.caps || small);
         crate::dockers::drop_mark(ui, caps.rect);
         egui::Popup::menu(&caps).show(|ui| {
             crate::menus::menu_style(ui);
-            if crate::menus::item(app, ui, "None", true, !f.caps) {
-                pt::apply(app, "Caps", &|c| c.caps = false);
+            if crate::menus::item(app, ui, "None", true, !f.caps && !small) {
+                pt::apply(app, "Caps", &|c| (c.caps, c.small_caps) = (false, false));
             }
             if crate::menus::item(app, ui, "All Caps", true, f.caps) {
-                pt::apply(app, "Caps", &|c| c.caps = true);
+                pt::apply(app, "Caps", &|c| (c.caps, c.small_caps) = (true, false));
             }
             for t in ["Titling Caps", "Small Caps (synthesized)", "All Small Caps", "Small Caps from Caps", "Petite Caps", "All Petite Caps", "Unicase"] {
-                let _ = crate::menus::item(app, ui, t, false, false);
+                let ours = t == "Small Caps (synthesized)";
+                if crate::menus::item(app, ui, t, ours, ours && small) {
+                    pt::apply(app, "Caps", &|c| (c.caps, c.small_caps) = (false, true));
+                }
             }
         });
         ind(app, ui, i);
@@ -444,7 +472,7 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
         let mut v = f.baseline_shift;
         let (tu, dpi) = crate::lengths::text_unit(app);
         if crate::lengths::spin(ui, &mut v, tu, dpi, -1000.0..=1000.0, 1.0, crate::lengths::size_decimals(tu), 90.0) {
-            pt::apply(app, "Vertical Character Offset", &move |c| c.baseline_shift = v);
+            number(app, "Vertical Character Offset", &move |c| c.baseline_shift = v);
         }
         ind(app, ui, i);
         lead(app, ui, "tx_strike", "Character Strikethrough", true);
@@ -454,8 +482,12 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
         end_ind(app, ui, i);
     });
     ui.horizontal(|ui| {
-        lead(app, ui, "tx_hoff", "Horizontal Character Offset", false);
-        opt_spin(ui, None, 0.0..=1.0, 1.0, 0, "", 90.0);
+        lead(app, ui, "tx_hoff", "Horizontal Character Offset", true);
+        let mut v = f.char_shift;
+        let (tu, dpi) = crate::lengths::text_unit(app);
+        if crate::lengths::spin(ui, &mut v, tu, dpi, -1000.0..=1000.0, 1.0, crate::lengths::size_decimals(tu), 90.0) {
+            number(app, "Horizontal Character Offset", &move |c| c.char_shift = v);
+        }
         ind(app, ui, i);
         lead(app, ui, "tx_overline", "Character Overline", true);
         if let Some(k) = combo(ui, "tx_over_t", f.overline as usize, &LINE_TYPES, 86.0, &|k| k <= 1, "Apply a line above the selected text.") {
@@ -464,22 +496,24 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
         end_ind(app, ui, i);
     });
     ui.horizontal(|ui| {
-        lead(app, ui, "tx_angle", "Character Angle", false);
-        opt_spin(ui, None, 0.0..=1.0, 1.0, 0, "", 90.0);
+        lead(app, ui, "tx_angle", "Character Angle", true);
+        if let Some(v) = opt_spin(ui, Some(f.char_angle), -360.0..=360.0, 1.0, 1, " °", 90.0) {
+            number(app, "Character Angle", &move |c| c.char_angle = v);
+        }
         ind(app, ui, i);
     });
     let (op_ol, op_fill) = o.as_ref().map(|o| (o.style.overprint_outline, o.style.overprint_fill)).unwrap_or((false, false));
     ui.horizontal(|ui| {
         let mut v = op_ol;
         if ui.add_enabled(has, egui::Checkbox::new(&mut v, "Overprint outline")).on_hover_text("Let the outline print on top of the underlying colors.").changed() {
-            edit_sel(app, "Overprint Outline", |o| o.style.overprint_outline = v);
+            edit_look(app, "Overprint Outline", |o| o.style.overprint_outline = v);
         }
         end_ind(app, ui, i);
     });
     ui.horizontal(|ui| {
         let mut v = op_fill;
         if ui.add_enabled(has, egui::Checkbox::new(&mut v, "Overprint fill")).on_hover_text("Let the fill print on top of the underlying colors.").changed() {
-            edit_sel(app, "Overprint Fill", |o| o.style.overprint_fill = v);
+            edit_look(app, "Overprint Fill", |o| o.style.overprint_fill = v);
         }
         end_ind(app, ui, i);
     });
@@ -494,40 +528,6 @@ fn character(app: &mut AnyVectorApp, ui: &mut Ui, o: &Option<Object>, st: &mut T
                 ind(app, ui, i);
             }
         });
-    }
-}
-
-/// The font list: the recent fonts, then all of them.
-fn font_combo(app: &mut AnyVectorApp, ui: &mut Ui, cur: &str, w: f32) {
-    let families: Vec<String> = vector_core::text::fonts().lock().families().to_vec();
-    let recent = app.ts.recent_fonts.clone();
-    let mut chosen: Option<String> = None;
-    egui::ComboBox::from_id_salt("tx_font")
-        .width(w)
-        .height(420.0)
-        .selected_text(cur)
-        .show_ui(ui, |ui| {
-            for f in &recent {
-                if ui.selectable_label(f == cur, egui::RichText::new(f).strong()).clicked() {
-                    chosen = Some(f.clone());
-                }
-            }
-            if !recent.is_empty() {
-                ui.separator();
-            }
-            for f in &families {
-                if ui.selectable_label(f == cur, f).clicked() {
-                    chosen = Some(f.clone());
-                }
-            }
-        })
-        .response
-        .on_hover_text("Choose a typeface for new or selected text.");
-    if let Some(f) = chosen {
-        app.ts.recent_fonts.retain(|x| *x != f);
-        app.ts.recent_fonts.insert(0, f.clone());
-        app.ts.recent_fonts.truncate(app.settings.recent_fonts.max(1));
-        pt::apply(app, "Font", &move |c| c.font = f.clone());
     }
 }
 

@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="Windows 10 and 11, 64-bit" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-2b3242">
   <img alt="Linux x86-64, beta" src="https://img.shields.io/badge/Linux-x86--64%20(beta)-2b3242">
-  <img alt="15 languages" src="https://img.shields.io/badge/languages-15-43c35a">
+  <img alt="16 languages" src="https://img.shields.io/badge/languages-16-43c35a">
   <img alt="Built with Rust" src="https://img.shields.io/badge/built%20with-Rust-f57c00">
 </p>
 
@@ -30,8 +30,8 @@
 <!-- versions: cargo run -p xtask -- versions -->
 | System | Latest version | Download |
 | --- | --- | --- |
-| **Windows** | [0.7.1](https://github.com/toim22/AnyVector/releases/tag/v0.7.1-windows) | [Setup](https://github.com/toim22/AnyVector/releases/download/v0.7.1-windows/AnyVector-0.7.1-windows-x64-setup.exe) |
-| **Linux (beta)** | [0.1.2](https://github.com/toim22/AnyVector/releases/tag/v0.1.2-linux) | [AppImage](https://github.com/toim22/AnyVector/releases/download/v0.1.2-linux/AnyVector-0.1.2-linux-x86_64.AppImage) · [.deb](https://github.com/toim22/AnyVector/releases/download/v0.1.2-linux/AnyVector-0.1.2-linux-amd64.deb) |
+| **Windows** | [0.8.0](https://github.com/toim22/AnyVector/releases/tag/v0.8.0-windows) | [Setup](https://github.com/toim22/AnyVector/releases/download/v0.8.0-windows/AnyVector-0.8.0-windows-x64-setup.exe) |
+| **Linux (beta)** | [0.2.0](https://github.com/toim22/AnyVector/releases/tag/v0.2.0-linux) | [AppImage](https://github.com/toim22/AnyVector/releases/download/v0.2.0-linux/AnyVector-0.2.0-linux-x86_64.AppImage) · [.deb](https://github.com/toim22/AnyVector/releases/download/v0.2.0-linux/AnyVector-0.2.0-linux-amd64.deb) |
 <!-- /versions -->
 
 Each system has its own version numbers and gets its own updates. Click a version to see what is new in it.
@@ -46,13 +46,14 @@ Your muscle memory works on day one.
 
 - **Familiar from the first click.** All 12 menus, 60 tools with their property bars, the toolbox with 15 flyouts,
   right-click menus and dockers are where you expect them.
-- **Opens your work.** Reads and writes CorelDRAW-compatible `.cdr` files and `.cdrt` templates, plus SVG, PDF, DXF and
-  the common bitmap formats.
+- **Opens your work.** Reads the `.cdr` files and templates of every CorelDRAW version, plus SVG, PDF, DXF and the common
+  bitmap formats. AnyVector saves its drawings in a `.cdr` format of its own, which CorelDRAW can't open; for CorelDRAW,
+  save a CMX copy (**File ▸ Save As**, or the button in the note after saving).
 - **Fast and lightweight.** A single native program written in Rust. No account, no cloud sign-in, no
   subscription screens.
-- **Your language.** The whole interface is available in the 15 languages CorelDRAW offers: English, Chinese
-  (Simplified and Traditional), Czech, Dutch, French, German, Italian, Japanese, Polish, Brazilian Portuguese,
-  Russian, Spanish, Swedish and Turkish. You can switch languages instantly without restarting.
+- **Your language.** The whole interface is available in 16 languages, the 15 that CorelDRAW
+  offers and Esperanto: English, Chinese (Simplified and Traditional), Czech, Dutch, French, German, Italian, Japanese, Polish, Brazilian Portuguese,
+  Russian, Spanish, Swedish, Turkish and Esperanto. You can switch languages instantly without restarting.
 - **Always up to date.** AnyVector checks for new versions in the background and installs them when you close it,
   after asking you to save your drawings.
 

@@ -91,7 +91,10 @@ pub struct AnyVectorApp {
     /// View ▸ Page ▸ Printable Area: the default printer's paper (landscape, paper).
     pub printable_paper: Option<(bool, crate::printing::Paper)>,
     pub quit_requested: bool,
+    /// The window closes without asking (any more).
     pub allow_close: bool,
+    /// The window was to be closed and stays: what there is to ask comes at the end of the next frame.
+    closing: bool,
     pub last_cmd: Option<Cmd>,
     /// Object ▸ Rollover ▸ Rollover Live Preview.
     pub rollover_live: bool,
@@ -106,6 +109,8 @@ pub struct AnyVectorApp {
     pub start_time: std::time::Instant,
     /// The graphics adapter the window renders with (Help > About > System Info).
     pub gpu: String,
+    /// The window can also be drawn without the graphics card (see `renderer.rs`).
+    pub has_software_gpu: bool,
     pub splash: Option<crate::splash::Splash>,
     /// Linux (X11): the main window is maximized again if the desktop undid it.
     pub maximize_again: Option<crate::splash::MaximizeAgain>,
@@ -116,9 +121,13 @@ pub struct AnyVectorApp {
     /// Product updates (Help ▸ Updates).
     pub update: crate::updater::UpdateState,
     pub frame_count: u64,
+    /// The state the last frame left (see `shown_state`).
+    shown: u64,
     /// Work running on other threads (printing, uploads): each sends one result, shown as a
     /// status message (Ok) or a message box (Err).
     pub background: Vec<std::sync::mpsc::Receiver<Result<String, String>>>,
+    /// Bitmaps and inserted objects open in other programs.
+    pub outside: crate::outside::Outside,
 }
 
 /// The files named on the command line that exist, in order. Names are taken as the system gives
@@ -142,6 +151,7 @@ impl AnyVectorApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> AnyVectorApp {
         theme::apply(&cc.egui_ctx);
         egui_extras_install(&cc.egui_ctx);
+        cc.egui_ctx.add_plugin(crate::pointer::Pointers::default());
         let mut settings = Settings::load();
         // the language chosen in the setup, once per setup
         if let Some((lang, stamp)) = crate::i18n::installer_choice().filter(|_| !cfg!(test)) {
@@ -151,6 +161,7 @@ impl AnyVectorApp {
                 settings.save();
             }
         }
+        crate::locations::sync(&settings);
         crate::i18n::init(&settings.language);
         cc.egui_ctx.set_zoom_factor((settings.ui_scale / 100.0) as f32);
         theme::select(&cc.egui_ctx, &settings.theme_name);
@@ -180,6 +191,7 @@ impl AnyVectorApp {
             printable_paper: None,
             quit_requested: false,
             allow_close: false,
+            closing: false,
             last_cmd: None,
             rollover_live: false,
             doc_layout: 0,
@@ -188,32 +200,35 @@ impl AnyVectorApp {
             temp_script: String::new(),
             default_fill: Color::BLACK,
             start_time: std::time::Instant::now(),
-            splash: Some(crate::splash::Splash::new(crate::splash::transparent())),
+            splash: Some(crate::splash::Splash::new(crate::splash::transparent(cc.gl.is_some()))),
             maximize_again: None,
             status_hover: String::new(),
             cursor_doc: None,
             ai: Default::default(),
             update: Default::default(),
             frame_count: 0,
+            shown: 0,
             background: vec![],
+            outside: Default::default(),
             gpu: cc.wgpu_render_state.as_ref().map(|rs| gpu_name(&rs.adapter.get_info())).unwrap_or_else(|| crate::renderer::opengl_name(cc)),
+            has_software_gpu: crate::renderer::has_software(cc),
         };
         // the outline of new objects, as the user left it (Outline Pen with nothing selected)
         app.ts.default_outline = app.settings.default_outline.clone();
         // command line: open files
         for p in command_line_files(std::env::args_os().skip(1)) {
-            app.open_path(&p);
+            app.open_later(&p);
         }
         if app.settings.startup == crate::settings::StartupAction::Nothing {
             app.home_open = false;
         }
-        if app.docs.is_empty() {
+        if !app.dialogs.opening.busy() {
             match app.settings.startup {
                 crate::settings::StartupAction::NewDocument => app.pending.push(Cmd::New),
                 crate::settings::StartupAction::OpenDocument => app.pending.push(Cmd::Open),
                 crate::settings::StartupAction::OpenLastEdited => {
                     if let Some(p) = app.settings.recent_files.first().cloned() {
-                        app.open_path(&p);
+                        app.open_later(&p);
                     }
                 }
                 _ => {}
@@ -263,6 +278,8 @@ impl AnyVectorApp {
 
     pub fn set_tool(&mut self, t: ToolId) {
         let changed = self.tool != t;
+        // the Extrude tool starts with the vanishing point, not with the handles that turn
+        let extrude = changed && (t == ToolId::Extrude || self.tool == ToolId::Extrude);
         if changed {
             self.finish_tool();
         }
@@ -272,6 +289,7 @@ impl AnyVectorApp {
             if changed {
                 d.shadow_sel = None;
             }
+            d.rotate_mode &= !extrude;
             if t != ToolId::Shape {
                 d.node_sel.clear();
                 d.seg_sel = None;
@@ -282,7 +300,8 @@ impl AnyVectorApp {
         }
     }
 
-    /// Finish any in-progress tool operation (e.g. a Bézier curve being drawn).
+    /// Finish any in-progress tool operation (e.g. a Bézier curve being drawn). The other windows of the drawing have it
+    /// then, and all else that was just done here: one of them may come to the front next.
     pub fn finish_tool(&mut self) {
         let ts = std::mem::take(&mut self.ts);
         let mut ts = ts;
@@ -292,11 +311,13 @@ impl AnyVectorApp {
             }
         }
         self.ts = ts;
+        self.sync_windows();
     }
 
     fn ui_impl(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.frame_count += 1;
+        crate::locations::sync(&self.settings);
         if crate::i18n::sync(&self.settings.language) {
             crate::theme::install_fonts(&ctx);
         }
@@ -306,15 +327,27 @@ impl AnyVectorApp {
                 d.cache.key = 0;
             }
         }
-        if self.splash.is_none() {
-            theme::sync_window_border(self.settings.window_border);
+        // Options ▸ Display ▸ Show tooltips
+        let delay = if self.settings.show_tooltips { egui::style::Interaction::default().tooltip_delay } else { 1e6 };
+        if ctx.global_style().interaction.tooltip_delay != delay {
+            ctx.global_style_mut(|s| s.interaction.tooltip_delay = delay);
         }
+        theme::sync_window_icons();
+        if self.splash.is_none() && theme::sync_window_border(self.settings.window_border) {
+            ctx.request_repaint();
+        }
+        crate::opening::poll(self, &ctx);
         if self.splash.is_some() {
             if crate::splash::show(self, ui) {
                 return;
             }
         }
         crate::splash::maximize_again(self, &ctx);
+        // Paste looks at the system clipboard once a second (`exec::system_clipboard_has_content`):
+        // back from another program, what was copied there counts
+        if ctx.input(|i| i.events.contains(&egui::Event::WindowFocused(true))) {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
         self.handle_dropped_files(&ctx);
         crate::tools::ime::begin_frame(self);
         crate::shortcuts::handle(self, &ctx);
@@ -323,13 +356,15 @@ impl AnyVectorApp {
         for d in self.docs.iter_mut() {
             d.prune_shadow_sel();
         }
+        let left = !self.dialogs.any_modal_open() && crate::widgets::leave_field(&ctx, self.doc().map(|d| d.canvas_rect));
+        crate::widgets::set_owner(&ctx, self.doc().map(|d| (d.uid, &d.selection)));
         crate::dockers::coled::publish(self, &ctx);
-        crate::ai::poll(self);
+        crate::ai::poll(self, &ctx);
         self.poll_background(&ctx);
-        crate::dialogs::bitmaps::poll_edits(self, &ctx);
 
         if self.fullscreen_preview {
             crate::canvas::fullscreen_preview(self, ui);
+            self.close_or_ask(&ctx);
             return;
         }
 
@@ -349,7 +384,7 @@ impl AnyVectorApp {
         // the Project Timer docks under the standard toolbar; the other optional toolbars float
         if self.settings.extra_toolbars.iter().any(|s| s == Toolbar::ProjectTimer.name()) {
             let r = egui::Panel::top("tb_project_timer").frame(bar).exact_size(32.0).show(ui, |ui| {
-                crate::toolbar::extra(self, ui, Toolbar::ProjectTimer);
+                crate::toolbar::docked(self, ui, Toolbar::ProjectTimer);
             });
             crate::menus::command_bar_context(self, &r.response, BarSpot::Toolbar("Project timer"));
         }
@@ -391,6 +426,12 @@ impl AnyVectorApp {
                 crate::palette::document_palette(self, ui);
             });
         }
+        if left {
+            // what was typed is in before the drawing takes the press
+            crate::dockers::floats(self, &ctx);
+            crate::widgets::left(&ctx);
+            self.process_pending(&ctx);
+        }
         let central = egui::CentralPanel::default().frame(Frame::new().fill(theme::BG())).show(ui, |ui| {
             if self.doc_layout != 0 && self.docs.len() > 1 && self.active.is_some() {
                 crate::canvas::arranged_windows(self, ui);
@@ -404,7 +445,9 @@ impl AnyVectorApp {
             }
         });
         // the floating dockers, over the drawing window
-        crate::dockers::floats(self, &ctx);
+        if !left {
+            crate::dockers::floats(self, &ctx);
+        }
         crate::dialogs::show(self, &ctx);
         // an item dragged onto, along or off a command bar
         crate::customize::end_frame(self, &ctx);
@@ -413,33 +456,49 @@ impl AnyVectorApp {
         self.show_message(&ctx);
         self.process_pending(&ctx);
         self.sync_windows();
-        self.autosave_tick();
+        self.report_unsaved_settings();
         // window title
         let title = match self.doc() {
             Some(d) => format!("{} - [{}]", vector_core::APP_NAME, d.display_name()),
             None => vector_core::APP_NAME.to_string(),
         };
         theme::sync_window_title(&ctx, title);
-        // close request
-        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
-            if self.dialogs.save_options.is_some() {
-                // a save is being asked about (Linux): answer it first, as Windows' save dialog
-                // blocks the main window
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            } else if self.docs.iter().any(|d| d.history.is_modified()) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.dialogs.confirm_quit = true;
-            } else {
-                self.settings.save();
+        self.close_or_ask(&ctx);
+        if crate::settings::save_error_waits() && self.dialogs.message_box.is_none() {
+            ctx.request_repaint();
+        }
+        // the bars and dockers drawn before a change show it in the next frame; when nothing
+        // changed, no more frames are drawn until something happens (#174)
+        let shown = self.shown_state();
+        if std::mem::replace(&mut self.shown, shown) != shown {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Settings that could not be written are said once, with the reason (see `settings::SaveReport`).
+    fn report_unsaved_settings(&mut self) {
+        if self.dialogs.message_box.is_none() {
+            if let Some(text) = crate::settings::take_save_error() {
+                self.dialogs.message_box = Some((vector_core::APP_NAME.to_string(), text));
             }
         }
-        if self.quit_requested {
-            self.quit_requested = false;
-            self.allow_close = true;
-            self.dockers.save(&mut self.settings);
-            self.settings.save();
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// A stamp of what the window shows of the document, the tool and the messages.
+    fn shown_state(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (self.active, self.docs.len(), self.tool, self.home_open, self.pending.len()).hash(&mut h);
+        (self.message.as_ref().map(|m| m.until.to_bits()), self.dialogs.any_modal_open()).hash(&mut h);
+        if let Some(d) = self.doc() {
+            (d.uid, d.history.revision, d.history.is_modified(), d.cache.key).hash(&mut h);
+            (d.zoom.to_bits(), d.origin.x.to_bits(), d.origin.y.to_bits()).hash(&mut h);
+            (d.page, d.layer, d.on_master, d.rotate_mode, d.text_edit.as_ref().map(|t| (t.obj, t.caret, t.anchor))).hash(&mut h);
+            (&d.selection, &d.node_sel, &d.focus, self.ts.fill_node).hash(&mut h);
+            let g = &d.guide_sel;
+            (&g.items, g.rotate, g.center.map(|c| (c.x.to_bits(), c.y.to_bits()))).hash(&mut h);
         }
+        h.finish()
     }
 
     fn poll_background(&mut self, ctx: &egui::Context) {
@@ -504,28 +563,105 @@ impl AnyVectorApp {
 
     pub fn process_pending(&mut self, ctx: &egui::Context) {
         let mut guard = 0;
-        while !self.pending.is_empty() && guard < 64 {
+        // what comes after an Open, in a script, is for the drawing it opens: it waits until that is there
+        while !self.pending.is_empty() && guard < 64 && !self.dialogs.opening.busy() {
             guard += 1;
-            let cmds = std::mem::take(&mut self.pending);
-            for c in cmds {
+            let mut cmds = std::mem::take(&mut self.pending).into_iter();
+            while let Some(c) = cmds.next() {
                 self.execute(ctx, c);
+                if self.dialogs.opening.busy() {
+                    self.pending.splice(0..0, cmds);
+                    break;
+                }
             }
+        }
+        if guard > 0 {
+            // what a command did shows in the next frame, also when no input asks for one
+            ctx.request_repaint();
         }
     }
 
-    fn autosave_tick(&mut self) {
+    /// Whether the window that is to be closed stays, as there is something to ask or to finish first.
+    /// With `ask` that is shown.
+    fn stays_open(&mut self, ask: bool) -> bool {
+        crate::outside::look(self);
+        // (nothing has looked after the job while no frame was drawn)
+        crate::dialogs::send_cutter::follow(self);
+        if self.dialogs.save_options.is_some() || self.dialogs.replace_original.is_some() {
+            // a save is being asked about (Linux): answer it first, as Windows' save dialog
+            // blocks the main window
+        } else if self.dialogs.cutter.sending.as_ref().is_some_and(|(job, _)| !job.is_stopping()) {
+            // the knife would stay down in the material: the job is to end, or to be stopped, first
+            if ask {
+                crate::dialogs::send_cutter::open(self);
+            }
+        } else if self.dialogs.script_editor.as_ref().is_some_and(|s| s.dirty) {
+            if let Some(s) = self.dialogs.script_editor.as_mut().filter(|_| ask) {
+                s.then = Some(crate::dialogs::forms::AfterScript::Quit);
+            }
+        } else if self.docs.iter().any(|d| d.history.is_modified()) {
+            self.dialogs.confirm_quit |= ask;
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// At the end of a frame: a window that is to be closed asks first, or closes.
+    fn close_or_ask(&mut self, ctx: &egui::Context) {
+        let closing = std::mem::take(&mut self.closing) || ctx.input(|i| i.viewport().close_requested());
+        // what was said about the drawings saved on the way out is read first
+        let read = self.dialogs.cdr_note.is_none() && self.dialogs.message_box.is_none();
+        if !closing && !(self.quit_requested && read) {
+            return;
+        }
+        self.quit_requested = false;
+        let mut stays = !self.allow_close && self.stays_open(true);
+        if !stays {
+            self.dockers.save(&mut self.settings);
+            self.settings.save();
+            // the window stays to say that this failed; closing it again closes it
+            stays = crate::settings::save_error_waits();
+        }
+        self.allow_close = !stays;
+        if stays && self.fullscreen_preview {
+            crate::canvas::leave_fullscreen_preview(self, ctx);
+        }
+        ctx.send_viewport_cmd(if stays { egui::ViewportCommand::CancelClose } else { egui::ViewportCommand::Close });
+    }
+
+    /// The file name of the automatic backup of document `i`. Other open drawings can have the same name: the first one
+    /// opened has it alone, the others with a number.
+    fn backup_name(&self, i: usize) -> String {
+        let stem = self.docs[i].stem();
+        let (lower, group) = (stem.to_lowercase(), self.docs[i].group);
+        let before: std::collections::BTreeSet<u64> = self.docs.iter().filter(|d| d.group < group && d.stem().to_lowercase() == lower).map(|d| d.group).collect();
+        match before.len() {
+            0 => format!("AutoBackup_of_{stem}.cdr"),
+            n => format!("AutoBackup_of_{stem} ({}).cdr", n + 1),
+        }
+    }
+
+    fn autosave_tick(&mut self, ctx: &egui::Context) {
         if !self.settings.auto_backup {
             return;
         }
         let now = self.time();
         let interval = self.settings.auto_backup_minutes.max(1) as f64 * 60.0;
         let dir = self.settings.auto_backup_dir.clone().unwrap_or_else(crate::platform::backups_dir);
-        for d in self.docs.iter_mut() {
+        // the window draws no frames while nothing happens: one is due when the next backup is
+        if let Some(due) = self.docs.iter().filter(|d| d.history.is_modified()).map(|d| d.last_saved_backup + interval - now).reduce(f64::min) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(due.max(1.0)));
+        }
+        for i in 0..self.docs.len() {
+            let name = self.backup_name(i);
+            let d = &mut self.docs[i];
             if d.history.is_modified() && now - d.last_saved_backup > interval {
                 d.last_saved_backup = now;
                 let _ = std::fs::create_dir_all(&dir);
-                let name = format!("AutoBackup_of_{}.cdr", d.stem());
-                let _ = vector_io::cdr::save(&d.doc, &dir.join(name), &Default::default());
+                // CorelDRAW gives its own backups the same names
+                let path = crate::file_copy::own_name(&dir.join(name));
+                let _ = vector_io::cdr::save(&self.doc_to_save(i), &path, &Default::default());
             }
         }
     }
@@ -534,10 +670,33 @@ impl AnyVectorApp {
 fn egui_extras_install(_ctx: &egui::Context) {}
 
 impl eframe::App for AnyVectorApp {
+    /// Runs before each frame, and alone while none is drawn: the window is minimized, or hidden in
+    /// another way.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let (closing, visible) = ctx.input(|i| (i.viewport().close_requested(), i.viewport().visible()));
+        crate::outside::poll(self, ctx, visible == Some(false));
+        if closing && !self.allow_close && self.stays_open(false) {
+            // the keys and clicks that came with the click on X count before it asks
+            self.closing = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if visible == Some(false) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+        }
+        self.autosave_tick(ctx);
+        #[cfg(windows)]
+        crate::session_end::prepare(self);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        crate::session_end::begin_frame();
         // colors show and convert through the active document's color profiles
         crate::dialogs::colormgmt::sync(self);
         self.ui_impl(ui);
+        #[cfg(windows)]
+        crate::session_end::prepare(self);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -547,11 +706,13 @@ impl eframe::App for AnyVectorApp {
         [0.149, 0.149, 0.149, 1.0]
     }
 
-    // Linux builds eframe with its OpenGL renderer too (the fallback, see renderer.rs), which
-    // passes the OpenGL context here
-    fn on_exit(&mut self, #[cfg(target_os = "linux")] _gl: Option<&eframe::glow::Context>) {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.dockers.save(&mut self.settings);
         self.settings.save();
+        // the knife of a cutter that was just stopped is still to be lifted
+        if let Some((job, _)) = &self.dialogs.cutter.sending {
+            job.wait_stopped();
+        }
         // Linux (X11): the clipboard manager keeps what was copied once the program is gone
         crate::dialogs::clipboard::persist_on_exit();
         crate::updater::run_pending_install(self);
@@ -588,7 +749,8 @@ impl AnyVectorApp {
                 .default_pos(next)
                 .frame(Frame::window(&ctx.global_style()).fill(theme::BAR()).inner_margin(Margin::symmetric(6, 3)).corner_radius(2))
                 .show(ctx, |ui| {
-                    ui.set_max_width(860.0);
+                    // in several rows when the window is narrower than the toolbar
+                    ui.set_max_width((ctx.content_rect().width() - 24.0).min(880.0));
                     // a small title row: the name, and × at the right end once the width is known
                     let title = title_row.then(|| ui.allocate_exact_size(egui::vec2(60.0, 18.0), egui::Sense::hover()).0);
                     match tb {

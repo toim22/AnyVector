@@ -235,8 +235,13 @@ impl Speller {
 fn places() -> Places {
     PLACES.with(|p| p.borrow().clone()).unwrap_or_else(|| Places {
         dirs: dictionary_dirs(|n| std::env::var_os(n), dirs::home_dir().as_deref()),
-        user: crate::settings::config_dir().join("Spelling"),
+        user: crate::locations::dir(crate::locations::Place::WritingTools),
     })
+}
+
+/// The folder of the user's own words (Options ▸ File Locations ▸ Writing Tools).
+fn user_dir() -> PathBuf {
+    PLACES.with(|p| p.borrow().as_ref().map(|p| p.user.clone())).unwrap_or_else(|| crate::locations::dir(crate::locations::Place::WritingTools))
 }
 
 /// Use these dictionary folders and this user folder on this thread (tests); forgets the
@@ -252,6 +257,9 @@ fn with<R>(lang: &str, f: impl FnOnce(&mut Speller) -> R) -> Option<R> {
     let lang = if lang.is_empty() { super::DEFAULT_LANG } else { lang };
     CHECKERS.with(|c| {
         let mut c = c.borrow_mut();
+        // the words of another folder are read once File Locations is changed
+        let user = user_dir();
+        c.retain(|l, s| s.as_ref().is_none_or(|s| s.dir == user.join(l)));
         if !c.contains_key(lang) {
             let s = Speller::load(lang, &places());
             c.insert(lang.to_string(), s);
