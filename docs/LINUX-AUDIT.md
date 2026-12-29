@@ -48,14 +48,13 @@ that match any case on Linux).
 | `anyvector/src/menus.rs` File ▸ Send To | The entries come from `%APPDATA%\Microsoft\Windows\SendTo`; on Linux the submenu was empty | Off Windows: Desktop, Documents, Mail Recipient (the commands AnyVector already has) | `menus::tests::send_to_has_entries_on_every_system` | unchanged |
 | `anyvector/src/tools/interact.rs:2908` comment author | Only `USERNAME`, which Linux does not set: comments were signed "User" | `dockers::login_name()` (`USERNAME`, `USER`, `LOGNAME`) and `dockers::comment_author()` | `dockers::tests::comments_signed_by_the_login_name` | unchanged |
 | `anyvector/src/app.rs` command line | `std::env::args()` panics on a file name that is not UTF-8, so AnyVector crashed at start when the file manager opened such a file | `args_os()` | `app::tests::command_line_files_with_any_name` (a Latin-1 name on Linux) | unchanged |
-| `xtask/src/ui.rs` | Reference and CorelDRAW folders joined with `r"Draw\UIConfig\…"` | Forward slashes (Windows accepts them) | (build tool) | unchanged |
 | vector-io open, import, thumbnails | Already compared extensions in lower case | Test added | `paths::tests::mixed_case_files_open_and_import` | unchanged |
 
 Checked, nothing to change: `vector_io::extension` (lower case) and the open/import dispatch; palette
 files (read by content); the bitmap list of the fx dockers, the PDF name check in Export and the WFN
 font names (lower-cased); profile files in `vector-core/src/cms` (lower-cased extensions, Linux
 folders already listed). No `to_str().unwrap()` on paths. Hard-coded `C:\` only in Windows-only code,
-test data and the xtask defaults (which `ANYVECTOR_COREL` / `ANYVECTOR_REFERENCE` override). The
+test data. The
 names in `include_str!` / `include_bytes!` and the test fixtures match their files' case (the Linux
 build compiles and the tests find their fixtures).
 
@@ -175,9 +174,8 @@ in the gaps below.
 ## 3. Feature gaps not in plan section 2
 
 Found by searching for `cfg(windows)`, `windows::`, `clipboard_win`, registry access, `%APPDATA%`,
-`WINDIR`, `ProgramData`, `cmd`, `explorer` and `powershell`, and by checking `docs/COVERAGE.md` and
-the CorelDRAW dossier (`Corel-ida`, feature catalogue F1-F20) for features that depend on the
-system.
+`WINDIR`, `ProgramData`, `cmd`, `explorer` and `powershell`, and by checking the list of features
+for those that depend on the system.
 
 | # | Feature | Windows | Linux today | Suggestion | Owner | Phase |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -196,5 +194,5 @@ system.
 | 13 | EMF playback test | `vector-io/src/emf_tests.rs:272-338` plays EMF with GDI | No reference player | Keep it Windows-only (as the plan says for such tests); the structural EMF tests run everywhere | – | – |
 
 Nothing to port: AnyVector has no single-instance or jump-list code, no screen capture, no
-command-line print modes and no COM/DDE automation (the dossier's F1, F12, F17); scripting (Rhai)
+command-line print modes and no COM/DDE automation; scripting (Rhai)
 and pen pressure (simulated from speed) are platform-neutral.

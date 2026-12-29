@@ -109,7 +109,7 @@ impl<'a> Shaper<'a> {
     /// Take the area `by` out of `o` (`Difference`) or keep only what is inside it (`Intersect`).
     /// Whatever the cut doesn't touch stays the live shape it is. False when nothing is left.
     fn cut(&mut self, o: &mut Object, by: &Contours, op: BoolOp) -> bool {
-        // an effect group is made real before its objects are cut, as in CorelDRAW
+        // an effect group is made real before its objects are cut
         if matches!(o.kind, ObjKind::Blend(_) | ObjKind::Symbol(_)) {
             let own = self.area(o);
             let hit = self.overlap(&own, by);
@@ -253,7 +253,7 @@ pub fn shaping_has_effect(doc: &Document, ids: &[ObjId], op: Shaping) -> bool {
 /// the target takes no part in Trim and Intersect and is never deleted (#118).
 ///
 /// Front Minus Back keeps only the frontmost object, less all the others, and Back Minus Front the
-/// rearmost, whatever the two options say: in CorelDRAW they remove "all selected back objects" (or
+/// rearmost, whatever the two options say: they remove all the selected back objects (or
 /// front objects) along with the overlap (#177). The object kept stays in its place and keeps its
 /// style, its name and its id.
 pub fn shaping(doc: &mut Document, ids: &[ObjId], op: Shaping, leave_source: bool, leave_target: bool) -> Vec<ObjId> {

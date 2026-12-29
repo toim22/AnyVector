@@ -1,7 +1,6 @@
 # AnyVector user interface in Chinese (Simplified) (zh-CN).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW zh-CN text in corel-i18n/languages/zh-CN.md where it exists.
 # python -I xtask/i18n_check.py . zh-CN checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	属性栏：编辑曲线、多边形
 Property Bar: Kerning text	属性栏：文本字距调整
 Property Bar: Eraser Tool	属性栏：橡皮擦工具
 Property Bar: Zoom Tool	属性栏：缩放工具
-Property Bar 00b9d138	属性栏 00b9d138
+Property Bar 24d856d0	属性栏 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	属性栏：交互式均匀(模型颜色)填充
 Property Bar: Interactive Uniform (Palette Color) Fill	属性栏：交互式均匀(调色板颜色)填充
 Property Bar: Interactive Multi Color Fountain Fill	属性栏：交互式多色渐变填充
-Property Bar c51be972	属性栏 c51be972
+Property Bar 1ca50d79	属性栏 1ca50d79
 Property Bar: Interactive Pattern Fill	属性栏：交互式图样填充
-Property Bar 83ecaa5f	属性栏 83ecaa5f
+Property Bar cb1a7d35	属性栏 cb1a7d35
 Property Bar: Interactive Hatch Fill	属性栏：交互式阴影线填充
 Property Bar: Interactive Texture Fill	属性栏：交互式底纹填充
 Property Bar: Interactive PostScript Fill	属性栏：交互式 PostScript 填充
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	属性栏：3 点椭圆形工具
 Property Bar: Smart Drawing Tool	属性栏：智能绘图工具
 Property Bar: Crop	属性栏：裁剪
 Property Bar: Smart Fill	属性栏：智能填充
-Property Bar 1b9d2d53	属性栏 1b9d2d53
+Property Bar 892dac0d	属性栏 892dac0d
 Property Bar: Interactive Uniform Transparency	属性栏：交互式均匀透明度
 Property Bar: Interactive Fountain Transparency	属性栏：交互式渐变透明度
-Property Bar d1181dde	属性栏 d1181dde
-Property Bar 97d4c5d7	属性栏 97d4c5d7
+Property Bar 2ca57675	属性栏 2ca57675
+Property Bar 2e316f48	属性栏 2e316f48
 Property Bar: Interactive Pattern Transparency	属性栏：交互式图样透明度
 Property Bar: Interactive Texture Transparency	属性栏：交互式底纹透明度
-Property Bar c783bf62	属性栏 c783bf62
+Property Bar 1d36381a	属性栏 1d36381a
 Property Bar: Artistic Media Preset	属性栏：艺术笔预设
 Property Bar: Artistic Media Brush	属性栏：艺术笔笔刷
 Property Bar: Artistic Media Object Spray	属性栏：艺术笔对象喷涂
 Property Bar: Artistic Media Calligraphic	属性栏：艺术笔书法
 Property Bar: Artistic Media Pressure Sensitive Pen	属性栏：艺术笔压力感应笔
-Property Bar be98f634	属性栏 be98f634
+Property Bar c5379b06	属性栏 c5379b06
 Property Bar: Interactive Blend Tool	属性栏：交互式调和工具
-Property Bar 820aed33	属性栏 820aed33
-Property Bar f98aee2b	属性栏 f98aee2b
-Property Bar 05586960	属性栏 05586960
-Property Bar a5e996d2	属性栏 a5e996d2
-Property Bar 70618151	属性栏 70618151
-Property Bar 211583c4	属性栏 211583c4
+Property Bar d32b6153	属性栏 d32b6153
+Property Bar 6321f1cd	属性栏 6321f1cd
+Property Bar 4eee830c	属性栏 4eee830c
+Property Bar 77712240	属性栏 77712240
+Property Bar 7e0bb6a6	属性栏 7e0bb6a6
+Property Bar 6ede74d4	属性栏 6ede74d4
 {} Toolbar	{} 工具栏
-Property Bar 0c3dc487	属性栏 0c3dc487
-Property Bar 290f6196	属性栏 290f6196
+Property Bar 01751661	属性栏 01751661
+Property Bar 2647c990	属性栏 2647c990
 Property Bar: Interactive Contour Tool	属性栏：交互式轮廓图工具
-Property Bar 47015b40	属性栏 47015b40
-Property Bar b1ae77c4	属性栏 b1ae77c4
+Property Bar 4c4335e0	属性栏 4c4335e0
+Property Bar ed5f221b	属性栏 ed5f221b
 Property Bar: Roughen tool	属性栏：粗糙工具
 Property Bar: Block Shadow	属性栏：块阴影
-Property Bar 4d6bd188	属性栏 4d6bd188
+Property Bar 24707b5a	属性栏 24707b5a
 Property Bar: Polyline Tool	属性栏：折线工具
 Property Bar: 3 Point Curve Tool	属性栏：3 点曲线工具
 Property Bar: Knife	属性栏：刀具
 Property Bar: Common Shapes	属性栏：常见形状
 Property Bar: Interactive Mesh Fill Tool	属性栏：交互式网状填充工具
-Property Bar f49ca8d5	属性栏 f49ca8d5
+Property Bar ae79ddb5	属性栏 ae79ddb5
 Property Bar: Pen Tool	属性栏：钢笔工具
 Property Bar: Free Transform Tool	属性栏：自由变换工具
 Property Bar: Rectangle	属性栏：矩形
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	属性栏：吸引和排斥
 Property Bar: Smooth	属性栏：平滑
 Property Bar: LiveSketch	属性栏：LiveSketch
 Property Bar: Smudge tool	属性栏：沾染工具
-Property Bar 390243ba	属性栏 390243ba
+Property Bar d611a343	属性栏 d611a343
 Border Selector	边框选择器
-Property Bar bde2df13	属性栏 bde2df13
-Property Bar a8b43e0c	属性栏 a8b43e0c
+Property Bar 986c647a	属性栏 986c647a
+Property Bar ae349ea7	属性栏 ae349ea7
 Property Bar: Variable Outline	属性栏：变量轮廓
 Property Bar: Barcode	属性栏：条形码
 Property Bar: QR Code	属性栏：二维码
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	语法/重复词错误
 Variable Outline Node Editing	变量轮廓节点编辑
 About {}	关于 {}
 Version {} - {} Release	版本 {} - {} 版
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team。保留所有权利。
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	源 ID：
 System Info...	系统信息...
 Legal Notices...	法律声明...

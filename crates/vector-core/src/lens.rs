@@ -1,4 +1,4 @@
-//! Effects ▸ Lens and the object's fill (#186). As in CorelDRAW, the color of a lens is the
+//! Effects ▸ Lens and the object's fill (#186). The color of a lens is the
 //! uniform fill of the object that carries it: a new fill gives the lens a new color, and a color
 //! chosen for the lens is the object's fill too. With a gradient, a pattern or no fill the lens
 //! keeps the color it had. Lenses of older drawings have a color of their own
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn an_imported_lens_keeps_its_look() {
-        // its color is the fill's: they are one, as in CorelDRAW
+        // its color is the fill's: they are one
         let mut o = square(1, Fill::Solid(CYAN));
         o.import_lens(LensEffect { color: CYAN, ..LensEffect::new(LensKind::Transparency) });
         assert_eq!(color(&o), CYAN);

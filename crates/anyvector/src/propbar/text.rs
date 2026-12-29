@@ -222,21 +222,21 @@ pub fn font_size(app: &mut AnyVectorApp, ui: &mut Ui, lead: fields::Lead, tip: &
     }
 }
 
-/// Horizontal and Vertical Character Offset, in % of the font size as CorelDRAW has them, and
+/// Horizontal and Vertical Character Offset, in % of the font size, and
 /// Character Angle (the Kerning text bar, #187).
 pub fn character_place(app: &mut AnyVectorApp, ui: &mut Ui, id: egui::Id, key: &str, lead: fields::Lead, tip: &str) {
     let f = format(app);
     let on = !targets(app).is_empty();
     let share = |v: f64| if f.size > 0.0 { 100.0 * v / f.size } else { 0.0 };
     let (v, fmt) = match key {
-        "6c424d40" => (share(f.char_shift), fields::Fmt::Num(0, " %")),
-        "12c95c15" => (share(f.baseline_shift), fields::Fmt::Num(0, " %")),
+        "dabca258" => (share(f.char_shift), fields::Fmt::Num(0, " %")),
+        "91a24588" => (share(f.baseline_shift), fields::Fmt::Num(0, " %")),
         _ => (f.char_angle, fields::Fmt::Num(1, " °")),
     };
     let Some(v) = fields::spin(app, ui, id, lead, on.then_some(v), fmt, 62.0, "", on, tip).map(|v| v.clamp(-1000.0, 1000.0)) else { return };
     match key {
-        "6c424d40" => apply(app, "Horizontal Character Offset", &move |c| c.char_shift = c.size * v / 100.0),
-        "12c95c15" => apply(app, "Vertical Character Offset", &move |c| c.baseline_shift = c.size * v / 100.0),
+        "dabca258" => apply(app, "Horizontal Character Offset", &move |c| c.char_shift = c.size * v / 100.0),
+        "91a24588" => apply(app, "Vertical Character Offset", &move |c| c.baseline_shift = c.size * v / 100.0),
         _ => apply(app, "Character Angle", &move |c| c.char_angle = v.clamp(-360.0, 360.0)),
     }
 }

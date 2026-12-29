@@ -1,11 +1,11 @@
 //! The drawing scale (#180): what a length on the page stands for in the world. A drawing keeps
 //! it as one number, `DocSettings::drawing_scale`, the world length of one length on the page:
-//! 2 for 1:2, 0.5 for 2:1, 48 for 1/4" = 1'. It is written as CorelDRAW writes it, the page
+//! 2 for 1:2, 0.5 for 2:1, 48 for 1/4" = 1'. It is written with the page
 //! first and the world after it.
 
 use crate::units::{trim_number, Unit};
 
-/// The scales CorelDRAW offers, in its order: the name and the number.
+/// The usual scales, in the order of the list: the name and the number.
 pub const TYPICAL: [(&str, f64); 30] = [
     ("100:1", 0.01),
     ("10:1", 0.1),

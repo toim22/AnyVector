@@ -235,7 +235,8 @@ pub struct Settings {
     /// Thesaurus options.
     pub thes_auto_lookup: bool,
     pub thes_spelling_assist: bool,
-    /// Toolbox items shown or hidden with Quick Customize: (first 8 characters of the item id, shown).
+    /// Toolbox items shown or hidden with Quick Customize: (item id, shown).
+    #[serde(deserialize_with = "crate::customize::current_toolbox")]
     pub toolbox_items: Vec<(String, bool)>,
     /// The command bars as the user arranged them, and the bars the user made (`crate::customize`).
     pub bar_layouts: Vec<crate::customize::BarLayout>,
@@ -249,6 +250,7 @@ pub struct Settings {
     pub doc_palette_visible: bool,
     pub color_styles_palette_visible: bool,
     pub open_palettes: Vec<String>,
+    #[serde(deserialize_with = "crate::customize::current_shortcuts")]
     pub shortcuts: Vec<(String, String)>,
     // Tools
     pub crosshair_cursor: bool,
@@ -472,7 +474,7 @@ pub struct Settings {
     pub recent_page_presets: Vec<String>,
     /// The settings of the last new document (Create a New Document, or the page size last
     /// set on the property bar): new documents, including the one made at start-up, start
-    /// from them, as CorelDRAW remembers its last paper type. `None` until the first one.
+    /// from them. `None` until the first one.
     pub last_new_doc: Option<NewDocDefaults>,
     /// Save Drawing options (also under Options ▸ Document ▸ Save and the Advanced... button).
     pub save: SaveSettings,
@@ -1032,7 +1034,7 @@ impl Settings {
                 self.warnings.push((name, on));
             }
         }
-        // 0.6.0 names the `.cdr` format version honestly ("0.1 (2026.0)" read like CorelDRAW's)
+        // 0.6.0 names the `.cdr` format version honestly ("0.1 (2026.0)" read like another program's)
         if !FILE_VERSIONS.contains(&self.default_version.as_str()) {
             self.default_version = FILE_VERSIONS[0].into();
         }

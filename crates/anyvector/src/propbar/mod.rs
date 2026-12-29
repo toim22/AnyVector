@@ -140,109 +140,109 @@ fn bar_key(prefix: &str) -> Option<u16> {
 pub(crate) fn bar_id(app: &AnyVectorApp) -> &'static str {
     use ToolId::*;
     if !app.has_doc() {
-        return "232a3ed2";
+        return "37154c29";
     }
     let table_cell = app.ts.table_cell.is_some() && selected_kind(app, |k| matches!(k, ObjKind::Table(_)).then_some(())).is_some();
     match app.tool {
         Pick | FreehandPick => selection_bar(app),
-        FreeTransform => "e05e3796",
+        FreeTransform => "45cf4b87",
         // the characters of a text (#187)
-        Shape if first(app, |o| matches!(o.kind, ObjKind::Text(_))) == Some(true) => "bc2fe774",
-        Shape => "2acb551e",
-        Smooth => "83b47e8a",
-        Smear => "e11b3b11",
-        Twirl => "bee33964",
-        AttractRepel => "9d88aeb5",
-        Smudge => "b3e80658",
-        Roughen => "bf1d7dcd",
-        Crop => "2b40f132",
-        Knife => "c44787ac",
-        VirtualDelete => "729d6113",
-        Eraser => "dc647760",
-        Zoom | Pan => "4f637ea3",
-        Freehand | Bezier | BSpline => "d8e78151",
-        TwoPointLine => "4d6bd188",
-        Pen => "3eca4d09",
-        Polyline => "450ce33d",
-        ThreePointCurve => "26b3cd0f",
-        PainterlyBrush => "f49ca8d5",
+        Shape if first(app, |o| matches!(o.kind, ObjKind::Text(_))) == Some(true) => "dc7a02b5",
+        Shape => "a60cde75",
+        Smooth => "5b2b6d81",
+        Smear => "2e90b4ff",
+        Twirl => "ba03b286",
+        AttractRepel => "4c693f0f",
+        Smudge => "de997534",
+        Roughen => "97b1d9f8",
+        Crop => "2becd495",
+        Knife => "e3d86262",
+        VirtualDelete => "26c669cc",
+        Eraser => "c43f854e",
+        Zoom | Pan => "35ce53f8",
+        Freehand | Bezier | BSpline => "ae7b14d0",
+        TwoPointLine => "24707b5a",
+        Pen => "8ce11856",
+        Polyline => "26ffedf8",
+        ThreePointCurve => "a37eee0f",
+        PainterlyBrush => "ae79ddb5",
         ArtisticMedia => match app.ts.media_kind {
-            3 => "104c5566",
-            4 => "e934d52a",
-            _ => "8fc0b9c2",
+            3 => "4af254ab",
+            4 => "978402b2",
+            _ => "35490528",
         },
-        LiveSketch => "8200a31a",
-        SmartDrawing => "5415c496",
-        Rectangle => "b5286ff5",
-        Rect3 => "2f924263",
-        Ellipse => "1fa965b7",
-        Ellipse3 => "1927dac7",
-        Polygon => "61ccb32d",
-        Star => "93e04431",
-        Spiral => "ef9f9c87",
-        CommonShapes => "bd10d1b3",
-        GraphPaper => "7b31a57f",
-        Text => "6118b138",
-        Table if table_cell => "bde2df13",
-        Table => "390243ba",
-        ParallelDim | HvDim | AngularDim => "47015b40",
-        SegmentDim => "b1ae77c4",
-        Callout => "820aed33",
-        StraightConnector | RightAngleConnector | RoundedConnector => "70618151",
-        EditAnchor => "290f6196",
-        DropShadow => "edcfb996",
-        InnerShadow => "f9711864",
-        Contour => "d2ef66d1",
-        Blend => "d16cdcfb",
+        LiveSketch => "1eda10c5",
+        SmartDrawing => "c412e73a",
+        Rectangle => "d9e4196f",
+        Rect3 => "d0699a47",
+        Ellipse => "3005aa8a",
+        Ellipse3 => "95351b51",
+        Polygon => "4cded21b",
+        Star => "09d23f50",
+        Spiral => "ac76db30",
+        CommonShapes => "3e1444d6",
+        GraphPaper => "e47f0af7",
+        Text => "f24c2953",
+        Table if table_cell => "986c647a",
+        Table => "d611a343",
+        ParallelDim | HvDim | AngularDim => "4c4335e0",
+        SegmentDim => "ed5f221b",
+        Callout => "d32b6153",
+        StraightConnector | RightAngleConnector | RoundedConnector => "7e0bb6a6",
+        EditAnchor => "2647c990",
+        DropShadow => "1d888697",
+        InnerShadow => "e100e6ef",
+        Contour => "b59b5b2f",
+        Blend => "099f6ce4",
         Distort => match distort_kind(app) {
-            DistortKind::PushPull => "9f3f2abf",
-            DistortKind::Zipper => "d456c1b1",
-            DistortKind::Twister => "d569238c",
+            DistortKind::PushPull => "0f87b7d6",
+            DistortKind::Zipper => "895773d7",
+            DistortKind::Twister => "04c0bf3d",
         },
-        Envelope => "b76f232e",
-        Extrude => "b9c86a57",
-        BlockShadow => "aa88b391",
+        Envelope => "bb7b96cc",
+        Extrude => "a0342eea",
+        BlockShadow => "b7a88a2a",
         Transparency => match first(app, |o| o.style.transparency.clone()) {
-            Some(vector_core::Transparency::Uniform(_)) => "5ad90a83",
-            Some(vector_core::Transparency::Gradient(_)) => "c4ec19af",
-            _ => "1b9d2d53",
+            Some(vector_core::Transparency::Uniform(_)) => "59ed1a0a",
+            Some(vector_core::Transparency::Gradient(_)) => "d8bc1a1f",
+            _ => "892dac0d",
         },
-        ColorEyedropper => "7ba65308",
-        AttributesEyedropper => "23f810c3",
+        ColorEyedropper => "540e10c3",
+        AttributesEyedropper => "55032403",
         InteractiveFill => match first_look(app, |o| o.style.fill.clone()) {
-            Some(Fill::Solid(_)) => "0eaa695a",
-            Some(Fill::Gradient(_)) => "7f4de96f",
-            Some(Fill::Pattern(_)) => "83ecaa5f",
-            _ => "00b9d138",
+            Some(Fill::Solid(_)) => "79964b9b",
+            Some(Fill::Gradient(_)) => "f1661626",
+            Some(Fill::Pattern(_)) => "cb1a7d35",
+            _ => "24d856d0",
         },
-        SmartFill => "b07326e8",
-        MeshFill => "211be451",
-        VariableOutline => "c440ff51",
-        Impact => "c783bf62",
+        SmartFill => "2ff9a6a0",
+        MeshFill => "eb849570",
+        VariableOutline => "4dd7611c",
+        Impact => "1d36381a",
     }
 }
 
 /// The transparency type buttons, by `props::transparency_kind`.
-const TRANSPARENCY_KEYS: [&str; 6] = ["3827d44e", "311d886a", "40815553", "b70d6f3d", "ede98884", "79a009ac"];
+const TRANSPARENCY_KEYS: [&str; 6] = ["d893c826", "9cda50b5", "07620550", "f7aacd19", "229ba99a", "f2fe5113"];
 
 /// The Pick tool's bar for the selection.
 fn selection_bar(app: &AnyVectorApp) -> &'static str {
-    let Some(d) = app.doc() else { return "232a3ed2" };
+    let Some(d) = app.doc() else { return "37154c29" };
     match d.selection.len() {
         0 if !crate::guides::selected(d).is_empty() => return guide::BAR,
-        0 => return "232a3ed2",
+        0 => return "37154c29",
         1 => {}
-        _ => return "4568875c",
+        _ => return "29fb79fd",
     }
     // the shadow clicked shows its own bar (#106)
     if let Some(part) = shadow_clicked(app) {
         return match part {
-            ShadowPart::Drop => "edcfb996",
-            ShadowPart::Inner => "f9711864",
-            ShadowPart::Block => "aa88b391",
+            ShadowPart::Drop => "1d888697",
+            ShadowPart::Inner => "e100e6ef",
+            ShadowPart::Block => "b7a88a2a",
         };
     }
-    d.doc.find(d.selection[0]).map(|o| object_bar(app, o)).unwrap_or("232a3ed2")
+    d.doc.find(d.selection[0]).map(|o| object_bar(app, o)).unwrap_or("37154c29")
 }
 
 /// The shadow of the selected object clicked with the Pick tool (#106).
@@ -257,23 +257,23 @@ fn inner_shadow_bar(app: &AnyVectorApp) -> bool {
 
 fn object_bar(app: &AnyVectorApp, o: &Object) -> &'static str {
     match &o.kind {
-        ObjKind::Rect(_) => "b5286ff5",
-        ObjKind::Ellipse(_) => "1fa965b7",
-        ObjKind::Polygon(p) if p.kind == PolygonKind::Polygon => "61ccb32d",
-        ObjKind::Polygon(_) => "93e04431",
-        ObjKind::Path(_) | ObjKind::Spiral(_) => "d8e78151",
-        ObjKind::Text(t) if t.on_path.is_some() => "a2bbfc75",
-        ObjKind::Text(_) => "6118b138",
-        ObjKind::Image(_) => "188ce420",
-        ObjKind::Group(_) | ObjKind::Blend(_) => "003886b3",
+        ObjKind::Rect(_) => "d9e4196f",
+        ObjKind::Ellipse(_) => "3005aa8a",
+        ObjKind::Polygon(p) if p.kind == PolygonKind::Polygon => "4cded21b",
+        ObjKind::Polygon(_) => "09d23f50",
+        ObjKind::Path(_) | ObjKind::Spiral(_) => "ae7b14d0",
+        ObjKind::Text(t) if t.on_path.is_some() => "39f2f2a5",
+        ObjKind::Text(_) => "f24c2953",
+        ObjKind::Image(_) => "8669c5d6",
+        ObjKind::Group(_) | ObjKind::Blend(_) => "ec558773",
         // a PowerClip shows the bar of its frame
         ObjKind::PowerClip { frame, .. } => object_bar(app, frame),
-        ObjKind::Table(_) if app.tool == ToolId::Table && app.ts.table_cell.is_some() => "bde2df13",
-        ObjKind::Table(_) => "390243ba",
-        ObjKind::Symbol(_) => "45ef38f6",
-        ObjKind::Dimension(dd) if dd.kind == vector_core::object::DimensionKind::Callout => "820aed33",
-        ObjKind::Dimension(_) => "47015b40",
-        ObjKind::Connector(_) => "05586960",
+        ObjKind::Table(_) if app.tool == ToolId::Table && app.ts.table_cell.is_some() => "986c647a",
+        ObjKind::Table(_) => "d611a343",
+        ObjKind::Symbol(_) => "243e031e",
+        ObjKind::Dimension(dd) if dd.kind == vector_core::object::DimensionKind::Callout => "d32b6153",
+        ObjKind::Dimension(_) => "4c4335e0",
+        ObjKind::Connector(_) => "4eee830c",
     }
 }
 
@@ -299,7 +299,7 @@ pub fn property_bar(app: &mut AnyVectorApp, ui: &mut Ui) {
 }
 
 /// The bar with the shaping buttons (Multiple Objects).
-pub const SHAPING_BAR: &str = "4568875c";
+pub const SHAPING_BAR: &str = "29fb79fd";
 
 /// The shaping toggles next to Weld, Trim, Intersect…: keep the source objects, keep the target's
 /// original (#118). They set `ToolState::leave_source` / `leave_target`, which Trim and Intersect
@@ -385,29 +385,29 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
     }
     match k.as_str() {
         // the page (No Selection)
-        "c2fa4323" => paper(app, ui, it),
-        "f8b0a4f2" => page_size(app, ui, it),
-        "ab655c9e" => units(app, ui, it),
-        "a49dc96d" => nudge(app, ui, it),
-        "fd116738" => duplicate_distance(app, ui, it),
+        "a77118fb" => paper(app, ui, it),
+        "cfe3dbfc" => page_size(app, ui, it),
+        "d9965251" => units(app, ui, it),
+        "2633bab3" => nudge(app, ui, it),
+        "3024358d" => duplicate_distance(app, ui, it),
         // transformations
-        "3148e122" => {
+        "7a57c2eb" => {
             let on = app.has_selection();
             if let Some(o) = fields::anchors(ui, on.then_some(app.dockers.ui.t_anchor as u8), on, &tip(it)) {
                 app.dockers.ui.t_anchor = o as usize;
             }
         }
-        "a41164ff" => position(app, ui, it),
-        "325d7c86" => size(app, ui, it),
-        "42bef211" => scale(app, ui, it),
-        "8723ad52" => angle(app, ui, it),
-        "8137d409" | "03ba0025" => crop_marquee(app, ui, it, k == "8137d409"),
+        "11b20fe0" => position(app, ui, it),
+        "12f344a5" => size(app, ui, it),
+        "7906cec0" => scale(app, ui, it),
+        "85a0d42d" => angle(app, ui, it),
+        "691242ef" | "f3576694" => crop_marquee(app, ui, it, k == "691242ef"),
         // outline
-        "97e5c8b9" | "8340f20d" => outline_width(app, ui, it),
-        "6bd00383" => outline_style(app, ui, it),
-        "76dd9e0c" | "40cc3adc" => arrowhead(app, ui, it, k == "76dd9e0c"),
+        "b362aad5" | "e0820a74" => outline_width(app, ui, it),
+        "3118c22d" => outline_style(app, ui, it),
+        "86d3f12f" | "a35a586e" => arrowhead(app, ui, it, k == "86d3f12f"),
         // Internet toolbar: Active Rollover State
-        "bc13bc0e" => {
+        "8fba4fee" => {
             let cur = crate::dialogs::object::active_state(app);
             let names = crate::dialogs::object::ROLLOVER_STATES.map(|s| format!("[{}]", crate::i18n::t(s).to_uppercase()));
             let names = names.each_ref().map(|n| n.as_str());
@@ -424,8 +424,8 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             }
         }
         // Smart Drawing
-        "0f15674a" | "20e29071" => {
-            let recognition = k == "0f15674a";
+        "33289475" | "9a1c56e5" => {
+            let recognition = k == "33289475";
             let names = ["None", "Lowest", "Low", "Medium", "High", "Highest"];
             fields::caption(ui, if recognition { "Shape Recognition Level:" } else { "Smart Smoothing Level:" }, true);
             let cur = if recognition { app.settings.smart_recognition } else { app.settings.smart_smoothing }.min(5) as usize;
@@ -446,26 +446,26 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             }
         }
         // shapes
-        "f7ba8f56" => {
+        "5e0e5efa" => {
             fields::combo(app, ui, Lead::None, "Rectangular", (96.0, &["Rectangular"]), false, &tip(it), |_, _| {});
         }
-        "11a5ff09" | "4c1b898d" => corner_radius(app, ui, it, k == "11a5ff09"),
-        "ef600b16" => ellipse_angles(app, ui, it),
-        "abbe0d50" | "22d985d0" => polygon_value(app, ui, it, k == "abbe0d50"),
-        "a05699ce" => {
+        "8aad5d4a" | "c4f0f40c" => corner_radius(app, ui, it, k == "8aad5d4a"),
+        "a696df95" => ellipse_angles(app, ui, it),
+        "85bf6fb6" | "5aac1719" => polygon_value(app, ui, it, k == "85bf6fb6"),
+        "831ea8c9" => {
             let mut v = app.settings.spiral_revs as f64;
             if let Some(n) = fields::spin(app, ui, pid(ui, &k), lead(it), Some(v), Fmt::Num(0, ""), 44.0, "", true, &tip(it)) {
                 v = n.clamp(1.0, 100.0);
                 app.settings.spiral_revs = v as u32;
             }
         }
-        "e37e909f" => {
+        "c8ab4fb3" => {
             let on = app.settings.spiral_log;
             if let Some(v) = fields::slider(app, ui, pid(ui, &k), lead(it), Some(app.settings.spiral_expansion), 1.0..=100.0, Fmt::Num(0, ""), 36.0, on, &tip(it)) {
                 app.settings.spiral_expansion = v.clamp(1.0, 100.0);
             }
         }
-        "5264e150" => {
+        "13cc29e3" => {
             let r = fields::stacked(app, ui, pid(ui, &k), [lead(it), lead(it)], [Some(app.settings.graph_cols as f64), Some(app.settings.graph_rows as f64)], Fmt::Num(0, ""), 48.0, "", false, true, true, &tip(it));
             if let Some(v) = r[0] {
                 app.settings.graph_cols = v.clamp(1.0, 99.0) as u32;
@@ -474,8 +474,8 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
                 app.settings.graph_rows = v.clamp(1.0, 99.0) as u32;
             }
         }
-        "baecf0e4" => table_size(app, ui, it),
-        "18db85a5" => {
+        "9d7ef4ef" => table_size(app, ui, it),
+        "6894cccb" => {
             let names = crate::tools::COMMON_SHAPES;
             let cur = app.ts.common_shape.min(names.len() - 1);
             let mut pick = None;
@@ -491,18 +491,18 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             }
         }
         // drawing
-        "4c28b6fb" | "81f3fc56" | "99c95fa0" => {
+        "b79b4292" | "f645b4fd" | "53b29f01" => {
             if let Some(v) = fields::slider(app, ui, pid(ui, &k), lead(it), Some(app.settings.freehand_smoothing), 0.0..=100.0, Fmt::Num(0, ""), 40.0, true, &tip(it)) {
                 app.settings.freehand_smoothing = v.clamp(0.0, 100.0);
             }
         }
-        "b90b5211" | "dd1e9a96" => {
+        "9b6a9c5f" | "e0446156" => {
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), Some(app.ts.media_width), f, 64.0, "", true, &tip(it)) {
                 app.ts.media_width = v.max(0.1);
             }
         }
-        "1cb31cca" => {
+        "70b3003a" => {
             let names = ["Taper", "Taper end", "Taper start"];
             let cur = app.ts.media_kind.min(2);
             let mut pick = None;
@@ -518,34 +518,34 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             }
         }
         // brushes and the eraser
-        "1cedaa4d" | "45f60795" | "5dbd9843" => {
+        "1f0ac73a" | "1d69f9cd" | "0a824e82" => {
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), Some(app.ts.brush_size), f, 64.0, "", true, &tip(it)) {
                 app.ts.brush_size = v.max(0.5);
             }
         }
-        "9fbdb66b" | "ac94dcfd" | "0d122216" => {
+        "06c98f18" | "d811d127" | "d0b65c25" => {
             if let Some(v) = fields::slider(app, ui, pid(ui, &k), lead(it), Some(app.ts.brush_strength), 1.0..=100.0, Fmt::Num(0, ""), 40.0, true, &tip(it)) {
                 app.ts.brush_strength = v.clamp(1.0, 100.0);
             }
         }
-        "9b07b079" => {
+        "e4c8b019" => {
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), Some(app.settings.eraser_thickness), f, 64.0, "", true, &tip(it)) {
                 app.settings.eraser_thickness = v.max(0.1);
             }
         }
         // the value of dimensions
-        "586a5b77" | "4ecf9fb2" if dimension_font::on_bar() => dimension_font::field(app, ui, it, k == "4ecf9fb2"),
+        "89edd6b0" | "a7f48418" if dimension_font::on_bar() => dimension_font::field(app, ui, it, k == "a7f48418"),
         // text
-        "586a5b77" => text::font_list(app, ui, Lead::None, 170.0, &tip(it)),
-        "4ecf9fb2" => text::font_size(app, ui, Lead::None, &tip(it)),
-        "6c424d40" | "12c95c15" | "4ac1bf22" => text::character_place(app, ui, pid(ui, &k), &k, lead(it), &tip(it)),
+        "89edd6b0" => text::font_list(app, ui, Lead::None, 170.0, &tip(it)),
+        "a7f48418" => text::font_size(app, ui, Lead::None, &tip(it)),
+        "dabca258" | "91a24588" | "cb99803e" => text::character_place(app, ui, pid(ui, &k), &k, lead(it), &tip(it)),
         // dimensions
-        "f7a6809b" | "6d34d885" | "d131a8b8" => dimension_list(app, ui, it, &k),
-        "7385bb6e" | "ce2dd235" => dimension_text(app, ui, it, k == "7385bb6e"),
+        "0a3938f2" | "1a41ec03" | "bd3156f9" => dimension_list(app, ui, it, &k),
+        "3edebd61" | "652585b5" => dimension_text(app, ui, it, k == "3edebd61"),
         // connectors
-        "25f235bf" => {
+        "efc1c5cc" => {
             let r = selected_kind(app, |k| if let ObjKind::Connector(c) = k { Some(c.corner_radius) } else { None });
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), Some(r.unwrap_or(0.0)), f, 64.0, "", r.is_some(), &tip(it)) {
@@ -557,28 +557,28 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) -> bool {
             }
         }
         // effects
-        "b9180b11" | "50947468" | "c6e4e963" | "bf98d85a" => shadow(app, ui, it, &k),
-        "fbe66f8d" | "d7f2a0b0" | "df167d6c" | "8ea8f115" => contour(app, ui, it, &k),
-        "a869281c" | "f46d4cfe" => blend(app, ui, it, &k),
-        "03c0c841" | "28f1dce2" | "fca9d3fd" | "d09509c4" | "474fcebf" => distort(app, ui, it, &k),
-        "bb7f7a77" => {
+        "1270e979" | "73174de0" | "7537dc24" | "c3611256" => shadow(app, ui, it, &k),
+        "85fad016" | "7472cea7" | "f1b948b0" | "05acf020" => contour(app, ui, it, &k),
+        "db02b5a3" | "3df52265" => blend(app, ui, it, &k),
+        "b97252b3" | "51627b04" | "96d52fa3" | "4d02dd1b" | "19b0ee6a" => distort(app, ui, it, &k),
+        "b73d0402" => {
             // (a parallel extrusion has none)
             let depth = first(app, |o| o.effects.extrude.as_ref().and_then(|e| e.percent())).flatten();
             if let Some(v) = fields::spin(app, ui, pid(ui, &k), lead(it), depth, Fmt::Num(0, ""), 44.0, "", depth.is_some(), &tip(it)) {
                 edit_sel(app, "Extrude", |o| vector_core::extrude::edit(o, |e, bb| e.set_percent(bb, v)));
             }
         }
-        "8fb33834" | "4239c3f3" | "e3e40f28" => block_shadow(app, ui, it, &k),
-        "2fbb3a5c" => merge_mode(app, ui, it),
-        "f8e3d90b" => {
+        "a3015adc" | "8254eb52" | "82ea8688" => block_shadow(app, ui, it, &k),
+        "f09a9a81" => merge_mode(app, ui, it),
+        "827abc8a" => {
             let t = first(app, |o| if let Transparency::Uniform(t) = o.style.transparency { Some(t) } else { None }).flatten();
             if let Some(v) = fields::slider(app, ui, pid(ui, &k), lead(it), t, 0.0..=100.0, Fmt::Num(0, ""), 40.0, t.is_some(), &tip(it)) {
                 let v = v.clamp(0.0, 100.0);
                 edit_sel(app, "Transparency", |o| o.style.transparency = Transparency::Uniform(v));
             }
         }
-        "815f5d95" | "73149189" | "b54b6289" => fill_color(app, ui, it, &k),
-        "5627125d" => {
+        "831a937a" | "604472db" | "afc33525" => fill_color(app, ui, it, &k),
+        "c62ed2db" => {
             let r = fields::stacked(app, ui, pid(ui, &k), [lead(it), lead(it)], [Some(app.settings.mesh_cols as f64), Some(app.settings.mesh_rows as f64)], Fmt::Num(0, ""), 44.0, "", false, true, true, &tip(it));
             if let Some(v) = r[0] {
                 app.settings.mesh_cols = v.clamp(1.0, 20.0) as u32;
@@ -1138,7 +1138,7 @@ fn dimension_list(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let doc = app.has_doc();
     match k {
         // style
-        "f7a6809b" => {
+        "0a3938f2" => {
             let names = ["Decimal", "Fractional", "US Engineering", "US Architectural"];
             let cur = (app.settings.dim_style as usize).min(names.len() - 1);
             let mut pick = None;
@@ -1154,7 +1154,7 @@ fn dimension_list(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
             }
         }
         // precision
-        "6d34d885" => {
+        "1a41ec03" => {
             let cur = dim.as_ref().map(|d| d.precision).unwrap_or(app.settings.dim_precision as usize).min(6);
             let show = |p: usize| if p == 0 { "0".to_string() } else { format!("0.{}", "0".repeat(p)) };
             let mut pick = None;
@@ -1232,7 +1232,7 @@ fn shadow(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let inner = inner_shadow_bar(app);
     let cur = first(app, |o| if inner { o.effects.inner_shadow.clone() } else { o.effects.drop_shadow.clone() }).flatten();
     // with the shadow tool, the fields also give a selected object without a shadow the default
-    // one with the value set (as in CorelDRAW; issue 107)
+    // one with the value set (issue 107)
     let on = cur.is_some() || (matches!(app.tool, ToolId::DropShadow | ToolId::InnerShadow) && app.has_selection());
     let s = cur.clone().unwrap_or_else(|| crate::tools::default_shadow(inner));
     let shown = |v: f64| on.then_some(v);
@@ -1240,14 +1240,14 @@ fn shadow(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     // the one value that changed, set on the shadow of each selected object
     let mut set: Option<Box<dyn Fn(&mut DropShadow)>> = None;
     match k {
-        "b9180b11" => {
+        "1270e979" => {
             if let Some(c) = fields::color_combo(ui, id, Some(s.color), 52.0, on, &tip(it)) {
                 let c = c.unwrap_or(Color::BLACK);
                 set = Some(Box::new(move |s| s.color = c));
             }
         }
-        "50947468" | "c6e4e963" => {
-            let opacity = k == "50947468";
+        "73174de0" | "7537dc24" => {
+            let opacity = k == "73174de0";
             let v = if opacity { s.opacity } else { s.feather };
             if let Some(v) = fields::slider(app, ui, id, lead(it), shown(v), 0.0..=100.0, Fmt::Num(0, ""), 36.0, on, &tip(it)) {
                 let v = v.clamp(0.0, 100.0);
@@ -1278,21 +1278,21 @@ fn contour(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let c = crate::contour::shown(app);
     let id = pid(ui, k);
     match k {
-        "fbe66f8d" => {
+        "85fad016" => {
             // to the center there are as many as fit
             let on = on && c.dir != ContourDir::ToCenter;
             if let Some(v) = fields::spin(app, ui, id, lead(it), on.then_some(c.steps as f64), Fmt::Num(0, ""), 44.0, "", on, &tip(it)) {
                 crate::contour::edit(app, |c| c.steps = v.clamp(1.0, 999.0) as u32);
             }
         }
-        "d7f2a0b0" => {
+        "7472cea7" => {
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, id, lead(it), on.then_some(c.offset), f, 64.0, "", on, &tip(it)) {
                 crate::contour::edit(app, |c| c.offset = v.max(0.01));
             }
         }
         _ => {
-            let outline = k == "df167d6c";
+            let outline = k == "f1b948b0";
             let col = if outline { c.end_outline } else { c.end_fill };
             if let Some(n) = fields::color_combo(ui, id, Some(col), 44.0, on, &tip(it)) {
                 let n = n.unwrap_or(Color::WHITE);
@@ -1309,7 +1309,7 @@ fn blend(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     // a blend along a path with a fixed spacing shows the spacing (#145)
     let spacing = target.as_ref().filter(|b| b.path.is_some()).and_then(|b| b.spacing);
     let id = pid(ui, k);
-    if k == "a869281c" {
+    if k == "db02b5a3" {
         if let Some(s) = spacing {
             let f = len(app);
             let r = fields::stacked(app, ui, id.with("spacing"), [Lead::None, Lead::None], [Some(s), None], f, 64.0, "", false, true, true, &tip(it));
@@ -1346,20 +1346,20 @@ fn distort(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let id = pid(ui, k);
     let mut ch = false;
     match k {
-        "03c0c841" | "28f1dce2" => {
+        "b97252b3" | "51627b04" => {
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(d.amount), Fmt::Num(0, ""), 48.0, "", on, &tip(it)) {
                 d.amount = v.clamp(-200.0, 200.0);
                 ch = true;
             }
         }
-        "fca9d3fd" => {
+        "96d52fa3" => {
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(d.frequency), Fmt::Num(0, ""), 44.0, "", on, &tip(it)) {
                 d.frequency = v.clamp(0.0, 100.0);
                 ch = true;
             }
         }
         // Twister: whole turns, and the degrees beyond them
-        "d09509c4" => {
+        "4d02dd1b" => {
             let turns = (d.amount / 360.0).trunc();
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(turns), Fmt::Num(0, ""), 44.0, "", on, &tip(it)) {
                 d.amount = v.clamp(0.0, 9.0) * 360.0 + d.amount % 360.0;
@@ -1386,7 +1386,7 @@ fn block_shadow(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let mut s = cur.clone().unwrap_or(vector_core::object::BlockShadow { offset: Vec2::new(8.0, 8.0), color: Color::BLACK, ..Default::default() });
     let mut ch = false;
     match k {
-        "8fb33834" => {
+        "a3015adc" => {
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, id, lead(it), cur.as_ref().map(|s| s.offset.hypot()), f, 64.0, "", on, &tip(it)) {
                 let a = s.offset.y.atan2(s.offset.x);
@@ -1394,7 +1394,7 @@ fn block_shadow(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
                 ch = true;
             }
         }
-        "4239c3f3" => {
+        "8254eb52" => {
             let deg = cur.as_ref().map(|s| (-s.offset.y).atan2(s.offset.x).to_degrees().rem_euclid(360.0));
             if let Some(v) = fields::spin(app, ui, id, lead(it), deg, Fmt::Num(1, ""), 52.0, "°", on, &tip(it)) {
                 let l = s.offset.hypot();
@@ -1434,13 +1434,13 @@ fn fill_color(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let fill = first_look(app, |o| o.style.fill.clone());
     let id = pid(ui, k);
     match (k, fill) {
-        ("815f5d95", Some(Fill::Solid(c))) => {
+        ("831a937a", Some(Fill::Solid(c))) => {
             if let Some(n) = fields::color_combo(ui, id, Some(c), 52.0, true, &tip(it)) {
                 edit_look(app, "Fill", |o| o.style.fill = n.map(Fill::Solid).unwrap_or(Fill::None));
             }
         }
-        ("73149189" | "b54b6289", Some(Fill::Pattern(p))) => {
-            let front = k == "73149189";
+        ("604472db" | "afc33525", Some(Fill::Pattern(p))) => {
+            let front = k == "604472db";
             if let Some(Some(n)) = fields::color_combo(ui, id, Some(if front { p.fg } else { p.bg }), 52.0, true, &tip(it)) {
                 edit_look(app, "Pattern Fill", |o| {
                     if let Fill::Pattern(p) = &mut o.style.fill {
@@ -1462,43 +1462,43 @@ fn fill_color(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
 /// The property bar buttons AnyVector handles here (first 8 characters of the id).
 pub const OPTIONS: &[&str] = &[
     // page: portrait, landscape, default page, current page, treat all objects as filled
-    "c5aee741", "e4dbd507", "d02a1f91", "bf372cd8", "b73ed810",
+    "8159bb48", "e76c3a1c", "33c4a789", "c1128914", "dcbb66ab",
     // proportional ratio
-    "d289f32b",
+    "1640f09b",
     // rectangle corners, edit corners together, relative corner scaling
-    "309de8f6", "aa9fa00c", "761d1d48", "5751ac7e", "4da51d58",
+    "2f802d82", "46446c9c", "13e50044", "798b8f37", "335cab9b",
     // ellipse, pie, arc; direction
-    "cb723c0a", "24277e3d", "887a0e45", "e8cd9024",
+    "0d9acf78", "235f364b", "704e21a9", "6cc87b68",
     // star, complex star
-    "7624b595", "3e9b0e34",
+    "bedd68a9", "aa2c8eae",
     // symmetrical and logarithmic spiral
-    "a3fd875a", "22050ef9",
+    "1c2aad38", "90e18478",
     // eraser: round and square nib, auto-reduce
-    "737e797f", "4fd43612", "8fff3439",
+    "1df40076", "0bea0785", "61e65694",
     // text: bold, italic, underline; alignment
-    "bbf8b8dd", "a2e29751", "4e23866f", "6fca7424", "808ee536", "b8f147f2", "40a3ad42", "eed5a12c", "4edf17b6",
+    "aaadd8e1", "df7677a7", "e4d83867", "d4dc832c", "2c10ec69", "de244327", "0147e61e", "8f162be9", "1b4abec0",
     // characters: superscript, subscript, small capitals, all capitals
-    "4a39f90c", "fac40038", "fb439ed7", "4e8f6778",
+    "a1b86e0a", "36b648fc", "b47b5c53", "f4108a88",
     // connector kinds
-    "07d6737c", "52514481", "e305fd14",
+    "e697a562", "7eb9a5bb", "af192475",
     // drop and inner shadow; clear shadow
-    "e8ef757d", "08f5977a", "bacce2d7",
+    "c62bd450", "050f53bc", "0108c5d4",
     // contour: to center, inside, outside; clear contour; corners; colors
-    "e9c835fd", "fb15a6d6", "c746acef", "60382072", "f7ab2ae8", "4a1ca155", "bf4b403b", "a363314b", "244ade21", "662a3127",
+    "a3faa2a6", "51fd1562", "6675f5ea", "4faa58b7", "a0c2c785", "856cabc6", "209a5cf6", "5c93d828", "6961623a", "ec506fb7",
     // blend: steps, spacing; clear blend
-    "5cefe9f1", "46327bd4", "f1eb59d2",
+    "b35bf639", "31960f57", "b809cd73",
     // distortion: push and pull, zipper, twister; clear distortion
-    "5cc921c9", "de74addf", "7e6c8fad", "e3a841f7",
+    "586a9acc", "89f2fada", "e38e0085", "f6ef1a5c",
     // clear envelope, clear extrude, clear block shadow, clear mesh
-    "ace700df", "08a395fc", "53bbc973", "1db49c5e",
+    "62e5f79f", "c7f09eec", "b58e718f", "e2ff8000",
     // transparency types
-    "3827d44e", "311d886a", "40815553", "b70d6f3d", "ede98884", "79a009ac", "ab90096d",
+    "d893c826", "9cda50b5", "07620550", "f7aacd19", "229ba99a", "f2fe5113", "f4d383aa",
     // fill types
-    "9818dc53", "6eba3892", "57d25bb7", "d7f3e609", "067ed1ff", "4b50ea12", "d64625f1", "8fbbe9a2", "c4be6b56",
+    "64fcb414", "93bfdde9", "60b16cf3", "1e69f4cb", "16411728", "fa30ea0b", "201de7f9", "7deb84d6", "5027e034",
     // fountain fill types
-    "31a78776", "9189e1d9", "b04466f3", "8cabadd3",
+    "09021e11", "eb93cadd", "55e35fd0", "878d105b",
     // artistic media: preset, brush, sprayer, calligraphic, expression
-    "aebd9625", "f7db3861", "caf8cf4f", "6a38bf24", "e8aed305",
+    "fc6d77f3", "2bd09742", "82a7fea0", "6232d051", "c4c108ec",
 ];
 
 /// Whether this id is one of [`OPTIONS`].
@@ -1519,61 +1519,61 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
     let sel = app.has_selection();
     let s = &app.settings;
     Some(match key {
-        "c5aee741" | "e4dbd507" => {
+        "8159bb48" | "e76c3a1c" => {
             let land = page_wh(app).is_some_and(|(w, h)| w > h);
-            (doc, doc && land == (key == "e4dbd507"))
+            (doc, doc && land == (key == "e76c3a1c"))
         }
-        "d02a1f91" | "bf372cd8" => {
+        "33c4a789" | "c1128914" => {
             let all = app.doc().map(|d| d.doc.settings.apply_to_all_pages).unwrap_or(true);
-            (doc, doc && all == (key == "d02a1f91"))
+            (doc, doc && all == (key == "33c4a789"))
         }
-        "b73ed810" => (true, s.treat_as_filled),
-        "d289f32b" => (sel, app.ts.lock_ratio),
-        "309de8f6" | "aa9fa00c" | "761d1d48" => {
+        "dcbb66ab" => (true, s.treat_as_filled),
+        "1640f09b" => (sel, app.ts.lock_ratio),
+        "2f802d82" | "46446c9c" | "13e50044" => {
             let want = match key {
-                "309de8f6" => CornerType::Round,
-                "aa9fa00c" => CornerType::Scallop,
+                "2f802d82" => CornerType::Round,
+                "46446c9c" => CornerType::Scallop,
                 _ => CornerType::Chamfer,
             };
             (doc, corners(app).0 == want)
         }
-        "5751ac7e" => (doc, app.ts.lock_corners),
-        "4da51d58" => (doc, s.rect_scale_corners),
-        "cb723c0a" | "24277e3d" | "887a0e45" => {
+        "798b8f37" => (doc, app.ts.lock_corners),
+        "335cab9b" => (doc, s.rect_scale_corners),
+        "0d9acf78" | "235f364b" | "704e21a9" => {
             let want = match key {
-                "cb723c0a" => EllipseKind::Ellipse,
-                "24277e3d" => EllipseKind::Pie,
+                "0d9acf78" => EllipseKind::Ellipse,
+                "235f364b" => EllipseKind::Pie,
                 _ => EllipseKind::Arc,
             };
             (doc, ellipse_now(app).0 == want)
         }
-        "e8cd9024" => (doc && ellipse_now(app).0 != EllipseKind::Ellipse, s.ellipse_clockwise),
-        "7624b595" | "3e9b0e34" => tool_or_sel(polygon_now(app).0, if key == "7624b595" { PolygonKind::Star } else { PolygonKind::ComplexStar }),
-        "a3fd875a" | "22050ef9" => (doc, s.spiral_log == (key == "22050ef9")),
+        "6cc87b68" => (doc && ellipse_now(app).0 != EllipseKind::Ellipse, s.ellipse_clockwise),
+        "bedd68a9" | "aa2c8eae" => tool_or_sel(polygon_now(app).0, if key == "bedd68a9" { PolygonKind::Star } else { PolygonKind::ComplexStar }),
+        "1c2aad38" | "90e18478" => (doc, s.spiral_log == (key == "90e18478")),
         // the eraser has a round nib
-        "737e797f" => (doc, true),
-        "4fd43612" => (false, false),
-        "8fff3439" => (doc, s.eraser_reduce_nodes),
-        "bbf8b8dd" | "a2e29751" | "4e23866f" => {
+        "1df40076" => (doc, true),
+        "0bea0785" => (false, false),
+        "61e65694" => (doc, s.eraser_reduce_nodes),
+        "aaadd8e1" | "df7677a7" | "e4d83867" => {
             let f = text::format(app);
             (doc, match key {
-                "bbf8b8dd" => f.bold,
-                "a2e29751" => f.italic,
+                "aaadd8e1" => f.bold,
+                "df7677a7" => f.italic,
                 _ => f.underline,
             })
         }
-        "4a39f90c" | "fac40038" | "fb439ed7" | "4e8f6778" => {
+        "a1b86e0a" | "36b648fc" | "b47b5c53" | "f4108a88" => {
             let f = text::format(app);
             (doc, match key {
-                "4a39f90c" => text::shifted_up(&f, text::SUPERSCRIPT),
-                "fac40038" => text::shifted_up(&f, text::SUBSCRIPT),
-                "fb439ed7" => f.small_caps && !f.caps,
+                "a1b86e0a" => text::shifted_up(&f, text::SUPERSCRIPT),
+                "36b648fc" => text::shifted_up(&f, text::SUBSCRIPT),
+                "b47b5c53" => f.small_caps && !f.caps,
                 _ => f.caps,
             })
         }
-        "6fca7424" => (false, false),
-        "808ee536" | "b8f147f2" | "40a3ad42" | "eed5a12c" | "4edf17b6" => (doc, Some(text::align(app)) == text_align(key)),
-        "07d6737c" | "52514481" | "e305fd14" => {
+        "d4dc832c" => (false, false),
+        "2c10ec69" | "de244327" | "0147e61e" | "8f162be9" | "1b4abec0" => (doc, Some(text::align(app)) == text_align(key)),
+        "e697a562" | "7eb9a5bb" | "af192475" => {
             let t = connector_tool(key);
             let cur = selected_kind(app, |k| if let ObjKind::Connector(c) = k { Some(c.kind) } else { None });
             let on = match cur {
@@ -1582,78 +1582,78 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
             };
             (doc, on)
         }
-        "e8ef757d" => (doc, app.tool == ToolId::DropShadow || shadow_clicked(app) == Some(ShadowPart::Drop)),
-        "08f5977a" => (doc, inner_shadow_bar(app)),
-        "bacce2d7" => {
+        "c62bd450" => (doc, app.tool == ToolId::DropShadow || shadow_clicked(app) == Some(ShadowPart::Drop)),
+        "050f53bc" => (doc, inner_shadow_bar(app)),
+        "0108c5d4" => {
             let inner = inner_shadow_bar(app);
             (first(app, |o| if inner { o.effects.inner_shadow.is_some() } else { o.effects.drop_shadow.is_some() }).unwrap_or(false), false)
         }
-        "e9c835fd" | "fb15a6d6" | "c746acef" => (doc, doc && crate::contour::shown(app).dir == contour_dir(key)),
-        "60382072" => (crate::contour::of_selection(app).is_some(), false),
-        "f7ab2ae8" | "4a1ca155" | "bf4b403b" => (doc, doc && crate::contour::shown(app).corner == contour_corner(key)),
-        "a363314b" | "244ade21" | "662a3127" => (doc, doc && crate::contour::shown(app).color_dir == contour_colors(key)),
+        "a3faa2a6" | "51fd1562" | "6675f5ea" => (doc, doc && crate::contour::shown(app).dir == contour_dir(key)),
+        "4faa58b7" => (crate::contour::of_selection(app).is_some(), false),
+        "a0c2c785" | "856cabc6" | "209a5cf6" => (doc, doc && crate::contour::shown(app).corner == contour_corner(key)),
+        "5c93d828" | "6961623a" | "ec506fb7" => (doc, doc && crate::contour::shown(app).color_dir == contour_colors(key)),
         // steps or fixed spacing; the spacing is for a blend along a path (#145)
-        "5cefe9f1" | "46327bd4" => match crate::blendpath::target(app) {
-            Some((_, b)) => (key == "5cefe9f1" || b.path.is_some(), (key == "46327bd4") == (b.spacing.is_some() && b.path.is_some())),
-            None => (doc, key == "5cefe9f1"),
+        "b35bf639" | "31960f57" => match crate::blendpath::target(app) {
+            Some((_, b)) => (key == "b35bf639" || b.path.is_some(), (key == "31960f57") == (b.spacing.is_some() && b.path.is_some())),
+            None => (doc, key == "b35bf639"),
         },
-        "f1eb59d2" => (selected_kind(app, |k| matches!(k, ObjKind::Blend(_)).then_some(())).is_some(), false),
-        "5cc921c9" | "de74addf" | "7e6c8fad" => (doc, distort_kind(app) == distort_of(key)),
-        "e3a841f7" => (first(app, |o| o.effects.distort.is_some()).unwrap_or(false), false),
-        "ace700df" => (first(app, |o| o.effects.envelope.is_some()).unwrap_or(false), false),
-        "08a395fc" => (first(app, |o| o.effects.extrude.is_some()).unwrap_or(false), false),
-        "53bbc973" => (first(app, |o| o.effects.block_shadow.is_some()).unwrap_or(false), false),
-        "1db49c5e" => (first_look(app, |o| matches!(o.style.fill, Fill::Mesh(_))).unwrap_or(false), false),
-        "3827d44e" | "311d886a" | "40815553" => {
+        "b809cd73" => (selected_kind(app, |k| matches!(k, ObjKind::Blend(_)).then_some(())).is_some(), false),
+        "586a9acc" | "89f2fada" | "e38e0085" => (doc, distort_kind(app) == distort_of(key)),
+        "f6ef1a5c" => (first(app, |o| o.effects.distort.is_some()).unwrap_or(false), false),
+        "62e5f79f" => (first(app, |o| o.effects.envelope.is_some()).unwrap_or(false), false),
+        "c7f09eec" => (first(app, |o| o.effects.extrude.is_some()).unwrap_or(false), false),
+        "b58e718f" => (first(app, |o| o.effects.block_shadow.is_some()).unwrap_or(false), false),
+        "e2ff8000" => (first_look(app, |o| matches!(o.style.fill, Fill::Mesh(_))).unwrap_or(false), false),
+        "d893c826" | "9cda50b5" | "07620550" => {
             let t = first(app, |o| TRANSPARENCY_KEYS[crate::dockers::props::transparency_kind(&o.style.transparency) as usize]);
             (sel, t == Some(key))
         }
-        "b70d6f3d" | "ede98884" | "79a009ac" => {
+        "f7aacd19" | "229ba99a" | "f2fe5113" => {
             let t = first(app, |o| TRANSPARENCY_KEYS[crate::dockers::props::transparency_kind(&o.style.transparency) as usize]);
             (sel, t == Some(key))
         }
         // texture transparency: not in AnyVector yet
-        "ab90096d" => (false, false),
-        "9818dc53" | "6eba3892" | "57d25bb7" | "d64625f1" => {
+        "f4d383aa" => (false, false),
+        "64fcb414" | "93bfdde9" | "60b16cf3" | "201de7f9" => {
             let f = first_look(app, |o| match o.style.fill {
-                Fill::None => "9818dc53",
-                Fill::Solid(_) => "6eba3892",
-                Fill::Gradient(_) => "57d25bb7",
-                Fill::Pattern(_) => "d64625f1",
+                Fill::None => "64fcb414",
+                Fill::Solid(_) => "93bfdde9",
+                Fill::Gradient(_) => "60b16cf3",
+                Fill::Pattern(_) => "201de7f9",
                 Fill::Mesh(_) => "",
             });
             (sel, f == Some(key))
         }
         // vector, bitmap, hatch, texture and PostScript fills: not in AnyVector yet
-        "d7f3e609" | "067ed1ff" | "4b50ea12" | "8fbbe9a2" | "c4be6b56" => (false, false),
-        "31a78776" | "9189e1d9" | "b04466f3" | "8cabadd3" => {
+        "1e69f4cb" | "16411728" | "fa30ea0b" | "7deb84d6" | "5027e034" => (false, false),
+        "09021e11" | "eb93cadd" | "55e35fd0" | "878d105b" => {
             let g = first_look(app, |o| if let Fill::Gradient(g) = &o.style.fill { Some(g.kind) } else { None }).flatten();
             (g.is_some(), g == Some(gradient_kind(key)))
         }
-        "aebd9625" => (doc, app.ts.media_kind <= 2),
-        "6a38bf24" => (doc, app.ts.media_kind == 3),
-        "e8aed305" => (doc, app.ts.media_kind == 4),
+        "fc6d77f3" => (doc, app.ts.media_kind <= 2),
+        "6232d051" => (doc, app.ts.media_kind == 3),
+        "c4c108ec" => (doc, app.ts.media_kind == 4),
         // brush and sprayer strokes: not in AnyVector yet
-        "f7db3861" | "caf8cf4f" => (false, false),
+        "2bd09742" | "82a7fea0" => (false, false),
         _ => return fountain::option_state(app, key).or_else(|| extra::option_state(app, key)),
     })
 }
 
 fn text_align(key: &str) -> Option<TextAlign> {
     Some(match key {
-        "808ee536" => TextAlign::Left,
-        "b8f147f2" => TextAlign::Center,
-        "40a3ad42" => TextAlign::Right,
-        "eed5a12c" => TextAlign::Justify,
-        "4edf17b6" => TextAlign::ForceJustify,
+        "2c10ec69" => TextAlign::Left,
+        "de244327" => TextAlign::Center,
+        "0147e61e" => TextAlign::Right,
+        "8f162be9" => TextAlign::Justify,
+        "1b4abec0" => TextAlign::ForceJustify,
         _ => return None,
     })
 }
 
 fn connector_tool(key: &str) -> ToolId {
     match key {
-        "52514481" => ToolId::RightAngleConnector,
-        "e305fd14" => ToolId::RoundedConnector,
+        "7eb9a5bb" => ToolId::RightAngleConnector,
+        "af192475" => ToolId::RoundedConnector,
         _ => ToolId::StraightConnector,
     }
 }
@@ -1670,8 +1670,8 @@ fn connector_kind(t: ToolId) -> vector_core::object::ConnectorKind {
 /// Contour Corners: mitered, round, bevel.
 fn contour_corner(key: &str) -> u8 {
     match key {
-        "4a1ca155" => 1,
-        "bf4b403b" => 2,
+        "856cabc6" => 1,
+        "209a5cf6" => 2,
         _ => 0,
     }
 }
@@ -1679,33 +1679,33 @@ fn contour_corner(key: &str) -> u8 {
 /// Contour Colors: linear, clockwise, counterclockwise.
 fn contour_colors(key: &str) -> u8 {
     match key {
-        "244ade21" => 1,
-        "662a3127" => 2,
+        "6961623a" => 1,
+        "ec506fb7" => 2,
         _ => 0,
     }
 }
 
 fn contour_dir(key: &str) -> ContourDir {
     match key {
-        "e9c835fd" => ContourDir::ToCenter,
-        "fb15a6d6" => ContourDir::Inside,
+        "a3faa2a6" => ContourDir::ToCenter,
+        "51fd1562" => ContourDir::Inside,
         _ => ContourDir::Outside,
     }
 }
 
 fn distort_of(key: &str) -> DistortKind {
     match key {
-        "de74addf" => DistortKind::Zipper,
-        "7e6c8fad" => DistortKind::Twister,
+        "89f2fada" => DistortKind::Zipper,
+        "e38e0085" => DistortKind::Twister,
         _ => DistortKind::PushPull,
     }
 }
 
 fn gradient_kind(key: &str) -> GradientKind {
     match key {
-        "9189e1d9" => GradientKind::Elliptical,
-        "b04466f3" => GradientKind::Conical,
-        "8cabadd3" => GradientKind::Rectangular,
+        "eb93cadd" => GradientKind::Elliptical,
+        "55e35fd0" => GradientKind::Conical,
+        "878d105b" => GradientKind::Rectangular,
         _ => GradientKind::Linear,
     }
 }
@@ -1717,70 +1717,70 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
     }
     match key {
         _ if crate::guides::handles_key(key) => crate::guides::press_option(app, key),
-        "c5aee741" => app.run(Cmd::Landscape(false)),
-        "e4dbd507" => app.run(Cmd::Landscape(true)),
-        "d02a1f91" | "bf372cd8" => {
+        "8159bb48" => app.run(Cmd::Landscape(false)),
+        "e76c3a1c" => app.run(Cmd::Landscape(true)),
+        "33c4a789" | "c1128914" => {
             if let Some(d) = app.doc_mut() {
-                d.doc.settings.apply_to_all_pages = key == "d02a1f91";
+                d.doc.settings.apply_to_all_pages = key == "33c4a789";
             }
         }
-        "b73ed810" => app.settings.treat_as_filled = !app.settings.treat_as_filled,
-        "d289f32b" => app.ts.lock_ratio = !app.ts.lock_ratio,
-        "309de8f6" | "aa9fa00c" | "761d1d48" => {
+        "dcbb66ab" => app.settings.treat_as_filled = !app.settings.treat_as_filled,
+        "1640f09b" => app.ts.lock_ratio = !app.ts.lock_ratio,
+        "2f802d82" | "46446c9c" | "13e50044" => {
             let (_, radii, _) = corners(app);
             let c = match key {
-                "309de8f6" => CornerType::Round,
-                "aa9fa00c" => CornerType::Scallop,
+                "2f802d82" => CornerType::Round,
+                "46446c9c" => CornerType::Scallop,
                 _ => CornerType::Chamfer,
             };
             set_corners(app, c, radii);
         }
-        "5751ac7e" => app.ts.lock_corners = !app.ts.lock_corners,
-        "4da51d58" => app.settings.rect_scale_corners = !app.settings.rect_scale_corners,
-        "cb723c0a" | "24277e3d" | "887a0e45" => {
+        "798b8f37" => app.ts.lock_corners = !app.ts.lock_corners,
+        "335cab9b" => app.settings.rect_scale_corners = !app.settings.rect_scale_corners,
+        "0d9acf78" | "235f364b" | "704e21a9" => {
             let (_, s, e, _) = ellipse_now(app);
             let k = match key {
-                "cb723c0a" => EllipseKind::Ellipse,
-                "24277e3d" => EllipseKind::Pie,
+                "0d9acf78" => EllipseKind::Ellipse,
+                "235f364b" => EllipseKind::Pie,
                 _ => EllipseKind::Arc,
             };
             set_ellipse(app, k, s, e);
         }
-        "e8cd9024" => app.settings.ellipse_clockwise = !app.settings.ellipse_clockwise,
-        "7624b595" | "3e9b0e34" => {
+        "6cc87b68" => app.settings.ellipse_clockwise = !app.settings.ellipse_clockwise,
+        "bedd68a9" | "aa2c8eae" => {
             let (_, n, sharp, _) = polygon_now(app);
-            set_polygon(app, if key == "7624b595" { PolygonKind::Star } else { PolygonKind::ComplexStar }, n, sharp);
+            set_polygon(app, if key == "bedd68a9" { PolygonKind::Star } else { PolygonKind::ComplexStar }, n, sharp);
         }
-        "a3fd875a" | "22050ef9" => app.settings.spiral_log = key == "22050ef9",
-        "8fff3439" => app.settings.eraser_reduce_nodes = !app.settings.eraser_reduce_nodes,
-        "bbf8b8dd" => {
+        "1c2aad38" | "90e18478" => app.settings.spiral_log = key == "90e18478",
+        "61e65694" => app.settings.eraser_reduce_nodes = !app.settings.eraser_reduce_nodes,
+        "aaadd8e1" => {
             let v = !text::format(app).bold;
             text::apply(app, "Bold", &move |c| c.bold = v);
         }
-        "a2e29751" => {
+        "df7677a7" => {
             let v = !text::format(app).italic;
             text::apply(app, "Italic", &move |c| c.italic = v);
         }
-        "4e23866f" => {
+        "e4d83867" => {
             let v = !text::format(app).underline;
             text::apply(app, "Underline", &move |c| c.underline = v);
         }
-        "4a39f90c" | "fac40038" => {
-            let share = if key == "4a39f90c" { text::SUPERSCRIPT } else { text::SUBSCRIPT };
+        "a1b86e0a" | "36b648fc" => {
+            let share = if key == "a1b86e0a" { text::SUPERSCRIPT } else { text::SUBSCRIPT };
             let share = if text::shifted_up(&text::format(app), share) { 0.0 } else { share };
             text::apply(app, "Position", &move |c| c.baseline_shift = c.size * share);
         }
-        "fb439ed7" | "4e8f6778" => {
-            let (f, all) = (text::format(app), key == "4e8f6778");
+        "b47b5c53" | "f4108a88" => {
+            let (f, all) = (text::format(app), key == "f4108a88");
             let v = if all { !f.caps } else { f.caps || !f.small_caps };
             text::apply(app, "Caps", &move |c| (c.caps, c.small_caps) = (v && all, v && !all));
         }
-        "808ee536" | "b8f147f2" | "40a3ad42" | "eed5a12c" | "4edf17b6" => {
+        "2c10ec69" | "de244327" | "0147e61e" | "8f162be9" | "1b4abec0" => {
             if let Some(a) = text_align(key) {
                 text::set_align(app, a);
             }
         }
-        "07d6737c" | "52514481" | "e305fd14" => {
+        "e697a562" | "7eb9a5bb" | "af192475" => {
             let t = connector_tool(key);
             let k = connector_kind(t);
             if selected_kind(app, |o| matches!(o, ObjKind::Connector(_)).then_some(())).is_some() {
@@ -1794,9 +1794,9 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 app.set_tool(t);
             }
         }
-        "e8ef757d" => app.set_tool(ToolId::DropShadow),
-        "08f5977a" => app.set_tool(ToolId::InnerShadow),
-        "bacce2d7" => {
+        "c62bd450" => app.set_tool(ToolId::DropShadow),
+        "050f53bc" => app.set_tool(ToolId::InnerShadow),
+        "0108c5d4" => {
             let inner = inner_shadow_bar(app);
             edit_sel(app, "Clear Shadow", |o| {
                 if inner {
@@ -1806,14 +1806,14 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             });
         }
-        "e9c835fd" | "fb15a6d6" | "c746acef" => crate::contour::direct(app, contour_dir(key)),
-        "60382072" => edit_sel(app, "Clear Contour", |o| o.effects.contour = None),
-        "f7ab2ae8" | "4a1ca155" | "bf4b403b" => crate::contour::edit(app, |c| c.corner = contour_corner(key)),
-        "a363314b" | "244ade21" | "662a3127" => crate::contour::edit(app, |c| c.color_dir = contour_colors(key)),
-        "f1eb59d2" => clear_blend(app),
-        "5cefe9f1" | "46327bd4" => {
-            let spacing = crate::blendpath::target(app).and_then(|(_, b)| if key == "46327bd4" { crate::blendpath::spacing_now(&b) } else { None });
-            if (key == "5cefe9f1") != spacing.is_some() {
+        "a3faa2a6" | "51fd1562" | "6675f5ea" => crate::contour::direct(app, contour_dir(key)),
+        "4faa58b7" => edit_sel(app, "Clear Contour", |o| o.effects.contour = None),
+        "a0c2c785" | "856cabc6" | "209a5cf6" => crate::contour::edit(app, |c| c.corner = contour_corner(key)),
+        "5c93d828" | "6961623a" | "ec506fb7" => crate::contour::edit(app, |c| c.color_dir = contour_colors(key)),
+        "b809cd73" => clear_blend(app),
+        "b35bf639" | "31960f57" => {
+            let spacing = crate::blendpath::target(app).and_then(|(_, b)| if key == "31960f57" { crate::blendpath::spacing_now(&b) } else { None });
+            if (key == "b35bf639") != spacing.is_some() {
                 crate::blendpath::edit(app, "Blend", |b| {
                     if spacing.is_none() && b.path.is_some() && b.spacing.is_some() {
                         b.steps = vector_core::blend_path::effective_steps(b).max(1);
@@ -1822,7 +1822,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 });
             }
         }
-        "5cc921c9" | "de74addf" | "7e6c8fad" => {
+        "586a9acc" | "89f2fada" | "e38e0085" => {
             let k = distort_of(key);
             app.ts.distort_kind = k;
             edit_sel(app, "Distortion", |o| {
@@ -1831,26 +1831,26 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             });
         }
-        "e3a841f7" => edit_sel(app, "Clear Distortion", |o| o.effects.distort = None),
-        "ace700df" => edit_sel(app, "Clear Envelope", |o| o.effects.envelope = None),
-        "08a395fc" => edit_sel(app, "Clear Extrude", |o| o.effects.extrude = None),
-        "53bbc973" => edit_sel(app, "Clear Block Shadow", |o| o.effects.block_shadow = None),
-        "1db49c5e" => edit_look(app, "Clear Mesh", |o| {
+        "f6ef1a5c" => edit_sel(app, "Clear Distortion", |o| o.effects.distort = None),
+        "62e5f79f" => edit_sel(app, "Clear Envelope", |o| o.effects.envelope = None),
+        "c7f09eec" => edit_sel(app, "Clear Extrude", |o| o.effects.extrude = None),
+        "b58e718f" => edit_sel(app, "Clear Block Shadow", |o| o.effects.block_shadow = None),
+        "e2ff8000" => edit_look(app, "Clear Mesh", |o| {
             if matches!(o.style.fill, Fill::Mesh(_)) {
                 o.style.fill = o.style.fill.main_color().map(Fill::Solid).unwrap_or(Fill::None);
             }
         }),
-        "3827d44e" | "311d886a" | "40815553" | "b70d6f3d" | "ede98884" | "79a009ac" => {
+        "d893c826" | "9cda50b5" | "07620550" | "f7aacd19" | "229ba99a" | "f2fe5113" => {
             let k = TRANSPARENCY_KEYS.iter().position(|x| *x == key).unwrap_or(0) as u8;
             let t = crate::dockers::props::new_transparency(app, k);
             edit_sel(app, "Transparency", move |o| o.style.transparency = t.clone());
         }
-        "9818dc53" | "6eba3892" | "57d25bb7" | "d64625f1" => {
+        "64fcb414" | "93bfdde9" | "60b16cf3" | "201de7f9" => {
             let base = first_look(app, |o| o.style.fill.main_color()).flatten().unwrap_or(app.default_fill);
             let f = match key {
-                "9818dc53" => Fill::None,
-                "6eba3892" => Fill::Solid(base),
-                "57d25bb7" => Fill::Gradient(crate::fountain::new_fill(app.ts.fill_kind, base)),
+                "64fcb414" => Fill::None,
+                "93bfdde9" => Fill::Solid(base),
+                "60b16cf3" => Fill::Gradient(crate::fountain::new_fill(app.ts.fill_kind, base)),
                 _ => Fill::Pattern(vector_core::style::PatternFill { kind: vector_core::style::PatternKind::ALL[0], fg: base, bg: Color::WHITE, tile: 18.0, angle: 0.0, image: None, transform_with_object: true, vector: false, mirror: 0, source: None }),
             };
             let fountain = matches!(f, Fill::Gradient(_));
@@ -1865,7 +1865,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 crate::fountain::select(app, id, usize::MAX);
             }
         }
-        "31a78776" | "9189e1d9" | "b04466f3" | "8cabadd3" => {
+        "09021e11" | "eb93cadd" | "55e35fd0" | "878d105b" => {
             let k = gradient_kind(key);
             // new fountain fills are of this kind too
             app.ts.fill_kind = k;
@@ -1875,9 +1875,9 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             });
         }
-        "aebd9625" => app.ts.media_kind = 0,
-        "6a38bf24" => app.ts.media_kind = 3,
-        "e8aed305" => app.ts.media_kind = 4,
+        "fc6d77f3" => app.ts.media_kind = 0,
+        "6232d051" => app.ts.media_kind = 3,
+        "c4c108ec" => app.ts.media_kind = 4,
         k if fountain::OPTIONS.contains(&k) => fountain::press(app, k),
         _ => extra::press(app, key),
     }

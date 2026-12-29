@@ -347,7 +347,7 @@ pub fn hit(o: &Object, p: Point, tol: f64) -> bool {
     found
 }
 
-/// Is a light on? With every light off the sides are not lit, as in CorelDRAW: one color, or the
+/// Is a light on? With every light off the sides are not lit: one color, or the
 /// shading from the extrusion's color at the object to the shade color at the far end.
 fn is_lit(e: &ExtrudeEffect) -> bool {
     e.lights.iter().any(|l| l.0 < 27)

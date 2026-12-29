@@ -205,7 +205,7 @@ pub fn handle(app: &mut AnyVectorApp, ctx: &egui::Context) {
             }
         });
         // Space toggles between the Pick tool and the previous tool; while an object is dragged,
-        // moved or transformed it leaves a copy where it is now, as in CorelDRAW (#130)
+        // moved or transformed it leaves a copy where it is now (#130)
         // (a held Space repeats nothing)
         if ctx.input_mut(|i| take_fresh_press(i, Key::Space)) == Some(true) {
             if matches!(app.ts.drag, crate::tools::Drag::Transform { .. }) {

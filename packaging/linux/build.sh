@@ -85,6 +85,7 @@ stage() {
   # the licenses of what is inside the program; palettes.rs and MPL-2.0.txt as the Windows setup
   # installs them (the source of AnyVector's one MPL-2.0 file, and that license)
   text "$here/copyright" "$doc/copyright"
+  text "$root/LICENSE" "$doc/legal/GPL-3.0.txt"
   text "$root/crates/anyvector/assets/legal/third-party-licenses.txt" "$doc/legal/third-party-licenses.txt"
   text "$root/crates/anyvector/assets/legal/MPL-2.0.txt" "$doc/legal/MPL-2.0.txt"
   text "$root/crates/anyvector/assets/legal/Selawik-OFL.txt" "$doc/legal/Selawik-OFL.txt"

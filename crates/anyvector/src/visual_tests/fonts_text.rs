@@ -607,7 +607,7 @@ fn a_size_can_be_given_to_texts_of_several_sizes() {
     let sizes = |h: &Harness<'_, AnyVectorApp>| ids.iter().map(|i| text_of(h, *i).format_at(0).size).collect::<Vec<_>>();
     h.state_mut().doc_mut().unwrap().selection = ids.clone();
     settle(&mut h);
-    let (r, steps) = (bar_item(&h, "4ecf9fb2").1, undo_steps(&h));
+    let (r, steps) = (bar_item(&h, "a7f48418").1, undo_steps(&h));
     let shown = |h: &Harness<'_, AnyVectorApp>| {
         let mut all = vec![];
         texts_drawn(h, &mut all);
@@ -634,19 +634,19 @@ fn a_size_can_be_given_to_texts_of_several_sizes() {
 #[test]
 fn the_kerning_bar_changes_the_letters_picked() {
     let (mut h, id) = letters("Letters");
-    assert_eq!(bar_shown(&h), "bc2fe774");
+    assert_eq!(bar_shown(&h), "dc7a02b5");
     pick(&mut h, id, &[1, 2]);
     let t0 = text_of(&h, id);
     let steps = undo_steps(&h);
-    type_in_bar(&mut h, "6c424d40", "50");
-    type_in_bar(&mut h, "12c95c15", "-25");
-    type_in_bar(&mut h, "4ac1bf22", "30");
+    type_in_bar(&mut h, "dabca258", "50");
+    type_in_bar(&mut h, "91a24588", "-25");
+    type_in_bar(&mut h, "cb99803e", "30");
     for i in 0..7 {
         assert_eq!(place(&h, id, i), if i == 1 || i == 2 { [24.0, -12.0, 30.0] } else { [0.0; 3] }, "{i}");
     }
     assert_eq!((undo_steps(&h), last_undo(&h).as_str()), (steps + 3, "Character Angle"));
     // twice the size: the shifts keep their share of it
-    type_in_bar(&mut h, "4ecf9fb2", "96");
+    type_in_bar(&mut h, "a7f48418", "96");
     let t = text_of(&h, id);
     assert_eq!((t.format_at(0).size, t.format_at(1).size, t.format_at(3).size), (48.0, 96.0, 48.0));
     assert_eq!(place(&h, id, 1), [48.0, -24.0, 30.0]);
@@ -662,7 +662,7 @@ fn the_kerning_bar_changes_the_letters_picked() {
         assert_eq!(t.format_at(0), t0.format_at(0), "{key} changed another letter");
         t.format_at(1).clone()
     };
-    let (bold, up, down, small, all) = ("bbf8b8dd", "4a39f90c", "fac40038", "fb439ed7", "4e8f6778");
+    let (bold, up, down, small, all) = ("aaadd8e1", "a1b86e0a", "36b648fc", "b47b5c53", "f4108a88");
     assert!(push(&mut h, bold).bold && on(&h, bold));
     let f = push(&mut h, up);
     assert!(f.baseline_shift > 0.0 && on(&h, up) && !on(&h, down));
@@ -677,7 +677,7 @@ fn the_kerning_bar_changes_the_letters_picked() {
     assert!(!f.caps && !f.small_caps);
     // none picked: the whole text
     pick(&mut h, id, &[]);
-    type_in_bar(&mut h, "4ac1bf22", "5");
+    type_in_bar(&mut h, "cb99803e", "5");
     assert!((0..7).all(|i| place(&h, id, i)[2] == 5.0));
 }
 
@@ -730,7 +730,7 @@ fn ending_a_field_leaves_the_letters_selected_alone() {
     h.state_mut().doc_mut().unwrap().text_edit = Some(crate::docview::TextEdit { obj: id, caret: 4, anchor: 2, blink: 0.0 });
     settle(&mut h);
     let steps = undo_steps(&h);
-    let size = bar_item(&h, "4ecf9fb2").1.right_center() - egui::vec2(40.0, 0.0);
+    let size = bar_item(&h, "a7f48418").1.right_center() - egui::vec2(40.0, 0.0);
     type_over(&mut h, size, "96");
     let t = text_of(&h, id);
     assert_eq!(t.content, "Letters");
@@ -908,9 +908,9 @@ fn visual_letters() {
     let all: Vec<(u64, usize, usize)> = ids.iter().flat_map(|id| [1, 3, 4].map(|i| (*id, 0, i))).collect();
     h.state_mut().doc_mut().unwrap().node_sel = all.clone();
     settle(&mut h);
-    type_in_bar(&mut h, "6c424d40", "10");
-    type_in_bar(&mut h, "12c95c15", "30");
-    type_in_bar(&mut h, "4ac1bf22", "25");
+    type_in_bar(&mut h, "dabca258", "10");
+    type_in_bar(&mut h, "91a24588", "30");
+    type_in_bar(&mut h, "cb99803e", "25");
     move_to(&mut h, egui::pos2(900.0, 900.0));
     save(&mut h, "letters_02_changed");
     // dragged by one of them, straight up on the page: each along its own line or path
@@ -921,7 +921,7 @@ fn visual_letters() {
     save(&mut h, "letters_03_dragged");
     // superscript, small capitals
     pick(&mut h, ids[0], &[5, 6]);
-    for key in ["4a39f90c", "fb439ed7"] {
+    for key in ["a1b86e0a", "b47b5c53"] {
         let r = bar_item(&h, key).1;
         click(&mut h, r.center());
         settle(&mut h);

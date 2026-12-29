@@ -1369,8 +1369,8 @@ impl Interp {
         })
     }
 
-    /// A color in a color space, as display RGB. CMYK goes through CorelDRAW's default
-    /// profile, as CorelDRAW shows it, and keeps its inks.
+    /// A color in a color space, as display RGB. CMYK goes through the default
+    /// profile and keeps its inks.
     pub fn rgb(&mut self, space: &CSpace, c: &[f64]) -> Color {
         let g = |k: usize| c.get(k).copied().unwrap_or(0.0).clamp(0.0, 1.0);
         let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;

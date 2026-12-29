@@ -46,7 +46,7 @@ pub fn system_clipboard_has_content() -> bool {
 pub fn apply_color(app: &mut AnyVectorApp, color: Option<Color>, outline: bool) {
     if !app.has_selection() {
         if outline {
-            // the outline color of new objects, as CorelDRAW's document defaults (#103)
+            // the outline color of new objects (#103)
             let mut ol = app.ts.default_outline.clone();
             ol.color = color;
             app.set_default_outline(ol);
@@ -560,7 +560,7 @@ impl AnyVectorApp {
     fn new_document_cmd(&mut self) {
         if self.settings.show_new_doc_dialog {
             self.untitled_counter += 1;
-            // the dialog opens on the settings of the last new document (as CorelDRAW does);
+            // the dialog opens on the settings of the last new document;
             // before there is one, on the active document's page size
             let mut st = NewDocState::from_settings(self.untitled_counter, &self.settings);
             if self.settings.last_new_doc.is_none() {
@@ -2138,7 +2138,7 @@ impl AnyVectorApp {
                 }
             }
             Cmd::DuplicateInPlace => {
-                // during a drag the keypad + leaves the original where it was, as in CorelDRAW
+                // during a drag the keypad + leaves the original where it was
                 use crate::guides::Grab;
                 use crate::tools::Drag;
                 if matches!(self.ts.drag, Drag::Transform { .. } | Drag::Guide(Grab::Move { .. } | Grab::Turn { .. })) {
@@ -2587,7 +2587,7 @@ impl AnyVectorApp {
             }
             Cmd::Distribute(how) => self.modify_sel("Distribute", |doc, sel| ops::distribute(doc, sel, how, None)),
             Cmd::Shaping(op) => {
-                // Weld from the property bar consumes its pieces, as in CorelDRAW; the leave
+                // Weld from the property bar consumes its pieces; the leave
                 // toggles keep the sources of Trim and Intersect (#118). Front/Back Minus always
                 // leave one object (#177).
                 let ls = self.ts.leave_source && op != ops::Shaping::Weld;
@@ -3297,7 +3297,7 @@ impl AnyVectorApp {
 }
 
 /// A drop or inner shadow drawn alone for Break Apart (#105), at the document's rendering
-/// resolution, as CorelDRAW makes its bitmap.
+/// resolution.
 fn shadow_raster(doc: &Document, o: &Object, part: vector_core::object::ShadowPart) -> Option<ops::ShadowRaster> {
     let inner = part == vector_core::object::ShadowPart::Inner;
     let dpi = doc.settings.dpi.clamp(72.0, 600.0);

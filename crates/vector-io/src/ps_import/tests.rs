@@ -87,7 +87,7 @@ fn cmyk_gray_hsb_and_spot_colors() {
                          0 0 0 1 (Gold) findcmykcustomcolor 0.5 setcustomcolor 40 0 10 10 rectfill");
     let objs = objects(&doc);
     assert_eq!(objs.len(), 5);
-    // CMYK through CorelDRAW's default profile, as CorelDRAW shows it
+    // CMYK through the default profile
     assert_eq!(solid(&objs[0]), ink(0.0, 1.0, 1.0, 0.0));
     assert_eq!(solid(&objs[1]), Color::rgb(128, 128, 128));
     assert_eq!(solid(&objs[3]), Color::rgb(255, 0, 0));
@@ -527,7 +527,7 @@ fn all_objects_have_distinct_ids() {
     assert_eq!(ids.len(), n);
 }
 
-/// A CMYK color (each 0..1) as the importer makes it: CorelDRAW's look, and the inks kept.
+/// A CMYK color (each 0..1) as the importer makes it: its screen color, and the inks kept.
 fn ink(c: f64, m: f64, y: f64, k: f64) -> Color {
     crate::corel::color::cmyk(c, m, y, k).with_cmyk([c, m, y, k].map(|v| v * 100.0))
 }

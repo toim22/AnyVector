@@ -247,9 +247,9 @@ mod tests {
     #[test]
     fn the_folders_come_back_with_the_settings() {
         let mut s = Settings { file_locations: vec![], ..Settings::default() };
-        choose(&mut s, Place::Templates, Some(Path::new("D:/Corel Content/Templates")));
+        choose(&mut s, Place::Templates, Some(Path::new("D:/My Content/Templates")));
         let mut back: Settings = serde_json::from_slice(&s.to_json().unwrap()).unwrap();
-        assert_eq!(chosen(&back, Place::Templates), Some(PathBuf::from("D:/Corel Content/Templates")));
+        assert_eq!(chosen(&back, Place::Templates), Some(PathBuf::from("D:/My Content/Templates")));
         // settings without the field (older ones), and a second choice for the same row
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(chosen(&old, Place::Templates), None);

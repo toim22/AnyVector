@@ -147,7 +147,7 @@ fn camera(app: &mut AnyVectorApp, ui: &mut Ui, e: &mut ExtrudeEffect, on: bool, 
         app.dockers.ui.ex_from_center = true;
     }
     if copy_vp {
-        crate::propbar::press(app, "1d271da3");
+        crate::propbar::press(app, "07dc3eca");
     }
     ch
 }

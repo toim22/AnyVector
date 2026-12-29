@@ -3,7 +3,7 @@
 <component type="desktop-application">
   <id>io.github.toim22.AnyVector</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>GPL-3.0-only</project_license>
   <name>AnyVector</name>
   <summary>Vector graphics editor</summary>
   <summary xml:lang="cs">Editor vektorové grafiky</summary>
@@ -25,8 +25,7 @@
   <description>
     <p>
       AnyVector is a vector graphics editor for illustrations, layouts and logos. Its menus, toolbars,
-      tools, property bars, dockers and dialogs follow the CorelDRAW layout, with the same captions,
-      shortcuts and order.
+      tools, property bars, dockers and dialogs are laid out the way professional designers know.
     </p>
     <ul>
       <li>Opens drawings saved by CorelDRAW, and SVG, PDF, EPS, PostScript, Adobe Illustrator, DXF and CMX files</li>

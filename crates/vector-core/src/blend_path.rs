@@ -9,7 +9,7 @@
 //! Where the start, the end and the split objects ("controls") sit on the path is read from the
 //! objects themselves: each control's center projected onto the path, or the two ends of the path
 //! with Blend Along Full Path. Moving a control (or the path) keeps it on the path
-//! ([`settle`]), as the control objects of a CorelDRAW blend slide along their path.
+//! ([`settle`]).
 //!
 //! With Rotate All Objects each control is turned by the direction of the path where it sits, and
 //! every step is the interpolation of the controls taken back to an unturned frame, turned by the

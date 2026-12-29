@@ -100,8 +100,8 @@ fn front_and_back_minus_leave_one_object_from_everywhere() {
     let area = |h: &Harness<'_, AnyVectorApp>, id| kurbo::Shape::area(&obj(h, id).world_path()).abs();
     let overlap = 120.0 * 70.0;
     for (op, id, entry, kept, color, size) in [
-        (Shaping::FrontMinusBack, "49d4605c", "Front Minus Back", blue, BLUE, 220.0 * 180.0 - overlap),
-        (Shaping::BackMinusFront, "f64b0582", "Back Minus Front", red, RED, 240.0 * 140.0 - overlap),
+        (Shaping::FrontMinusBack, "50b4cd7c", "Front Minus Back", blue, BLUE, 220.0 * 180.0 - overlap),
+        (Shaping::BackMinusFront, "0e0e797a", "Back Minus Front", red, RED, 240.0 * 140.0 - overlap),
     ] {
         for way in ["bar", "menu", "docker", "command"] {
             for leave in [true, false] {
@@ -474,7 +474,7 @@ fn coloring_groups_and_nested_powerclips() {
 
 /// The items of Object ▸ Order: To Front, To Back, Forward One, Back One, In Front Of, Behind and
 /// Reverse Order (the of Page and of Layer ones are the same command).
-const ORDER_ITEMS: [&str; 9] = ["1431ed04", "94db9b5a", "6a26f5e7", "8132c321", "de23b084", "2b47a59d", "e54d3dbe", "ce2cdd81", "999dc04b"];
+const ORDER_ITEMS: [&str; 9] = ["791feb95", "553be3d7", "e4236e2d", "0a193450", "c2c8b9af", "39719a6b", "8d55a179", "37350e1d", "960c4ff7"];
 
 /// Which items of Object ▸ Order are on: "+-+-+-++-" for the lowest of several objects.
 fn order_items(h: &Harness<'_, AnyVectorApp>) -> String {
@@ -581,7 +581,7 @@ fn order_items_follow_the_place_in_the_stack() {
     assert_eq!((message(&h).as_deref(), undo_steps(&h)), (Some("The object clicked isn't in the same group as the selected one"), n));
     // the whole blend goes in front of the gray square
     select(&mut h, &[blend]);
-    bar_button(&mut h, "6a26f5e7");
+    bar_button(&mut h, "e4236e2d");
     assert_eq!(stack(&h), vec![gray, blend], "To Front of Layer on the property bar");
 }
 
@@ -613,7 +613,7 @@ fn a_blend_breaks_apart_in_its_order() {
     // Clear Blend on the bar of the Blend tool: the two squares again, the cyan one in front
     h.state_mut().set_tool(crate::tools::ToolId::Blend);
     select(&mut h, &[blend]);
-    bar_button(&mut h, "f1eb59d2");
+    bar_button(&mut h, "b809cd73");
     assert_eq!((stack(&h), sel(&h)), (vec![orange, cyan], vec![orange, cyan]));
 }
 

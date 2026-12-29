@@ -1,7 +1,6 @@
 //! The Welcome Screen tab, laid out as in the reference: a column of green page links on the
 //! left (Get Started, Workspace, What's New), the chosen page beside it, and round shortcuts
-//! below a rule (Ideas and feedback, User Guide). The reference's training, store, trial and
-//! support entries are Corel services and are left out.
+//! below a rule (Ideas and feedback, User Guide).
 
 use crate::app::AnyVectorApp;
 use crate::commands::Cmd;

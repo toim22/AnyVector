@@ -238,7 +238,7 @@ impl Color {
         }
     }
 
-    /// The variations CorelDRAW's pop-up color picker shows for a palette color held down,
+    /// The variations the pop-up color picker shows for a palette color held down,
     /// computed in the color's own model (see [`Color::tint`], [`Color::shade`] and
     /// [`Color::hue_shifted`]): a 7 × 7 grid with the color in the middle, lighter tints above it,
     /// darker shades below and nearby hues (15° apart) to the left and right. A gray has no hue
@@ -375,7 +375,7 @@ impl NamedColor {
 }
 
 pub const CUT_CONTOUR_NAME: &str = "CutContour";
-/// The screen color of the CutContour spot color (100% magenta as CorelDRAW shows it). Writers
+/// The screen color of the CutContour spot color (100% magenta on screen). Writers
 /// that know spot colors recognize CutContour by this value.
 pub const CUT_CONTOUR: Color = Color::rgb(236, 0, 140);
 
@@ -396,7 +396,7 @@ impl Palette {
         }
     }
 
-    /// The default palette: CorelDRAW 2026's CMYK Palette (defcmyk.xml), its colors in the same
+    /// The default palette: CMYK colors in their usual
     /// order and defined by the same CMYK inks, so they are shown through the color management in
     /// force (bright with color management off).
     pub fn default_palette() -> Palette {
@@ -852,10 +852,10 @@ fn lab_to_rgb(l: f64, a: f64, b: f64) -> Color {
 mod xml_tests {
     use super::{Color, NamedColor, Palette};
 
-    /// The default palette is CorelDRAW's CMYK Palette: its colors keep their inks, so they show
+    /// The default palette is a CMYK palette: its colors keep their inks, so they show
     /// through the color management in force (bright with it off, issue #90).
     #[test]
-    fn default_palette_is_corels_cmyk_palette() {
+    fn default_palette_is_a_cmyk_palette() {
         let p = Palette::default_palette();
         assert_eq!(p.colors.len(), 100);
         assert!(p.colors.iter().all(|c| c.color.is_cmyk()), "every color is defined in CMYK");

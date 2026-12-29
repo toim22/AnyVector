@@ -1,5 +1,5 @@
 //! User interface language: English (United States), the language of the source, or one of the other
-//! 14 languages CorelDRAW offers (see `corel-i18n/docs/02-language-inventory.md`), or Esperanto (#173).
+//! 14 translated languages, or Esperanto (#173).
 //!
 //! The text is translated as it is shown: egui's translator (the AnyVector patch in
 //! `vendor/egui`, see `egui::set_text_translator`) passes every label, button, menu item, tooltip
@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// The user interface languages: CorelDRAW's 15 (its setup's "Product languages") and Esperanto.
+/// The user interface languages: 15 languages and Esperanto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Lang {
@@ -39,8 +39,8 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// In the order of the language list: English, then the others by their English name, as CorelDRAW lists them,
-    /// then Esperanto, which CorelDRAW doesn't have.
+    /// In the order of the language list: English, then the others by their English name,
+    /// then Esperanto.
     pub const ALL: [Lang; 16] = [
         Lang::EnUs,
         Lang::ZhCn,
@@ -82,7 +82,7 @@ impl Lang {
         }
     }
 
-    /// The name in the language list, in the language itself as CorelDRAW writes it (never translated).
+    /// The name in the language list, in the language itself (never translated).
     pub fn native_name(self) -> &'static str {
         match self {
             Lang::EnUs => "English (United States)",

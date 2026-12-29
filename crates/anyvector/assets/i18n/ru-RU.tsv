@@ -1,7 +1,6 @@
 # AnyVector user interface in Russian (ru-RU).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW ru-RU text in corel-i18n/languages/ru-RU.md where it exists.
 # python -I xtask/i18n_check.py . ru-RU checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Панель свойств: изм�
 Property Bar: Kerning text	Панель свойств: кернинг текста
 Property Bar: Eraser Tool	Панель свойств: инструмент «Ластик»
 Property Bar: Zoom Tool	Панель свойств: инструмент «Масштаб»
-Property Bar 00b9d138	Панель свойств 00b9d138
+Property Bar 24d856d0	Панель свойств 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Панель свойств: интерактивная однородная заливка (цвет модели)
 Property Bar: Interactive Uniform (Palette Color) Fill	Панель свойств: интерактивная однородная заливка (цвет палитры)
 Property Bar: Interactive Multi Color Fountain Fill	Панель свойств: интерактивная многоцветная фонтанная заливка
-Property Bar c51be972	Панель свойств c51be972
+Property Bar 1ca50d79	Панель свойств 1ca50d79
 Property Bar: Interactive Pattern Fill	Панель свойств: интерактивная заливка узором
-Property Bar 83ecaa5f	Панель свойств 83ecaa5f
+Property Bar cb1a7d35	Панель свойств cb1a7d35
 Property Bar: Interactive Hatch Fill	Панель свойств: интерактивная заливка штриховкой
 Property Bar: Interactive Texture Fill	Панель свойств: интерактивная заливка текстурой
 Property Bar: Interactive PostScript Fill	Панель свойств: интерактивная заливка PostScript
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Панель свойств: инструме
 Property Bar: Smart Drawing Tool	Панель свойств: инструмент «Интеллектуальное рисование»
 Property Bar: Crop	Панель свойств: обрезка
 Property Bar: Smart Fill	Панель свойств: интеллектуальная заливка
-Property Bar 1b9d2d53	Панель свойств 1b9d2d53
+Property Bar 892dac0d	Панель свойств 892dac0d
 Property Bar: Interactive Uniform Transparency	Панель свойств: интерактивная однородная прозрачность
 Property Bar: Interactive Fountain Transparency	Панель свойств: интерактивная фонтанная прозрачность
-Property Bar d1181dde	Панель свойств d1181dde
-Property Bar 97d4c5d7	Панель свойств 97d4c5d7
+Property Bar 2ca57675	Панель свойств 2ca57675
+Property Bar 2e316f48	Панель свойств 2e316f48
 Property Bar: Interactive Pattern Transparency	Панель свойств: интерактивная прозрачность узора
 Property Bar: Interactive Texture Transparency	Панель свойств: интерактивная прозрачность текстуры
-Property Bar c783bf62	Панель свойств c783bf62
+Property Bar 1d36381a	Панель свойств 1d36381a
 Property Bar: Artistic Media Preset	Панель свойств: заготовка художественного оформления
 Property Bar: Artistic Media Brush	Панель свойств: кисть художественного оформления
 Property Bar: Artistic Media Object Spray	Панель свойств: распылитель художественного оформления
 Property Bar: Artistic Media Calligraphic	Панель свойств: каллиграфия художественного оформления
 Property Bar: Artistic Media Pressure Sensitive Pen	Панель свойств: перо с учетом нажима художественного оформления
-Property Bar be98f634	Панель свойств be98f634
+Property Bar c5379b06	Панель свойств c5379b06
 Property Bar: Interactive Blend Tool	Панель свойств: интерактивный инструмент «Перетекание»
-Property Bar 820aed33	Панель свойств 820aed33
-Property Bar f98aee2b	Панель свойств f98aee2b
-Property Bar 05586960	Панель свойств 05586960
-Property Bar a5e996d2	Панель свойств a5e996d2
-Property Bar 70618151	Панель свойств 70618151
-Property Bar 211583c4	Панель свойств 211583c4
+Property Bar d32b6153	Панель свойств d32b6153
+Property Bar 6321f1cd	Панель свойств 6321f1cd
+Property Bar 4eee830c	Панель свойств 4eee830c
+Property Bar 77712240	Панель свойств 77712240
+Property Bar 7e0bb6a6	Панель свойств 7e0bb6a6
+Property Bar 6ede74d4	Панель свойств 6ede74d4
 {} Toolbar	Панель инструментов «{}»
-Property Bar 0c3dc487	Панель свойств 0c3dc487
-Property Bar 290f6196	Панель свойств 290f6196
+Property Bar 01751661	Панель свойств 01751661
+Property Bar 2647c990	Панель свойств 2647c990
 Property Bar: Interactive Contour Tool	Панель свойств: интерактивный инструмент «Контур»
-Property Bar 47015b40	Панель свойств 47015b40
-Property Bar b1ae77c4	Панель свойств b1ae77c4
+Property Bar 4c4335e0	Панель свойств 4c4335e0
+Property Bar ed5f221b	Панель свойств ed5f221b
 Property Bar: Roughen tool	Панель свойств: инструмент «Грубая кисть»
 Property Bar: Block Shadow	Панель свойств: блочная тень
-Property Bar 4d6bd188	Панель свойств 4d6bd188
+Property Bar 24707b5a	Панель свойств 24707b5a
 Property Bar: Polyline Tool	Панель свойств: инструмент «Ломаная линия»
 Property Bar: 3 Point Curve Tool	Панель свойств: инструмент «Кривая через 3 точки»
 Property Bar: Knife	Панель свойств: нож
 Property Bar: Common Shapes	Панель свойств: стандартные фигуры
 Property Bar: Interactive Mesh Fill Tool	Панель свойств: интерактивный инструмент «Заливка сетки»
-Property Bar f49ca8d5	Панель свойств f49ca8d5
+Property Bar ae79ddb5	Панель свойств ae79ddb5
 Property Bar: Pen Tool	Панель свойств: инструмент «Перо»
 Property Bar: Free Transform Tool	Панель свойств: инструмент «Свободное преобразование»
 Property Bar: Rectangle	Панель свойств: прямоугольник
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Панель свойств: притягива�
 Property Bar: Smooth	Панель свойств: сглаживание
 Property Bar: LiveSketch	Панель свойств: LiveSketch
 Property Bar: Smudge tool	Панель свойств: инструмент «Размазывающая кисть»
-Property Bar 390243ba	Панель свойств 390243ba
+Property Bar d611a343	Панель свойств d611a343
 Border Selector	Выбор границы
-Property Bar bde2df13	Панель свойств bde2df13
-Property Bar a8b43e0c	Панель свойств a8b43e0c
+Property Bar 986c647a	Панель свойств 986c647a
+Property Bar ae349ea7	Панель свойств ae349ea7
 Property Bar: Variable Outline	Панель свойств: переменный абрис
 Property Bar: Barcode	Панель свойств: штрихкод
 Property Bar: QR Code	Панель свойств: QR-код
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Грамматические ошибки/повто�
 Variable Outline Node Editing	Редактирование узлов переменного абриса
 About {}	О программе {}
 Version {} - {} Release	Версия {} — выпуск {}
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Все права защищены.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	Идентификатор источника:
 System Info...	Сведения о системе...
 Legal Notices...	Юридическая информация...

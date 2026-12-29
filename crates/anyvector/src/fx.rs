@@ -192,7 +192,7 @@ mod tests {
         let mut ids = std::collections::HashSet::new();
         for f in FX {
             assert!(ids.insert(f.id), "{} twice", f.id);
-            assert_eq!(f.guid.len(), 36, "{}", f.id);
+            assert!(crate::ui::is_id(f.guid), "{}", f.id);
             let e = f.create();
             let mut pm = tiny_skia::Pixmap::new(40, 30).unwrap();
             pm.fill(tiny_skia::Color::from_rgba8(70, 130, 200, 255));
@@ -218,6 +218,6 @@ mod tests {
         assert_eq!(g.num("Radius", 0.0), 5.0);
         let b = by_id("Grayscale").unwrap().create();
         assert_eq!(b.num("Magentas", 0.0), 80.0);
-        assert!(by_guid("A0F20985").is_some());
+        assert!(by_guid("b5a6db78").is_some());
     }
 }

@@ -2613,7 +2613,7 @@ fn visual_pattern_preview() {
     };
     let image = fill.image.unwrap();
     let src_view = h.state_mut().active.unwrap();
-    assert!(!crate::ui::bind::visible(h.state_mut(), "141c5d5e-1b88-9cac-4187-9ca1d4f7b9a9"), "Pattern Preview shows only in pattern documents");
+    assert!(!crate::ui::bind::visible(h.state_mut(), "f8f78383"), "Pattern Preview shows only in pattern documents");
     crate::dialogs::object::edit_pattern(h.state_mut(), &fill);
     for _ in 0..3 {
         h.step();
@@ -2623,7 +2623,7 @@ fn visual_pattern_preview() {
         let d = a.doc().unwrap();
         assert!(d.pattern.is_some() && d.view_mode == crate::docview::ViewMode::PatternPreview);
         assert_eq!(d.doc.pages[0].layers[0].objects.len(), 2);
-        assert!(crate::ui::bind::visible(a, "141c5d5e-1b88-9cac-4187-9ca1d4f7b9a9"));
+        assert!(crate::ui::bind::visible(a, "f8f78383"));
     }
     save(&mut h, "pat_01_pattern_preview");
     // a change, then closing the pattern document
@@ -3643,7 +3643,7 @@ fn visual_shortcuts_reference_chords() {
 #[test]
 fn break_apart_enabled_for_combined_curves() {
     let mut h = clip_harness();
-    let on = |h: &Harness<'_, AnyVectorApp>| crate::ui::bind::enabled(h.state(), "d5669070-c0f3-4fc0-b524-e33aeea7925f");
+    let on = |h: &Harness<'_, AnyVectorApp>| crate::ui::bind::enabled(h.state(), "4cc429f8");
     let d = h.state_mut().doc_mut().unwrap();
     let mut ids = vec![];
     for x in [0.0, 200.0] {
@@ -4890,15 +4890,15 @@ fn treat_as_filled_button_controls_picking_inside() {
     let (id, at) = unfilled_rect(&mut h);
     h.state_mut().set_tool(ToolId::Pick);
     h.step();
-    assert_eq!(crate::propbar::option_state(h.state(), "b73ed810"), Some((true, true)));
+    assert_eq!(crate::propbar::option_state(h.state(), "dcbb66ab"), Some((true, true)));
     click(&mut h, at);
     assert_eq!(h.state().doc().unwrap().selection, vec![id], "an unfilled shape wasn't picked from inside");
-    crate::propbar::press(h.state_mut(), "b73ed810");
-    assert_eq!(crate::propbar::option_state(h.state(), "b73ed810"), Some((true, false)));
+    crate::propbar::press(h.state_mut(), "dcbb66ab");
+    assert_eq!(crate::propbar::option_state(h.state(), "dcbb66ab"), Some((true, false)));
     h.state_mut().doc_mut().unwrap().selection.clear();
     click(&mut h, at + egui::vec2(3.0, 3.0));
     assert!(h.state().doc().unwrap().selection.is_empty(), "turning the button off didn't stop picking inside");
-    crate::propbar::press(h.state_mut(), "b73ed810");
+    crate::propbar::press(h.state_mut(), "dcbb66ab");
     click(&mut h, at);
     assert_eq!(h.state().doc().unwrap().selection, vec![id], "turning the button on again didn't pick inside");
     // the pre-0.5.3 name isn't read back; the current name is
@@ -5036,7 +5036,7 @@ fn trim_keeps_the_source_and_the_bar_toggles_it() {
     let at = toggle(&h, "Leave original source object");
     click(&mut h, at);
     assert!(h.state().ts.leave_source);
-    // Weld from the property bar still consumes its pieces, as in CorelDRAW
+    // Weld from the property bar still consumes its pieces
     select(&mut h, vec![a, b]);
     h.state_mut().run(Cmd::Shaping(Shaping::Weld));
     h.step();
@@ -5113,7 +5113,7 @@ fn double_click_rectangle_tool_makes_a_page_rectangle() {
 fn break_apart_keeps_text_editable() {
     use vector_core::text::{CharFormat, TextObj};
     let mut h = clip_harness();
-    let on = |h: &Harness<'_, AnyVectorApp>| crate::ui::bind::enabled(h.state(), "d5669070-c0f3-4fc0-b524-e33aeea7925f");
+    let on = |h: &Harness<'_, AnyVectorApp>| crate::ui::bind::enabled(h.state(), "4cc429f8");
     let d = h.state_mut().doc_mut().unwrap();
     let id = d.doc.new_id();
     d.add_objects("test", vec![Object::new(id, ObjKind::Text(TextObj::artistic("Hello World", CharFormat::default())), Affine::translate((50.0, 100.0)), Style::default())]);
@@ -5384,8 +5384,8 @@ fn line_curve(pts: &[(f64, f64)]) -> ObjKind {
     ObjKind::Path(vector_core::path::polyline(&pts.iter().map(|p| Point::new(p.0, p.1)).collect::<Vec<_>>(), false))
 }
 
-/// #104: dragging a polygon node with the Shape tool moves all its matching nodes, as in
-/// CorelDRAW; the object stays a polygon; one undo step; a plain click changes nothing.
+/// #104: dragging a polygon node with the Shape tool moves all its matching nodes;
+/// the object stays a polygon; one undo step; a plain click changes nothing.
 #[test]
 fn shape_tool_drags_polygon_nodes_symmetrically() {
     let pg = PolygonShape { w: 100.0, h: 100.0, sides: 5, kind: PolygonKind::Polygon, sharpness: 0.0, nodes: Default::default() };
@@ -5569,7 +5569,7 @@ fn double_click_on_a_node_deletes_it() {
 }
 
 /// #122: selecting either node of a curved segment shows (and lets you drag) the control points
-/// at both of its ends, as CorelDRAW does.
+/// at both of its ends.
 #[test]
 fn curved_segment_shows_both_handles_from_either_node() {
     use crate::tools::NodeOp;
@@ -5676,7 +5676,7 @@ fn arrow(h: &mut Harness<'_, AnyVectorApp>, k: egui::Key) {
     h.step();
 }
 
-/// #142: the arrow keys on a selected segment, as in CorelDRAW: a curved segment bends, its
+/// #142: the arrow keys on a selected segment: a curved segment bends, its
 /// middle moving by the nudge while its nodes and the segments beside it stay; a straight one
 /// moves with its nodes; one undo step per press, and the presses add up; selected nodes still
 /// move as before.
@@ -6054,7 +6054,7 @@ fn text_lines(t: &vector_core::text::TextObj) -> (f64, Vec<f64>) {
     (l.lines.iter().map(|x| x.x1 - x.x0).fold(0.0, f64::max), l.lines.iter().map(|x| x.baseline).collect())
 }
 
-/// #110: the Shape tool shows CorelDRAW's spacing handles on a selected text: dragging the one
+/// #110: the Shape tool shows the spacing handles on a selected text: dragging the one
 /// past the lower right corner sets the character spacing (Shift: the word spacing), the widest
 /// line following the pointer; the one below the lower left corner the line spacing (Shift: the
 /// space after paragraphs), the last line following the pointer. One undo step per drag, named as
@@ -6432,7 +6432,7 @@ fn press_labeled(h: &mut Harness<'_, AnyVectorApp>, label: &str) {
 }
 
 /// #112: a selected PowerClip shows the floating PowerClip toolbar under it (the property bar
-/// stays the frame's, as in CorelDRAW); its Edit, Select Contents, Extract, Lock and placement
+/// stays the frame's); its Edit, Select Contents, Extract, Lock and placement
 /// buttons work, and while editing it offers Finish (as does the Finish button of the drawing).
 #[test]
 fn powerclip_toolbar_shows_and_its_buttons_work() {
@@ -6451,9 +6451,9 @@ fn powerclip_toolbar_shows_and_its_buttons_work() {
     for l in ["Edit PowerClip...", "Extract Contents", "Lock Contents to PowerClip", crate::powerclip::ADJUST_CONTENTS] {
         assert!(labeled(&h, l).is_some(), "no '{l}' on the toolbar");
     }
-    // the property bar is still the frame's (the ellipse bar), as in CorelDRAW
+    // the property bar is still the frame's (the ellipse bar)
     let bar = crate::propbar::bar_for(h.state()).and_then(crate::ui::bar).unwrap();
-    assert!(bar.id.starts_with("1fa965b7"), "the property bar of a PowerClip isn't its frame's: {}", bar.name);
+    assert!(bar.id.starts_with("3005aa8a"), "the property bar of a PowerClip isn't its frame's: {}", bar.name);
 
     // Lock Contents to PowerClip toggles
     assert!(!h.state().doc().unwrap().doc.find(pc).unwrap().powerclip_unlocked);
@@ -6776,13 +6776,13 @@ fn clicking_a_shadow_selects_it_with_its_bar() {
     let q1 = scr(&h, (150.0, 150.0));
     click(&mut h, q1);
     assert_eq!((selection(&h), focus(&h)), (vec![block], None));
-    assert_eq!(bar_shown(&h), "b5286ff5", "the rectangle bar");
+    assert_eq!(bar_shown(&h), "d9e4196f", "the rectangle bar");
     // the block shadow
     let q1 = scr(&h, (280.0, 280.0));
     click(&mut h, q1);
     assert_eq!((selection(&h), focus(&h)), (vec![block], Some(ShadowPart::Block)));
-    assert_eq!(bar_shown(&h), "aa88b391", "the Block Shadow bar");
-    assert_eq!(crate::propbar::option_state(h.state(), "53bbc973"), Some((true, false)), "Clear block shadow is on");
+    assert_eq!(bar_shown(&h), "b7a88a2a", "the Block Shadow bar");
+    assert_eq!(crate::propbar::option_state(h.state(), "b58e718f"), Some((true, false)), "Clear block shadow is on");
     assert!(crate::statusbar::object_info(h.state()).starts_with("Block Shadow on "), "{}", crate::statusbar::object_info(h.state()));
     assert!(!h.state().doc().unwrap().rotate_mode, "the shadow clicked isn't a second click on the object");
     // back on the object
@@ -6790,14 +6790,14 @@ fn clicking_a_shadow_selects_it_with_its_bar() {
     click(&mut h, q1);
     assert_eq!((selection(&h), focus(&h)), (vec![block], None));
     assert!(!h.state().doc().unwrap().rotate_mode);
-    assert_eq!(bar_shown(&h), "b5286ff5");
+    assert_eq!(bar_shown(&h), "d9e4196f");
     // the drop shadow, in its feathering past the side of the shifted square
     let q1 = scr(&h, (683.0, 200.0));
     click(&mut h, q1);
     assert_eq!((selection(&h), focus(&h)), (vec![drop], Some(ShadowPart::Drop)));
-    assert_eq!(bar_shown(&h), "edcfb996", "the Drop Shadow bar");
-    assert_eq!(crate::propbar::option_state(h.state(), "bacce2d7"), Some((true, false)), "Clear Shadow is on");
-    assert_eq!(crate::propbar::option_state(h.state(), "e8ef757d"), Some((true, true)));
+    assert_eq!(bar_shown(&h), "1d888697", "the Drop Shadow bar");
+    assert_eq!(crate::propbar::option_state(h.state(), "0108c5d4"), Some((true, false)), "Clear Shadow is on");
+    assert_eq!(crate::propbar::option_state(h.state(), "c62bd450"), Some((true, true)));
     // Escape: nothing selected
     key(&mut h, egui::Key::Escape, true);
     h.step();
@@ -6808,7 +6808,7 @@ fn clicking_a_shadow_selects_it_with_its_bar() {
     // selected some other way, the object is the object
     h.state_mut().doc_mut().unwrap().selection = vec![drop];
     h.step();
-    assert_eq!(bar_shown(&h), "b5286ff5");
+    assert_eq!(bar_shown(&h), "d9e4196f");
     // another tool forgets the shadow
     let q1 = scr(&h, (683.0, 200.0));
     click(&mut h, q1);
@@ -6825,7 +6825,7 @@ fn clicking_a_shadow_selects_it_with_its_bar() {
     let d = h.state().doc().unwrap();
     assert!(d.doc.find(drop).is_some_and(|o| o.effects.drop_shadow.is_none()), "Delete removed the object, or left the shadow");
     assert_eq!(d.selection, vec![drop]);
-    assert_eq!(bar_shown(&h), "b5286ff5");
+    assert_eq!(bar_shown(&h), "d9e4196f");
     h.state_mut().run(Cmd::Undo);
     h.step();
     assert!(h.state().doc().unwrap().doc.find(drop).unwrap().effects.drop_shadow.is_some(), "one undo brings the shadow back");
@@ -6874,7 +6874,7 @@ fn break_apart_separates_the_shadow() {
     let mut h = doc_harness();
     h.state_mut().set_tool(ToolId::Pick);
     let (block, drop) = shadowed_squares(&mut h);
-    let on = |h: &Harness<'_, AnyVectorApp>| crate::ui::bind::enabled(h.state(), "d5669070-c0f3-4fc0-b524-e33aeea7925f");
+    let on = |h: &Harness<'_, AnyVectorApp>| crate::ui::bind::enabled(h.state(), "4cc429f8");
     let count = |h: &Harness<'_, AnyVectorApp>| h.state().doc().unwrap().page_ref().all_objects().count();
     let index = |h: &Harness<'_, AnyVectorApp>, id| h.state().doc().unwrap().doc.locate(id).unwrap().2;
     let n0 = count(&h);
@@ -7598,7 +7598,7 @@ fn compat_drawing(h: &mut Harness<'_, AnyVectorApp>) -> usize {
     };
     let (w, ht) = (d.doc.pages[0].width, d.doc.pages[0].height);
     let ids = (d.doc.new_id(), d.doc.new_id(), d.doc.new_id(), d.doc.new_id());
-    let text = vector_core::text::TextObj::artistic("Hello CorelDRAW", vector_core::text::CharFormat { size: 36.0, ..Default::default() });
+    let text = vector_core::text::TextObj::artistic("Hello AnyVector", vector_core::text::CharFormat { size: 36.0, ..Default::default() });
     d.add_objects(
         "test",
         vec![
@@ -7966,7 +7966,7 @@ fn page_ids(h: &Harness<'_, AnyVectorApp>) -> Vec<u64> {
 }
 
 /// #119: the numeric keypad's + duplicates the selection in place (no offset), selects the copy
-/// and is one undo step, as in CorelDRAW; the + of the main keys (Shift+= on a US keyboard) does
+/// and is one undo step; the + of the main keys (Shift+= on a US keyboard) does
 /// not; with the Shape tool and nodes selected + still adds a node.
 #[test]
 fn keypad_plus_duplicates_in_place() {
@@ -8084,7 +8084,7 @@ fn space_up(h: &mut Harness<'_, AnyVectorApp>) {
 }
 
 /// #130: Space while dragging with the Pick tool leaves a copy where the objects are at that
-/// moment and the drag goes on, as in CorelDRAW; each copy is one undo step and a held Space
+/// moment and the drag goes on; each copy is one undo step and a held Space
 /// (key repeats) leaves no more. Space with nothing dragged still switches tools.
 #[test]
 fn space_while_dragging_leaves_copies() {
@@ -8223,7 +8223,7 @@ fn fill_of(h: &Harness<'_, AnyVectorApp>, id: u64) -> Fill {
     h.state().doc().unwrap().doc.find(id).unwrap().style.fill.clone()
 }
 
-/// #140: dragging the selection with the right button ends in a menu, as in CorelDRAW: over
+/// #140: dragging the selection with the right button ends in a menu: over
 /// another object Move Here, Copy Here, Copy Fill / Outline / All Properties and PowerClip
 /// Inside; over empty space Move Here and Copy Here. Nothing changes until a row is chosen; each
 /// choice is one undo step.
@@ -8354,7 +8354,7 @@ fn right_click_still_opens_the_context_menu() {
 }
 
 /// #121: Tab from one property bar field to the next selects the whole value, so typing replaces
-/// it, as in CorelDRAW and Windows; a click in a field places the caret instead.
+/// it, as in Windows; a click in a field places the caret instead.
 #[test]
 fn tab_into_a_property_bar_field_selects_its_value() {
     use crate::tools::ToolId;
@@ -8580,7 +8580,7 @@ fn categories_len_minus_one() -> usize {
     crate::dialogs::options::commands_page::categories().len() - 1
 }
 
-// #146: holding a palette swatch down shows its color variations (CorelDRAW's pop-up color
+// #146: holding a palette swatch down shows its color variations (the pop-up color
 // picker); a click on one applies it as the fill, a right-click as the outline.
 
 /// A document with a selected rectangle (a yellow fill, a black outline) and the palettes shown.
@@ -9747,7 +9747,7 @@ fn bp_add(h: &mut Harness<'_, AnyVectorApp>) -> [u64; 4] {
 fn bp_on_path(h: &mut Harness<'_, AnyVectorApp>) -> [u64; 4] {
     let ids = bp_add(h);
     h.state_mut().doc_mut().unwrap().selection = vec![ids[0], ids[3]];
-    run_cmd(h, Cmd::BarOption(0x42941bfb));
+    run_cmd(h, Cmd::BarOption(0x9e9ce9b9));
     assert!(bp_blend(h, ids[0]).path.is_some(), "New Path with the blend and the path selected");
     ids
 }
@@ -9776,7 +9776,7 @@ fn bp_state(h: &Harness<'_, AnyVectorApp>, key: &str) -> Option<(bool, bool)> {
 #[test]
 fn blend_bar_items_all_run_a_command() {
     use crate::ui::Kind;
-    let blend_bars = ["d16cdcfb", "1efc4f62", "428bed7d", "37492bbf", "8a5f6c77"];
+    let blend_bars = ["099f6ce4", "797bd772", "5fd2f113", "96199bfc", "5ad219a0"];
     let runs = |it: &crate::ui::Item| !matches!(it.kind, Kind::Button | Kind::Check | Kind::Radio | Kind::ButtonFlyout) || it.id.is_empty() || crate::ui::bind::cmd(it.id).is_some();
     let mut seen = 0;
     let mut missing = vec![];
@@ -9810,12 +9810,12 @@ fn blend_new_path_by_click_follows_the_circle_and_undoes() {
     let mut h = join_harness(ToolId::Blend);
     let [blend, start, end, path] = bp_add(&mut h);
     h.step();
-    assert_eq!(bp_state(&h, "42941bfb"), Some((true, false)), "New Path");
-    for k in ["050d45c6", "3726add2", "247d0e09", "50c0c56f"] {
+    assert_eq!(bp_state(&h, "9e9ce9b9"), Some((true, false)), "New Path");
+    for k in ["001fbb34", "32f5f1dc", "966e1f44", "96defd4f"] {
         assert_eq!(bp_state(&h, k), Some((false, false)), "{k} without a path");
     }
     let undo0 = undo_steps(&h);
-    run_cmd(&mut h, Cmd::BarOption(0x42941bfb));
+    run_cmd(&mut h, Cmd::BarOption(0x9e9ce9b9));
     assert!(matches!(h.state().ts.pick_target, Some(PickTarget::Blend(crate::blendpath::Pick::Path { .. }))));
     assert!(h.state().ts.hint(ToolId::Blend).starts_with("Click the path the blend follows"));
     // the blend itself can't be its own path
@@ -9824,7 +9824,7 @@ fn blend_new_path_by_click_follows_the_circle_and_undoes() {
     assert!(bp_blend(&h, blend).path.is_none(), "the start became the path");
     assert_eq!(undo_steps(&h), undo0, "a refused click left an undo step");
     // the circle, clicked on its outline at the top
-    run_cmd(&mut h, Cmd::BarOption(0x42941bfb));
+    run_cmd(&mut h, Cmd::BarOption(0x9e9ce9b9));
     pick_click(&mut h, (400.0, 250.0), egui::Modifiers::NONE);
     let b = bp_blend(&h, blend);
     assert_eq!(b.path.as_ref().map(|p| p.obj.id), Some(path));
@@ -9841,7 +9841,7 @@ fn blend_new_path_by_click_follows_the_circle_and_undoes() {
     // the steps go round the circle, not straight across
     assert!(c.iter().any(|p| (p.y - 400.0).abs() > 100.0), "{c:?}");
     assert_eq!(undo_steps(&h), undo0 + 1);
-    for k in ["050d45c6", "3726add2", "247d0e09", "50c0c56f"] {
+    for k in ["001fbb34", "32f5f1dc", "966e1f44", "96defd4f"] {
         assert_eq!(bp_state(&h, k), Some((true, false)), "{k} with a path");
     }
     undo(&mut h);
@@ -9850,7 +9850,7 @@ fn blend_new_path_by_click_follows_the_circle_and_undoes() {
     assert!(d.doc.locate(path).is_some(), "Undo put the path back on the page");
     // with the blend and the curve both selected it applies at once (the Blend tool's way)
     h.state_mut().doc_mut().unwrap().selection = vec![path, blend];
-    run_cmd(&mut h, Cmd::BarOption(0x42941bfb));
+    run_cmd(&mut h, Cmd::BarOption(0x9e9ce9b9));
     assert!(h.state().ts.pick_target.is_none());
     assert_eq!(bp_blend(&h, blend).path.as_ref().map(|p| p.obj.id), Some(path));
     assert_eq!(sel(&h), vec![blend]);
@@ -9866,13 +9866,13 @@ fn blend_show_start_and_end_focus_drag_and_delete() {
     let mut h = join_harness(ToolId::Pick);
     let [blend, start, end, path] = bp_on_path(&mut h);
     h.state_mut().doc_mut().unwrap().selection = vec![blend];
-    run_cmd(&mut h, Cmd::BarOption(0x7341835a));
+    run_cmd(&mut h, Cmd::BarOption(0x1b202487));
     assert_eq!(sel(&h), vec![start]);
     assert_eq!(crate::blendpath::focus(h.state().doc().unwrap()), Some((blend, BlendPart::Start)));
     let info = crate::statusbar::object_info(h.state());
     assert!(info.starts_with("Blend start: ") && info.contains(" on "), "{info}");
     // the blend's commands still act on the blend
-    assert_eq!(bp_state(&h, "1a1bed58"), Some((true, false)), "Show End with the start shown");
+    assert_eq!(bp_state(&h, "085ef14c"), Some((true, false)), "Show End with the start shown");
     // dragged up and away, it stays on the path
     let before = bp_blend(&h, blend).start.bounds().center();
     shape_drag(&mut h, (before.x, before.y), (before.x + 40.0, before.y - 90.0), egui::Modifiers::NONE);
@@ -9890,7 +9890,7 @@ fn blend_show_start_and_end_focus_drag_and_delete() {
     assert_eq!(crate::blendpath::focus(h.state().doc().unwrap()), None);
     // Show End, then Delete: the blend comes apart
     h.state_mut().doc_mut().unwrap().selection = vec![blend];
-    run_cmd(&mut h, Cmd::BarOption(0x1a1bed58));
+    run_cmd(&mut h, Cmd::BarOption(0x085ef14c));
     assert_eq!(sel(&h), vec![end]);
     assert!(crate::statusbar::object_info(h.state()).starts_with("Blend end: "));
     let undo0 = undo_steps(&h);
@@ -9927,11 +9927,11 @@ fn blend_full_path_rotate_all_and_the_docker_follow_each_other() {
     };
     assert_eq!(checked(&h, "Blend along full path"), Some(false));
     // from the bar: the docker follows
-    run_cmd(&mut h, Cmd::BarOption(0x247d0e09));
+    run_cmd(&mut h, Cmd::BarOption(0x966e1f44));
     settle(&mut h);
     let b = bp_blend(&h, blend);
     assert!(b.path.as_ref().unwrap().full);
-    assert_eq!(bp_state(&h, "247d0e09"), Some((true, true)));
+    assert_eq!(bp_state(&h, "966e1f44"), Some((true, true)));
     assert_eq!(checked(&h, "Blend along full path"), Some(true), "the docker didn't follow the bar");
     // on the whole circle the steps are evenly spread
     let c = bp_centres(&b);
@@ -9943,10 +9943,10 @@ fn blend_full_path_rotate_all_and_the_docker_follow_each_other() {
     click(&mut h, at);
     settle(&mut h);
     assert!(bp_blend(&h, blend).path.as_ref().unwrap().rotate, "the docker's Rotate all objects did nothing");
-    assert_eq!(bp_state(&h, "50c0c56f"), Some((true, true)));
+    assert_eq!(bp_state(&h, "96defd4f"), Some((true, true)));
     assert_eq!(checked(&h, "Rotate all objects"), Some(true));
     // Detach from Path
-    run_cmd(&mut h, Cmd::BarOption(0x3726add2));
+    run_cmd(&mut h, Cmd::BarOption(0x32f5f1dc));
     settle(&mut h);
     let d = h.state().doc().unwrap();
     assert!(d.doc.locate(path).is_some(), "the path isn't back on the page");
@@ -9963,10 +9963,10 @@ fn blend_split_fuse_map_nodes_and_spacing() {
     use vector_core::object::BlendPart;
     let mut h = join_harness(ToolId::Blend);
     let [blend, _, _, _] = bp_on_path(&mut h);
-    assert_eq!(bp_state(&h, "e022c80a"), Some((false, false)), "Fuse start without a split");
+    assert_eq!(bp_state(&h, "5134d984"), Some((false, false)), "Fuse start without a split");
     // Split at the fourth step
     let undo0 = undo_steps(&h);
-    run_cmd(&mut h, Cmd::BarOption(0x339589f8));
+    run_cmd(&mut h, Cmd::BarOption(0x96515468));
     assert!(matches!(h.state().ts.pick_target, Some(PickTarget::Blend(crate::blendpath::Pick::Split { .. }))));
     let p = bp_centres(&bp_blend(&h, blend))[3];
     pick_click(&mut h, (p.x, p.y), egui::Modifiers::NONE);
@@ -9976,15 +9976,15 @@ fn blend_split_fuse_map_nodes_and_spacing() {
     assert_eq!(crate::blendpath::focus(h.state().doc().unwrap()), Some((blend, BlendPart::Split(0))));
     assert!(crate::statusbar::object_info(h.state()).starts_with("Blend split: "));
     assert_eq!(undo_steps(&h), undo0 + 1);
-    assert_eq!(bp_state(&h, "ba9b75cf"), Some((true, false)), "Fuse end with a split");
-    run_cmd(&mut h, Cmd::BarOption(0xba9b75cf));
+    assert_eq!(bp_state(&h, "3ecad126"), Some((true, false)), "Fuse end with a split");
+    run_cmd(&mut h, Cmd::BarOption(0x3ecad126));
     assert!(bp_blend(&h, blend).splits.is_empty());
     assert_eq!(sel(&h), vec![blend]);
     // Map nodes: a node of the start, then the matching node of the end
     let b = bp_blend(&h, blend);
     let (na, nb) = (vector_core::blend_path::map_candidates(&b.start), vector_core::blend_path::map_candidates(&b.end));
     assert!(!na.is_empty() && !nb.is_empty());
-    run_cmd(&mut h, Cmd::BarOption(0xc5cd624e));
+    run_cmd(&mut h, Cmd::BarOption(0x7c546d6d));
     let q = na[na.len() / 2].0;
     pick_click(&mut h, (q.x, q.y), egui::Modifiers::NONE);
     assert!(matches!(h.state().ts.pick_target, Some(PickTarget::Blend(crate::blendpath::Pick::MapNodes { first: Some(_), .. }))));
@@ -9993,20 +9993,20 @@ fn blend_split_fuse_map_nodes_and_spacing() {
     assert!(bp_blend(&h, blend).map.is_some(), "Map nodes did nothing");
     assert!(h.state().ts.pick_target.is_none());
     // fixed spacing on the path: the Spacing radio button, and back to steps
-    assert_eq!(bp_state(&h, "46327bd4"), Some((true, false)));
-    run_cmd(&mut h, Cmd::BarOption(0x46327bd4));
+    assert_eq!(bp_state(&h, "31960f57"), Some((true, false)));
+    run_cmd(&mut h, Cmd::BarOption(0x31960f57));
     let b = bp_blend(&h, blend);
     assert!(b.spacing.is_some_and(|s| s > 1.0), "{:?}", b.spacing);
-    assert_eq!(bp_state(&h, "46327bd4"), Some((true, true)));
-    assert_eq!(bp_state(&h, "5cefe9f1"), Some((true, false)));
+    assert_eq!(bp_state(&h, "31960f57"), Some((true, true)));
+    assert_eq!(bp_state(&h, "b35bf639"), Some((true, false)));
     // the spacing the radio button chose keeps the blend as it was
     assert_eq!(vector_core::blend_path::effective_steps(&b), 8);
-    run_cmd(&mut h, Cmd::BarOption(0x5cefe9f1));
+    run_cmd(&mut h, Cmd::BarOption(0xb35bf639));
     let b = bp_blend(&h, blend);
     assert!(b.spacing.is_none());
     assert_eq!(b.steps, 8);
     // Clear Blend: the start, the end and the path are objects of their own again
-    run_cmd(&mut h, Cmd::BarOption(0xf1eb59d2));
+    run_cmd(&mut h, Cmd::BarOption(0xb809cd73));
     let d = h.state().doc().unwrap();
     assert!(d.doc.find(blend).is_none());
     assert!(d.doc.locate(b.path.as_ref().unwrap().obj.id).is_some(), "Clear Blend lost the path");
@@ -10025,16 +10025,16 @@ fn visual_issue_145_blend_along_a_path() {
     let [blend, _, _, _] = bp_on_path(&mut h);
     h.state_mut().doc_mut().unwrap().selection = vec![blend];
     save(&mut h, "issue_145_01_circles_on_a_circle");
-    run_cmd(&mut h, Cmd::BarOption(0x247d0e09));
+    run_cmd(&mut h, Cmd::BarOption(0x966e1f44));
     save(&mut h, "issue_145_02_full_path");
-    run_cmd(&mut h, Cmd::BarOption(0x50c0c56f));
+    run_cmd(&mut h, Cmd::BarOption(0x96defd4f));
     save(&mut h, "issue_145_03_rotate_all");
     h.state_mut().set_tool(ToolId::Pick);
-    run_cmd(&mut h, Cmd::BarOption(0x7341835a));
+    run_cmd(&mut h, Cmd::BarOption(0x1b202487));
     save(&mut h, "issue_145_04_show_start");
     h.state_mut().set_tool(ToolId::Blend);
     h.state_mut().doc_mut().unwrap().selection = vec![blend];
-    run_cmd(&mut h, Cmd::BarOption(0xc5cd624e));
+    run_cmd(&mut h, Cmd::BarOption(0x7c546d6d));
     save(&mut h, "issue_145_05_map_nodes_waits");
     h.key_press(egui::Key::Escape);
     h.step();
@@ -10065,10 +10065,10 @@ fn visual_issue_145_blend_along_a_path() {
     d.add_objects("test", vec![star, square, wave]);
     let second = d.modify("Blend", |doc, _| vector_core::ops::create_blend(doc, a, b, 6)).unwrap();
     d.selection = vec![second, w];
-    run_cmd(&mut h, Cmd::BarOption(0x42941bfb));
-    run_cmd(&mut h, Cmd::BarOption(0x247d0e09));
-    run_cmd(&mut h, Cmd::BarOption(0x50c0c56f));
-    run_cmd(&mut h, Cmd::BarOption(0x46327bd4));
+    run_cmd(&mut h, Cmd::BarOption(0x9e9ce9b9));
+    run_cmd(&mut h, Cmd::BarOption(0x966e1f44));
+    run_cmd(&mut h, Cmd::BarOption(0x96defd4f));
+    run_cmd(&mut h, Cmd::BarOption(0x31960f57));
     crate::blendpath::edit(h.state_mut(), "Blend", |b| b.spacing = Some(30.0));
     h.state_mut().dockers.open.clear();
     save(&mut h, "issue_145_07_star_to_square_on_a_wave");
@@ -10471,7 +10471,7 @@ fn issue_149_ctrl_click_delete_and_show_start() {
     assert_eq!(sel(&h), vec![start, end]);
     // Show Start, Esc
     h.state_mut().doc_mut().unwrap().selection = vec![blend];
-    run_cmd(&mut h, Cmd::BarOption(0x7341835a));
+    run_cmd(&mut h, Cmd::BarOption(0x1b202487));
     assert_eq!(sel(&h), vec![start]);
     h.key_press(egui::Key::Escape);
     h.step();
@@ -10587,7 +10587,7 @@ fn visual_issue_149_blend_start_and_end() {
 
 /// Text Above, Through and Below Dimension Line, Center Text Between Extension Lines, Force Text
 /// Horizontal and Draw Box Around Text (the Text Position flyout of the dimension bars).
-const DT_KEYS: [&str; 6] = ["5dad5787", "fe24f8fd", "3b48e7f1", "a57e1ff4", "f101e675", "5b07d790"];
+const DT_KEYS: [&str; 6] = ["c8a1a53c", "28d8568e", "d7b7eba5", "5f2ea512", "6e74de04", "afa15323"];
 
 fn dt_cmd(k: &str) -> Cmd {
     Cmd::BarOption(u32::from_str_radix(k, 16).unwrap())
@@ -10630,7 +10630,7 @@ fn dt_opts(d: &vector_core::object::DimensionObj) -> (vector_core::object::TextP
 #[test]
 fn dimension_bar_items_all_run_a_command() {
     use crate::ui::Kind;
-    let dim_bars = ["47015b40", "b1ae77c4", "b477e7c5"];
+    let dim_bars = ["4c4335e0", "ed5f221b", "0dc389f9"];
     let mut seen = 0;
     let mut missing = vec![];
     for b in crate::ui::bars() {
@@ -10642,7 +10642,7 @@ fn dimension_bar_items_all_run_a_command() {
             let runs = match it.kind {
                 Kind::Button | Kind::Check | Kind::Radio | Kind::ButtonFlyout => it.id.is_empty() || crate::ui::bind::cmd(it.id).is_some(),
                 // the Text Position flyout opens its bar
-                Kind::Flyout => crate::ui::bar(it.sub).is_some_and(|s| s.id.starts_with("b477e7c5")),
+                Kind::Flyout => crate::ui::bar(it.sub).is_some_and(|s| s.id.starts_with("0dc389f9")),
                 _ => true,
             };
             if !runs {
@@ -10680,7 +10680,7 @@ fn dimension_text_position_applies_to_the_selection_with_undo() {
         assert_eq!(checked(&h), [true, false, false, true, false, false], "{name}: the flyout shows Above and centred");
         for k in DT_KEYS {
             let (on, was) = dt_state(&h, k);
-            if angular && k == "f101e675" {
+            if angular && k == "6e74de04" {
                 // an angular value is always level
                 assert!(!on, "{name}: Force Text Horizontal is off");
                 let n = undo_steps(&h);
@@ -10694,31 +10694,31 @@ fn dimension_text_position_applies_to_the_selection_with_undo() {
             run_cmd(&mut h, dt_cmd(k));
             let after = dt_dim(&h, id);
             match k {
-                "5dad5787" => {
+                "c8a1a53c" => {
                     // already above: a radio chosen again changes nothing
                     assert_eq!(after, before);
                     assert_eq!(undo_steps(&h), n, "{name}: no empty undo step");
                     continue;
                 }
-                "fe24f8fd" => assert_eq!(after.placement, P::Through),
-                "3b48e7f1" => assert_eq!(after.placement, P::Below),
-                "a57e1ff4" => assert!(!after.text_centered),
-                "f101e675" => assert!(after.horizontal_text),
+                "28d8568e" => assert_eq!(after.placement, P::Through),
+                "d7b7eba5" => assert_eq!(after.placement, P::Below),
+                "5f2ea512" => assert!(!after.text_centered),
+                "6e74de04" => assert!(after.horizontal_text),
                 _ => assert!(after.boxed_text),
             }
             assert_eq!(undo_steps(&h), n + 1, "{name} {k}: one undo step");
             assert_eq!((after.points.clone(), after.text.clone()), (before.points.clone(), before.text.clone()), "{name} {k}: only the option changes");
             let (_, now) = dt_state(&h, k);
             // a radio is now the one chosen, a check box flips
-            let radio = matches!(k, "fe24f8fd" | "3b48e7f1");
+            let radio = matches!(k, "28d8568e" | "d7b7eba5");
             assert!(if radio { now } else { now == !was }, "{name} {k}: the flyout shows it");
-            if k == "fe24f8fd" {
-                assert!(!dt_state(&h, "5dad5787").1, "{name}: one radio at a time");
+            if k == "28d8568e" {
+                assert!(!dt_state(&h, "c8a1a53c").1, "{name}: one radio at a time");
             }
             // the value moves, or the lines change
             let path = |d: &vector_core::object::DimensionObj| (vector_core::object::dimension_text(d).transform, vector_core::object::dimension_path(d).elements().len());
             // (a level line keeps its value level anyway)
-            if !(name == "horizontal" && k == "f101e675") {
+            if !(name == "horizontal" && k == "6e74de04") {
                 assert_ne!(path(&after), path(&before), "{name} {k}: the drawing changes");
             }
             undo(&mut h);
@@ -10727,16 +10727,16 @@ fn dimension_text_position_applies_to_the_selection_with_undo() {
             assert_eq!(dt_dim(&h, id), after, "{name} {k}: redone");
         }
         // Above again: the radio goes back
-        run_cmd(&mut h, dt_cmd("5dad5787"));
+        run_cmd(&mut h, dt_cmd("c8a1a53c"));
         assert_eq!(dt_dim(&h, id).placement, P::Above);
-        assert!(dt_state(&h, "5dad5787").1 && !dt_state(&h, "3b48e7f1").1);
+        assert!(dt_state(&h, "c8a1a53c").1 && !dt_state(&h, "d7b7eba5").1);
     }
     // two dimensions selected: both change, in one step
     let (a, b) = (dims[0].1, dims[2].1);
     h.state_mut().doc_mut().unwrap().selection = vec![a, b];
     let n = undo_steps(&h);
-    let boxed = dt_state(&h, "5b07d790").1;
-    run_cmd(&mut h, dt_cmd("5b07d790"));
+    let boxed = dt_state(&h, "afa15323").1;
+    run_cmd(&mut h, dt_cmd("afa15323"));
     assert_eq!((dt_dim(&h, a).boxed_text, dt_dim(&h, b).boxed_text), (!boxed, !boxed));
     assert_eq!(undo_steps(&h), n + 1);
     // the tool defaults were left alone
@@ -10754,7 +10754,7 @@ fn dimension_text_position_sets_the_tool_defaults() {
     h.state_mut().doc_mut().unwrap().selection.clear();
     let n = undo_steps(&h);
     assert_eq!(DT_KEYS.map(|k| dt_state(&h, k)), [(true, true), (true, false), (true, false), (true, true), (true, false), (true, false)]);
-    for k in ["3b48e7f1", "a57e1ff4", "f101e675", "5b07d790"] {
+    for k in ["d7b7eba5", "5f2ea512", "6e74de04", "afa15323"] {
         run_cmd(&mut h, dt_cmd(k));
     }
     assert_eq!(undo_steps(&h), n, "tool options make no undo step");
@@ -10789,7 +10789,7 @@ fn dimension_text_position_off_for_callouts() {
         assert_eq!(crate::ui::bind::enabled(h.state(), &format!("{k}-0000")), Some(false), "{k}: the flyout row is off");
     }
     let before = (dt_dim(&h, callout), undo_steps(&h), h.state().settings.topts.dim_boxed_text);
-    run_cmd(&mut h, dt_cmd("5b07d790"));
+    run_cmd(&mut h, dt_cmd("afa15323"));
     assert_eq!((dt_dim(&h, callout), undo_steps(&h), h.state().settings.topts.dim_boxed_text), before);
     // an angular dimension: everything but Force Text Horizontal
     let angular = dt_add(&mut h, K::Angular, &[(400.0, 400.0), (550.0, 400.0), (400.0, 550.0), (480.0, 480.0)], |_| {});
@@ -10846,8 +10846,8 @@ fn visual_dimension_text_positions() {
     h.state_mut().doc_mut().unwrap().selection.clear();
     h.state_mut().set_tool(crate::tools::ToolId::ParallelDim);
     h.state_mut().doc_mut().unwrap().doc.settings.snap_off = true;
-    run_cmd(&mut h, dt_cmd("fe24f8fd"));
-    run_cmd(&mut h, dt_cmd("5b07d790"));
+    run_cmd(&mut h, dt_cmd("28d8568e"));
+    run_cmd(&mut h, dt_cmd("afa15323"));
     let (p0, p1, p2) = (scr(&h, (100.0, 700.0)), scr(&h, (400.0, 700.0)), scr(&h, (250.0, 660.0)));
     tool_input(&mut h, p0, true, true, false);
     tool_input(&mut h, p1, false, true, false);

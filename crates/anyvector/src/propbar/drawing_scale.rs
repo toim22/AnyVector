@@ -1,7 +1,7 @@
 //! The drawing scale (#180) where the user sets it: the list on the property bar with nothing
-//! selected, and the field of Options ▸ Rulers. Both take the scales CorelDRAW lists and a typed
+//! selected, and the field of Options ▸ Rulers. Both take the usual scales and a typed
 //! one (`vector_core::scale`). Pixels have no scale; with them the property bar's list is the
-//! resolution of the document, as CorelDRAW's Drawing Scale/Resolution list is.
+//! resolution of the document.
 
 use super::{fields, lead, pid, tip};
 use crate::app::AnyVectorApp;

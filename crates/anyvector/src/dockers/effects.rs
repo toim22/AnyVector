@@ -209,10 +209,10 @@ pub fn blend(app: &mut AnyVectorApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.add_space((full_w / 2.0 - 40.0).max(0.0));
         if crate::widgets::icon_button_sized(&mut app.icons, ui, "blend_steps", "Number of steps", true, !fixed, 26.0, 18.0).clicked() && fixed {
-            press = Some("5cefe9f1");
+            press = Some("b35bf639");
         }
         if crate::widgets::icon_button_sized(&mut app.icons, ui, "blend_spacing", "Fixed spacing", on_path, fixed, 26.0, 18.0).clicked() && on_path && !fixed {
-            press = Some("46327bd4");
+            press = Some("31960f57");
         }
     });
     separator(ui);
@@ -246,7 +246,7 @@ pub fn blend(app: &mut AnyVectorApp, ui: &mut Ui) {
     });
     let path = cur.as_ref().and_then(|b| b.path.as_ref());
     let (mut full_path, mut rotate_all) = (path.is_some_and(|p| p.full), path.is_some_and(|p| p.rotate));
-    for (v, t, key) in [(&mut full_path, "Blend along full path", "247d0e09"), (&mut rotate_all, "Rotate all objects", "50c0c56f")] {
+    for (v, t, key) in [(&mut full_path, "Blend along full path", "966e1f44"), (&mut rotate_all, "Rotate all objects", "96defd4f")] {
         ui.horizontal(|ui| {
             ui.add_space(64.0);
             if ui.add_enabled(on_path, egui::Checkbox::new(v, t)).clicked() {
@@ -312,7 +312,7 @@ pub fn blend(app: &mut AnyVectorApp, ui: &mut Ui) {
         // the commands of the property bar's Options and Start and End / Path Properties (#145)
         let state = |app: &AnyVectorApp, key: &str| crate::blendpath::option_state(app, key).is_some_and(|s| s.0);
         ui.columns(2, |c| {
-            for (k, (t, key)) in [("Map nodes", "c5cd624e"), ("Split", "339589f8"), ("Fuse start", "e022c80a"), ("Fuse end", "ba9b75cf")].into_iter().enumerate() {
+            for (k, (t, key)) in [("Map nodes", "7c546d6d"), ("Split", "96515468"), ("Fuse start", "5134d984"), ("Fuse end", "3ecad126")].into_iter().enumerate() {
                 let ui = &mut c[k / 2];
                 let on = state(app, key);
                 if ui.add_enabled(on, egui::Button::new(t).fill(crate::theme::gray(0x2c)).min_size(egui::vec2(ui.available_width(), 26.0))).clicked() {
@@ -323,9 +323,9 @@ pub fn blend(app: &mut AnyVectorApp, ui: &mut Ui) {
         separator(ui);
         ui.horizontal(|ui| {
             let menus: [(&str, &str, &[(&str, &str)]); 3] = [
-                ("blend_start", "Start object", &[("New Start", "1e32e855"), ("Show Start", "7341835a")]),
-                ("blend_end", "End object", &[("New End", "db7791fd"), ("Show End", "1a1bed58")]),
-                ("blend_path", "Path properties", &[("New Path", "42941bfb"), ("Show Path", "050d45c6"), ("Detach from Path", "3726add2")]),
+                ("blend_start", "Start object", &[("New Start", "50541f8d"), ("Show Start", "1b202487")]),
+                ("blend_end", "End object", &[("New End", "20f35f09"), ("Show End", "085ef14c")]),
+                ("blend_path", "Path properties", &[("New Path", "9e9ce9b9"), ("Show Path", "001fbb34"), ("Detach from Path", "32f5f1dc")]),
             ];
             for (icon, tip, items) in menus {
                 let r = crate::widgets::icon_button(&mut app.icons, ui, icon, tip, is_blend, false);
@@ -806,10 +806,10 @@ pub fn envelope(app: &mut AnyVectorApp, ui: &mut Ui) {
             toggle_keep = true;
         }
         if crate::widgets::icon_button(&mut app.icons, ui, "envelope_from", "Create envelope from", sel, false).clicked() {
-            crate::propbar::press(app, "1a21e45c");
+            crate::propbar::press(app, "520dedcb");
         }
         if crate::widgets::icon_button(&mut app.icons, ui, "copy_properties", "Copy envelope properties", sel, false).clicked() {
-            crate::propbar::press(app, "1f8f2496");
+            crate::propbar::press(app, "8be5f02d");
         }
     });
     if toggle_keep {

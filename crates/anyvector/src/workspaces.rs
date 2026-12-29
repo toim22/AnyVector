@@ -33,8 +33,10 @@ pub struct Layout {
     /// Where the dockers sit (#144); empty in workspaces saved before 0.6.1, which then put
     /// `open_dockers` in one group on the right.
     pub docker_layout: crate::dockers::DockerLayout,
+    #[serde(deserialize_with = "crate::customize::current_shortcuts")]
     pub shortcuts: Vec<(String, String)>,
     /// Toolbox items shown or hidden with Quick Customize.
+    #[serde(deserialize_with = "crate::customize::current_toolbox")]
     pub toolbox_items: Vec<(String, bool)>,
     /// The command bars as the user arranged them, and the bars the user made.
     pub bar_layouts: Vec<crate::customize::BarLayout>,
@@ -477,6 +479,32 @@ mod tests {
         let chosen: BTreeSet<String> = [format!("bar:c:{mine}")].into_iter().collect();
         merge(&mut into, &from, &chosen);
         assert!(into.bar_layouts.iter().any(|b| b.bar == mine));
+    }
+
+    /// The command bars, the toolbox items, the shortcuts and the scripts that AnyVector 0.8.2 (0.2.1 on Linux) and
+    /// older saved have the item ids of that time: read here, they name the same items.
+    #[test]
+    fn what_older_versions_saved_keeps_its_items() {
+        use crate::commands::Cmd;
+        // File ▸ New and the Bold button, by the first 8 characters of their old ids
+        let old = r#"{"bar_layouts": [{"bar": "custom:1", "name": "Mine", "items": ["fa65d0c1-0000-0000-0000-000000000000", "", "vector:send-to-cutter", "any_grp_begin"]}],
+            "toolbox_items": [["fa65d0c1", false], ["12345678", true]],
+            "shortcuts": [["{\"BarOption\":3153639645}", "Ctrl+B"], ["New", "Ctrl+N"]]}"#;
+        let new = crate::ui::bar_named("File").unwrap().1.items[0].id;
+        let bold = crate::commands::context_shortcuts(crate::commands::KeyContext::Text).iter().find(|(k, _)| *k == "Ctrl+B").unwrap().1.unwrap();
+        assert!(matches!(bold, Cmd::BarOption(k) if k != 3153639645));
+        assert_eq!(crate::scripting::text_to_cmd(r#"{"BarOption":3153639645}"#), Some(bold));
+        let layout: Layout = serde_json::from_str(old).unwrap();
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        for (bars, toolbox, shortcuts) in [(&layout.bar_layouts, &layout.toolbox_items, &layout.shortcuts), (&settings.bar_layouts, &settings.toolbox_items, &settings.shortcuts)] {
+            assert_eq!(bars[0].bar, "custom:1");
+            assert_eq!(bars[0].items.as_deref().unwrap(), [new, "", "vector:send-to-cutter", "group-begin"]);
+            assert_eq!(toolbox[..], [(new.to_string(), false), ("12345678".to_string(), true)]);
+            assert_eq!(shortcuts[..], [(crate::scripting::cmd_to_text(&bold), "Ctrl+B".to_string()), ("New".to_string(), "Ctrl+N".to_string())]);
+        }
+        // saved again and read again, nothing changes any more
+        let again: Layout = serde_json::from_str(&serde_json::to_string(&layout).unwrap()).unwrap();
+        assert_eq!(again, layout);
     }
 
     /// #144: a workspace keeps where its dockers sit (sides, stacked groups, floating windows),

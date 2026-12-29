@@ -543,14 +543,14 @@ fn radius(h: &Harness<'_, AnyVectorApp>, id: vector_core::ObjId) -> f64 {
 }
 
 /// Items of the rectangle's property bar.
-const POSITION: &str = "a41164ff";
-const SIZE: &str = "325d7c86";
-const CORNERS: &str = "11a5ff09";
-const OUTLINE: &str = "97e5c8b9";
-const MIRROR: &str = "e6644135";
+const POSITION: &str = "11b20fe0";
+const SIZE: &str = "12f344a5";
+const CORNERS: &str = "8aad5d4a";
+const OUTLINE: &str = "b362aad5";
+const MIRROR: &str = "733929f3";
 /// Items of the property bar of a text.
-const FONT: &str = "586a5b77";
-const FONT_SIZE: &str = "4ecf9fb2";
+const FONT: &str = "89edd6b0";
+const FONT_SIZE: &str = "a7f48418";
 
 /// What is behind the "»" works there as on the bar: fields, lists and buttons. A value or a list
 /// leaves the flyout open; a command, a press outside, its "»" and Escape close it.
@@ -909,7 +909,7 @@ fn hidden_items_are_not_behind_the_more_button() {
     steps(&mut h, 2);
     let key = propbar_key(&h);
     // (where, the bar, an item on the bar, one behind its "»")
-    for (place, key, on_bar, behind) in [("propbar", key, POSITION, OUTLINE), ("standard", standard_key(), "2d9c749f", "9a7cfe1a")] {
+    for (place, key, on_bar, behind) in [("propbar", key, POSITION, OUTLINE), ("standard", standard_key(), "d5ee5f1b", "067b2896")] {
         let ids = |h: &mut Harness<'_, AnyVectorApp>| {
             open_more(h, place);
             let ids = drawn_ids(h, key);
@@ -1098,7 +1098,7 @@ fn visual_lists_fit_their_labels_in_every_language() {
             let list = entries(h).into_iter().filter(|e| !before.contains(e)).map(|e| e.0).collect();
             escape(h);
             assert!(!egui::Popup::is_any_open(&h.ctx), "{name}: {id}");
-            offers.insert(id, if id.starts_with("586a5b77") || text == "Presets..." { vec![] } else { list });
+            offers.insert(id, if id.starts_with("89edd6b0") || text == "Presets..." { vec![] } else { list });
         }
         if new {
             bars.push((h.state().tool, selection(h)));

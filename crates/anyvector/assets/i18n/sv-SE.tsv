@@ -1,7 +1,6 @@
 # AnyVector user interface in Swedish (sv-SE).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW sv-SE text in corel-i18n/languages/sv-SE.md where it exists.
 # python -I xtask/i18n_check.py . sv-SE checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Egenskapsfält: Redigera kurva, poly
 Property Bar: Kerning text	Egenskapsfält: Textkerning
 Property Bar: Eraser Tool	Egenskapsfält: Verktyget Suddgummi
 Property Bar: Zoom Tool	Egenskapsfält: Verktyget Zoom
-Property Bar 00b9d138	Egenskapsfält 00b9d138
+Property Bar 24d856d0	Egenskapsfält 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Egenskapsfält: Interaktiv enhetlig fyllning (modellfärg)
 Property Bar: Interactive Uniform (Palette Color) Fill	Egenskapsfält: Interaktiv enhetlig fyllning (palettfärg)
 Property Bar: Interactive Multi Color Fountain Fill	Egenskapsfält: Interaktiv flerfärgad toningsfyllning
-Property Bar c51be972	Egenskapsfält c51be972
+Property Bar 1ca50d79	Egenskapsfält 1ca50d79
 Property Bar: Interactive Pattern Fill	Egenskapsfält: Interaktiv mönsterfyllning
-Property Bar 83ecaa5f	Egenskapsfält 83ecaa5f
+Property Bar cb1a7d35	Egenskapsfält cb1a7d35
 Property Bar: Interactive Hatch Fill	Egenskapsfält: Interaktiv skrafferingsfyllning
 Property Bar: Interactive Texture Fill	Egenskapsfält: Interaktiv strukturfyllning
 Property Bar: Interactive PostScript Fill	Egenskapsfält: Interaktiv PostScript-fyllning
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Egenskapsfält: Verktyget Trepunktsellips
 Property Bar: Smart Drawing Tool	Egenskapsfält: Verktyget Smart ritning
 Property Bar: Crop	Egenskapsfält: Beskär
 Property Bar: Smart Fill	Egenskapsfält: Smart fyllning
-Property Bar 1b9d2d53	Egenskapsfält 1b9d2d53
+Property Bar 892dac0d	Egenskapsfält 892dac0d
 Property Bar: Interactive Uniform Transparency	Egenskapsfält: Interaktiv enhetlig genomskinlighet
 Property Bar: Interactive Fountain Transparency	Egenskapsfält: Interaktiv toningsgenomskinlighet
-Property Bar d1181dde	Egenskapsfält d1181dde
-Property Bar 97d4c5d7	Egenskapsfält 97d4c5d7
+Property Bar 2ca57675	Egenskapsfält 2ca57675
+Property Bar 2e316f48	Egenskapsfält 2e316f48
 Property Bar: Interactive Pattern Transparency	Egenskapsfält: Interaktiv mönstergenomskinlighet
 Property Bar: Interactive Texture Transparency	Egenskapsfält: Interaktiv strukturgenomskinlighet
-Property Bar c783bf62	Egenskapsfält c783bf62
+Property Bar 1d36381a	Egenskapsfält 1d36381a
 Property Bar: Artistic Media Preset	Egenskapsfält: Förinställning för konstnärliga medier
 Property Bar: Artistic Media Brush	Egenskapsfält: Pensel för konstnärliga medier
 Property Bar: Artistic Media Object Spray	Egenskapsfält: Objektsprej för konstnärliga medier
 Property Bar: Artistic Media Calligraphic	Egenskapsfält: Kalligrafi för konstnärliga medier
 Property Bar: Artistic Media Pressure Sensitive Pen	Egenskapsfält: Tryckkänslig penna för konstnärliga medier
-Property Bar be98f634	Egenskapsfält be98f634
+Property Bar c5379b06	Egenskapsfält c5379b06
 Property Bar: Interactive Blend Tool	Egenskapsfält: Verktyget Interaktiv övertoning
-Property Bar 820aed33	Egenskapsfält 820aed33
-Property Bar f98aee2b	Egenskapsfält f98aee2b
-Property Bar 05586960	Egenskapsfält 05586960
-Property Bar a5e996d2	Egenskapsfält a5e996d2
-Property Bar 70618151	Egenskapsfält 70618151
-Property Bar 211583c4	Egenskapsfält 211583c4
+Property Bar d32b6153	Egenskapsfält d32b6153
+Property Bar 6321f1cd	Egenskapsfält 6321f1cd
+Property Bar 4eee830c	Egenskapsfält 4eee830c
+Property Bar 77712240	Egenskapsfält 77712240
+Property Bar 7e0bb6a6	Egenskapsfält 7e0bb6a6
+Property Bar 6ede74d4	Egenskapsfält 6ede74d4
 {} Toolbar	Verktygsfältet {}
-Property Bar 0c3dc487	Egenskapsfält 0c3dc487
-Property Bar 290f6196	Egenskapsfält 290f6196
+Property Bar 01751661	Egenskapsfält 01751661
+Property Bar 2647c990	Egenskapsfält 2647c990
 Property Bar: Interactive Contour Tool	Egenskapsfält: Verktyget Interaktiv konturering
-Property Bar 47015b40	Egenskapsfält 47015b40
-Property Bar b1ae77c4	Egenskapsfält b1ae77c4
+Property Bar 4c4335e0	Egenskapsfält 4c4335e0
+Property Bar ed5f221b	Egenskapsfält ed5f221b
 Property Bar: Roughen tool	Egenskapsfält: Verktyget Gör ojämn
 Property Bar: Block Shadow	Egenskapsfält: Blockskugga
-Property Bar 4d6bd188	Egenskapsfält 4d6bd188
+Property Bar 24707b5a	Egenskapsfält 24707b5a
 Property Bar: Polyline Tool	Egenskapsfält: Verktyget Polylinje
 Property Bar: 3 Point Curve Tool	Egenskapsfält: Verktyget Trepunktskurva
 Property Bar: Knife	Egenskapsfält: Kniv
 Property Bar: Common Shapes	Egenskapsfält: Vanliga former
 Property Bar: Interactive Mesh Fill Tool	Egenskapsfält: Verktyget Interaktiv nätfyllning
-Property Bar f49ca8d5	Egenskapsfält f49ca8d5
+Property Bar ae79ddb5	Egenskapsfält ae79ddb5
 Property Bar: Pen Tool	Egenskapsfält: Verktyget Penna
 Property Bar: Free Transform Tool	Egenskapsfält: Verktyget Fri transformering
 Property Bar: Rectangle	Egenskapsfält: Rektangel
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Egenskapsfält: Attrahera och stöt bort
 Property Bar: Smooth	Egenskapsfält: Jämna ut
 Property Bar: LiveSketch	Egenskapsfält: LiveSketch
 Property Bar: Smudge tool	Egenskapsfält: Verktyget Gnugga
-Property Bar 390243ba	Egenskapsfält 390243ba
+Property Bar d611a343	Egenskapsfält d611a343
 Border Selector	Kantlinjeväljare
-Property Bar bde2df13	Egenskapsfält bde2df13
-Property Bar a8b43e0c	Egenskapsfält a8b43e0c
+Property Bar 986c647a	Egenskapsfält 986c647a
+Property Bar ae349ea7	Egenskapsfält ae349ea7
 Property Bar: Variable Outline	Egenskapsfält: Variabel kontur
 Property Bar: Barcode	Egenskapsfält: Streckkod
 Property Bar: QR Code	Egenskapsfält: QR-kod
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Grammatikfel/dubbla ord
 Variable Outline Node Editing	Nodredigering av variabel kontur
 About {}	Om {}
 Version {} - {} Release	Version {} - {}-utgåva
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Med ensamrätt.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	Käll-ID:
 System Info...	Systeminformation...
 Legal Notices...	Juridisk information...

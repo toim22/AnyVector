@@ -176,7 +176,7 @@ pub fn lead(sel: &[(GuideRef, Guide)]) -> Option<&(GuideRef, Guide)> {
 }
 
 /// The point the selected guidelines turn around: where it was moved to, or the middle of the page
-/// (for one guideline the point of the line nearest to it), as CorelDRAW has it.
+/// (for one guideline the point of the line nearest to it).
 pub fn center(d: &DocView) -> Option<Point> {
     center_of(d, &selected(d))
 }
@@ -563,8 +563,8 @@ pub fn set_color(d: &mut DocView, color: Color) {
 // ------------------------------------------------------------------- property bar and status bar
 
 /// The Guideline bar's buttons: Lock guideline and Preset Guidelines.
-const LOCK: &str = "803f3628";
-const PRESETS: &str = "173c8845";
+const LOCK: &str = "0554f173";
+const PRESETS: &str = "91363e94";
 
 pub fn handles_key(key: &str) -> bool {
     matches!(key, LOCK | PRESETS)
@@ -663,7 +663,7 @@ pub fn draw(painter: &Painter, d: &DocView, ts: &ToolState, s: &Settings) {
             line(g, own(g));
         }
     }
-    // the selected ones are red, as in CorelDRAW
+    // the selected ones are red
     let red = egui::Color32::from_rgb(0xff, 0x00, 0x00);
     for (_, g) in &sel {
         line(g, Stroke::new(1.5, red));

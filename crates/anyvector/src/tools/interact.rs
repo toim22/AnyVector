@@ -514,7 +514,7 @@ impl<'a> Cx<'a> {
     }
 
     /// PowerClip contents an Alt+click picks instead of the PowerClip under the pointer (#111):
-    /// the contents under the pointer (CorelDRAW selects them without entering the PowerClip).
+    /// the contents under the pointer (selected without entering the PowerClip).
     /// None off a PowerClip, where Alt+click keeps its own meaning.
     fn powerclip_pick(&self, p: Point) -> Option<ObjId> {
         let top = self.hit(p)?;
@@ -551,7 +551,7 @@ impl<'a> Cx<'a> {
     }
 
     /// What a Ctrl+click at `p` selects inside a group or a blend (#151, #149), one level per
-    /// click as in CorelDRAW: the object just below the deepest object under the pointer that is
+    /// click: the object just below the deepest object under the pointer that is
     /// selected or holds something selected. So the first Ctrl+click on a group picks its object
     /// under the pointer, the next one goes inside that object if it is a group too, and with an
     /// object of a group selected a Ctrl+click on another object of that group picks that one.
@@ -625,7 +625,7 @@ impl<'a> Cx<'a> {
     /// A plain click on a control of the blend selected, or of the blend one of whose parts is
     /// selected: that control, its start, end, path or a split object (#149). Its grip on the
     /// canvas picks it too. A click elsewhere on that blend while one of its parts is selected:
-    /// the blend again. CorelDRAW's controls are objects of their own; here they live in the
+    /// the blend again. The controls are not objects of their own: they live in the
     /// blend, so the blend is selected first (or Ctrl+click goes straight to a control).
     fn blend_control_pick(&self, p: Point) -> Option<ObjId> {
         let [id] = self.d.selection.as_slice() else { return None };
@@ -677,7 +677,7 @@ impl<'a> Cx<'a> {
 
     /// Snap the rotation center being dragged: like any point, but the selection's own geometry
     /// counts too (its nodes, the corners, midpoints and center of each object and of the
-    /// whole selection), as in CorelDRAW.
+    /// whole selection).
     fn snap_rot_center(&mut self, p: Point) -> Point {
         let (q, label, lines) = snap_point_ex(self.d, self.s, p, &[], None);
         let (q, label, lines) = match self.d.rot_center_snap(self.s, p) {
@@ -1045,7 +1045,7 @@ impl<'a> Cx<'a> {
             }
         }
         let shift = self.mods().shift;
-        // Alt+click selects the object behind (Shift+Alt adds it), as in CorelDRAW (#139)
+        // Alt+click selects the object behind (Shift+Alt adds it) (#139)
         // ...except on a PowerClip, where Alt+click selects the contents under the pointer
         // (#111); once those are selected, Alt+click goes on down the stack
         let clip_content = clip_pick.is_some_and(|c| self.d.selection != [c]);
@@ -1236,7 +1236,7 @@ impl<'a> Cx<'a> {
 
     fn bezier_press(&mut self) {
         // Auto-join: starting on an end of the selected curve continues it (before the Pen's
-        // auto add/delete, as CorelDRAW tests the join first)
+        // auto add/delete)
         let join = if self.ts.curve.is_empty() { self.join_at(self.raw) } else { None };
         if join.is_none() && self.tool == ToolId::Pen && self.s.topts.pen_auto_add && self.ts.curve.is_empty() && self.pen_auto_add_delete() {
             return;
@@ -2819,7 +2819,7 @@ impl<'a> Cx<'a> {
                 }
             }
             Shape => {
-                // a node double-clicked is deleted, as in CorelDRAW (#122); a segment double-clicked
+                // a node double-clicked is deleted (#122); a segment double-clicked
                 // gets a node there
                 let tol = self.tol();
                 let node = self.d.selection.iter().find_map(|&id| {
@@ -2931,7 +2931,7 @@ impl<'a> Cx<'a> {
     }
 
     /// A right-button press on object `t` (now selected) with the Pick tool: the start of a
-    /// right-button drag of the selection, as in CorelDRAW (#140).
+    /// right-button drag of the selection (#140).
     fn start_right_drag(&mut self, t: ObjId) {
         if !matches!(self.tool, ToolId::Pick | ToolId::FreehandPick) || !self.ts.drag.is_none() || self.ts.pick_target.is_some() || self.d.text_edit.is_some() || self.d.doc.find(t).is_none_or(|o| o.locked) {
             return;
@@ -3372,7 +3372,7 @@ impl<'a> Cx<'a> {
             });
         });
         if tool == ToolId::InteractiveFill {
-            // its last color is ready to be changed, as in CorelDRAW
+            // its last color is ready to be changed
             crate::fountain::press(self.d, self.ts, obj, crate::fountain::Part::End);
         }
     }

@@ -42,7 +42,7 @@ fn visual_issue_181_the_first_swatch_is_black() {
     // the grays, from dark to light
     let grays: Vec<f32> = std::iter::once("Black".to_string()).chain((1..10).rev().map(|k| format!("{}% Black", k * 10))).chain(["White".to_string()]).map(|n| luma(pixel(&img, palette_swatch(&h, &n).0.center()))).collect();
     assert!(grays.windows(2).all(|w| w[1] > w[0] + 10.0), "{grays:?}");
-    // CorelDRAW's grays (its screen): 34, 63, 88, 109, 129, 148, 168, 189, 210, 230
+    // the grays expected on screen: 34, 63, 88, 109, 129, 148, 168, 189, 210, 230
     for (g, want) in grays.iter().zip([31.5, 63.0, 88.0, 109.0, 129.0, 148.0, 168.0, 189.0, 210.0, 230.0]) {
         assert!((g - want).abs() < 3.0, "{grays:?}");
     }
@@ -317,7 +317,7 @@ use vector_core::style::{Gradient, GradientKind, SpreadMode};
 const RED: Color = Color::rgb(230, 30, 40);
 const BLUE: Color = Color::rgb(30, 60, 200);
 /// The property bar of a fountain fill, and its field for the angle.
-const FOUNTAIN_BAR: &str = "7f4de96f-e6cb-4f62-8c59-0180b7782b5f";
+const FOUNTAIN_BAR: &str = "f1661626";
 const ROTATE: &str = "vector:fill-rotate";
 
 /// A selected 300 x 150 pt rectangle at (150, 300) with a fountain fill from red to blue, the
@@ -568,7 +568,7 @@ fn visual_issue_178_the_angle_of_the_fill() {
 fn visual_issue_178_the_kind_chosen_on_the_bar() {
     let (mut h, id) = fountain_scene();
     let centered = |g: &Gradient| (g.start - Point::new(0.5, 0.5)).hypot() < 1e-9 && (g.end - Point::new(1.0, 0.5)).hypot() < 1e-9;
-    for (key, kind, name) in [("9189e1d9", GradientKind::Elliptical, "elliptical"), ("b04466f3", GradientKind::Conical, "conical"), ("8cabadd3", GradientKind::Rectangular, "rectangular")] {
+    for (key, kind, name) in [("eb93cadd", GradientKind::Elliptical, "elliptical"), ("55e35fd0", GradientKind::Conical, "conical"), ("878d105b", GradientKind::Rectangular, "rectangular")] {
         let at = bar_item(&h, key).center();
         click(&mut h, at);
         settle(&mut h);
@@ -595,14 +595,14 @@ fn visual_issue_178_the_kind_chosen_on_the_bar() {
     let yellow = click_swatch(&mut h, "Yellow");
     assert_eq!(nodes_of(&h, b)[1], (100.0, yellow));
     select(&mut h, &[c]);
-    run_cmd(&mut h, Cmd::BarOption(0x57d25bb7));
+    run_cmd(&mut h, Cmd::BarOption(0x60b16cf3));
     settle(&mut h);
     let g = gradient_of(&h, c);
     assert!(g.kind == GradientKind::Rectangular && centered(&g), "{g:?}");
     save(&mut h, "issue_178_06_new_fills_of_the_kind_chosen");
     // back to linear: across the object again
     select(&mut h, &[id]);
-    let at = bar_item(&h, "31a78776").center();
+    let at = bar_item(&h, "09021e11").center();
     click(&mut h, at);
     settle(&mut h);
     let g = gradient_of(&h, id);
@@ -622,7 +622,7 @@ fn visual_issue_178_the_whole_bar_works() {
     let empty: Vec<_> = missing.iter().filter(|(_, item, _)| keys.iter().any(|k| item.ends_with(&format!("[{k}]")))).collect();
     assert!(empty.is_empty(), "not connected: {empty:?}");
     let off: Vec<&str> = bar_ids(&h, FOUNTAIN_BAR).into_iter().filter(|id| crate::ui::bind::enabled(h.state(), id) == Some(false)).map(|id| &id[..8]).collect();
-    assert_eq!(off, ["d7f3e609", "067ed1ff", "4b50ea12", "8fbbe9a2", "c4be6b56"], "vector, bitmap, hatch, texture and PostScript fills");
+    assert_eq!(off, ["1e69f4cb", "16411728", "fa30ea0b", "7deb84d6", "5027e034"], "vector, bitmap, hatch, texture and PostScript fills");
 
     // a node to work on
     let p = scr(&h, (225.0, 375.0));
@@ -672,17 +672,17 @@ fn visual_issue_178_the_whole_bar_works() {
         settle(h);
     };
     let (sel, before) = (picked_node(&h), nodes_of(&h, id));
-    push(&mut h, "0cd734d9");
+    push(&mut h, "20d78261");
     let after = nodes_of(&h, id);
     assert_eq!((after[0].1, after[1].0, after[2].1), (before[2].1, 40.0, before[0].1), "Reverse Fill");
     assert_eq!((sel, picked_node(&h)), (Some(1), Some(1)));
-    push(&mut h, "946061b6");
+    push(&mut h, "2b1339ff");
     assert!(gradient_of(&h, id).smooth);
-    push(&mut h, "946061b6");
+    push(&mut h, "2b1339ff");
     assert!(!gradient_of(&h, id).smooth);
-    push(&mut h, "df0cfc14");
+    push(&mut h, "6f0a8518");
     assert!(!gradient_of(&h, id).free_scale);
-    push(&mut h, "df0cfc14");
+    push(&mut h, "6f0a8518");
     assert!(gradient_of(&h, id).free_scale);
     // the arrangement shows when the fill is smaller than the object
     crate::propbar::edit_sel(h.state_mut(), "Fountain Fill", |o| {
@@ -691,7 +691,7 @@ fn visual_issue_178_the_whole_bar_works() {
         }
     });
     settle(&mut h);
-    push(&mut h, "a31a71d3");
+    push(&mut h, "4ae08dfa");
     save(&mut h, "issue_178_09_arrangement");
     click_label(&mut h, "Repeat and Mirror");
     settle(&mut h);
@@ -699,15 +699,15 @@ fn visual_issue_178_the_whole_bar_works() {
     let img = render(&mut h);
     let at = |x: f64| pixel(&img, scr(&h, (x, 330.0)));
     assert!(about(at(270.0), [RED.r, RED.g, RED.b]) && about(at(330.0), [BLUE.r, BLUE.g, BLUE.b]) && about(at(390.0), [RED.r, RED.g, RED.b]), "{:?} {:?} {:?}", at(270.0), at(330.0), at(390.0));
-    run_cmd(&mut h, Cmd::BarOption(0xb06b83b2));
+    run_cmd(&mut h, Cmd::BarOption(0x33930832));
     assert_eq!(gradient_of(&h, id).spread, SpreadMode::Repeat);
-    run_cmd(&mut h, Cmd::BarOption(0x3ede8282));
+    run_cmd(&mut h, Cmd::BarOption(0x905e8822));
     assert_eq!(gradient_of(&h, id).spread, SpreadMode::Pad);
 
     // the fill picker
-    push(&mut h, "62577dd4");
+    push(&mut h, "57245012");
     save(&mut h, "issue_178_10_fill_picker");
-    let r = bar_item(&h, "62577dd4");
+    let r = bar_item(&h, "57245012");
     click(&mut h, r.left_bottom() + egui::vec2(35.0, 75.0));
     settle(&mut h);
     assert_eq!(gradient_of(&h, id).stops.len(), 3, "the preset with three colors: {:?}", nodes_of(&h, id));
@@ -745,7 +745,7 @@ fn visual_issue_178_midpoint_and_second_axis() {
     assert_eq!((g.start, g.end, undo_steps(&h)), (Point::new(0.0, 0.5), Point::new(1.0, 0.5), steps + 2));
     save(&mut h, "issue_178_12_second_axis");
     // Free Scale and Skew off: square again, and no round handle
-    run_cmd(&mut h, Cmd::BarOption(0xdf0cfc14));
+    run_cmd(&mut h, Cmd::BarOption(0x6f0a8518));
     settle(&mut h);
     let g = gradient_of(&h, id);
     assert!(!g.free_scale && g.skew(space).abs() < 1e-6);
@@ -809,7 +809,7 @@ fn issue_178_the_bar_works_on_a_group() {
     let p = bar_item(&h, ROTATE).center();
     type_value(&mut h, p, "90");
     assert!((angle_of(&h, a) - 90.0).abs() < 1e-6 && (angle_of(&h, b) - 90.0).abs() < 1e-6, "{} {}", angle_of(&h, a), angle_of(&h, b));
-    let p = bar_item(&h, "0cd734d9").center();
+    let p = bar_item(&h, "20d78261").center();
     click(&mut h, p);
     settle(&mut h);
     assert_eq!((nodes_of(&h, a)[0].1, nodes_of(&h, b)[0].1, undo_steps(&h)), (BLUE, Color::WHITE, steps + 2));

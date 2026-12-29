@@ -1,6 +1,6 @@
 //! Options ▸ Customization ▸ Commands: the commands by menu (and the toolbox, and the commands
 //! only a key runs), each with its shortcut keys, and the Shortcut Keys tab where any of them gets
-//! the chord you press, as in CorelDRAW (#125).
+//! the chord you press (#125).
 
 use super::{combo, label_w, tabs};
 use crate::app::AnyVectorApp;

@@ -48,71 +48,71 @@ const WRAP_STYLES: &[(&str, &str)] = &[
 
 /// Interactive effects with presets: (name of the preset list, add button, delete button).
 const PRESET_LISTS: &[(&str, &str, &str, &str)] = &[
-    ("b61b23b8", "2742f968", "4933ce7e", "Blend"),
-    ("5d0f070b", "65a24647", "3b31083e", "Contour"),
-    ("6af525e1", "e7e3e939", "bb990f92", "Distortion"),
-    ("dd7baf42", "cb92c441", "b3e06fa1", "Drop Shadow"),
-    ("b43a901b", "f08777f1", "7a004a12", "Envelope"),
-    ("60c9692d", "6238a70e", "3d684904", "Extrude"),
+    ("813ed9d7", "f5850e03", "5ead1328", "Blend"),
+    ("5acbcefd", "039d2244", "1defdf14", "Contour"),
+    ("310bb1c2", "3e302f0f", "f297c456", "Distortion"),
+    ("35bd9145", "0493af63", "8177b259", "Drop Shadow"),
+    ("dbddbac9", "25dee1f9", "2126303d", "Envelope"),
+    ("8516079c", "985b6bd9", "813375b7", "Extrude"),
 ];
 
 /// The buttons handled here (first 8 characters of the ids).
 pub const OPTIONS: &[&str] = &[
     // copy fill, transparency, mesh, blend, contour, distortion, shadow, envelope, extrude,
     // variable outline; create envelope from; edit fill
-    "2a8b936e", "47c44ef5", "a540f78f", "692bc9d1", "9a9dead0", "c3f54953", "2c99de2c", "1f8f2496", "1d271da3", "70e110e8", "1a21e45c", "3d9ac113",
+    "4dcf2a37", "a8a6c42d", "8df3657e", "dd5af8cb", "9d709208", "2f4417e9", "516ee2d0", "8be5f02d", "07dc3eca", "e7012f38", "520dedcb", "7d6556d8",
     // anchors: adjust direction, relative to object, auto anchor, delete
-    "5e1fc86c", "5024706a", "8a929185", "f6d38abb",
+    "12ef2b30", "ffa07044", "6fbe5a1c", "d739a433",
     // dimensions: dynamic, leading zero, show units, successive
-    "fdaf006a", "0cf00463", "91a0ffc5", "d3154914",
+    "9ac3d12d", "72e20c99", "53df355a", "5737196c",
     // dimension text position: above, through, below, centred, horizontal, boxed
-    "5dad5787", "fe24f8fd", "3b48e7f1", "a57e1ff4", "f101e675", "5b07d790",
+    "c8a1a53c", "28d8568e", "d7b7eba5", "5f2ea512", "6e74de04", "afa15323",
     // 2-point line modes; bounding box; parallel drawing
-    "cf3843d7", "5e89d7ab", "7ec5ed5a", "3b408305", "a1df5fa2",
+    "b89fd3c3", "1177541a", "a13276b2", "695f2c4e", "d72f48f9",
     // painterly: recent brushes, clear brushstroke, glow, reset, simulate pressure
-    "53ad9d10", "95fe5c94", "eac788fd", "19fd40bd", "7d4894f7", "3860fe09", "c15728bb",
+    "0f9000b8", "6991a64b", "54781c4f", "ad2026b7", "e6b9553c", "e07ed7aa", "3cf4519b",
     // artistic media: scale stroke with object
-    "227bb320",
+    "591470d1",
     // attract, repel, pen pressure; smear smooth/pointy; twirl counterclockwise/clockwise
-    "fb587552", "4e560b2f", "a45bce92", "d5b480c4", "a937dead", "90069312", "80bbe208",
+    "da9516db", "d2b16417", "6a9ff0d4", "c8cbb8c3", "c74410b3", "905a5d79", "8170e2ce",
     // block shadow: from outline, overprint, remove holes, simplify
-    "64cc85b2", "100b6bed", "e6025a48", "e8a6d2d0",
+    "0716be92", "f4a6d423", "caa6fb02", "91bc026d",
     // shape tool: align, reflect H/V, scale, rotate and skew
-    "04cdfb63", "b5180999", "952282d5", "94e2c33b", "8f8f5213",
+    "cd8011f9", "96e26694", "b7a07a56", "f653f718", "762d3d22",
     // eraser: bearing, pressure, tilt
-    "75bcd7d6", "756973e2", "4e713b0f",
+    "87af8609", "17b8a041", "799af3d5",
     // eyedroppers: 1x1, 2x2, 5x5, select/apply color, desktop, select/apply attributes
-    "a13af0fa", "7772fd02", "fddc92f7", "8b50d9ca", "abf0e5e9", "e09ae203", "636e2e05", "b8d60a54",
+    "e4881124", "91b34c56", "7af2080a", "49516a0d", "09370f0c", "ec86b718", "993000fd", "b050ff73",
     // free transform: rotate, reflect, scale, skew, apply to duplicate, relative to object
-    "462130ab", "d703bd6d", "3f78578f", "abb745ee", "e7cec14f", "249bae0e",
+    "621c73ce", "941a3a41", "eb1f9491", "143b0858", "a23d2963", "e8e55f3d",
     // blend: direct, clockwise, counterclockwise, loop, size acceleration
-    "7e180fc2", "c6994e2e", "7531fe58", "add7ce56", "2c88e5ab",
+    "be22c363", "405eb330", "433e9a79", "d8caba2e", "e4fe39f3",
     // presets: add and delete (blend, contour, distortion, shadow, envelope, extrude)
-    "2742f968", "4933ce7e", "65a24647", "3b31083e", "e7e3e939", "bb990f92", "cb92c441", "b3e06fa1", "f08777f1", "7a004a12", "6238a70e", "3d684904",
+    "f5850e03", "5ead1328", "039d2244", "1defdf14", "3e302f0f", "f297c456", "0493af63", "8177b259", "25dee1f9", "2126303d", "985b6bd9", "813375b7",
     // distortion: center, add new
-    "88dd3b61", "0381788e",
+    "c0fb7201", "bf2f69e7",
     // envelope: straight, single arc, double arc, unconstrained, keep lines, add new
-    "a14006c6", "a63b08d2", "0b55facb", "180a4571", "a428b4e7", "68a0b923",
+    "8a02e4ac", "f0882029", "c0520835", "b1152b40", "aa101484", "859d5c48",
     // extrude: VP object/page
-    "45ed8127",
+    "d14ebd33",
     // mesh: add intersection, sample color, smooth color
-    "89b0fceb", "0d1dd68e", "180f15f7",
+    "7013fef8", "31b56c69", "beda156f",
     // knife: 2-point, freehand, Bézier, auto-close
-    "39d9acd4", "68943942", "7b87d66c", "a9a56d5c",
+    "0ec919ce", "49267e28", "b1d188ac", "bae02747",
     // livesketch: single curve, include curves, preview
-    "0230228e", "b3914d92", "61575354",
+    "1c5d5247", "814120d3", "2b0b75b5",
     // pen: auto add-delete, preview; polyline: auto-close
-    "4b0a1855", "921e4f4e", "4d4cf95b",
+    "e13098e3", "8773b075", "ed44512a",
     // roughen: pressure, use tilt; smudge: pressure, use bearing, use tilt
-    "8534142a", "16e06dc5", "01c8c86b", "034d74d6", "726cb4c9",
+    "1278ed91", "9c039679", "eb67029a", "efea1ec5", "180274ad",
     // text: bullets, numbers, drop cap, increase/decrease indent, interactive OpenType
-    "fa26e7e3", "e624647c", "6123599f", "a7d5c6be", "3720fa77", "5e8bb83c",
+    "0e5a0244", "e5b22e08", "f996f05e", "d7afe122", "fa5e0a3e", "4f15d07d",
     // zoom to all pages
-    "019453ed",
+    "6069680e",
     // variable outline: add node, delete node, lock ratio, scale with stroke, clear nodes
-    "d561296d", "1e55a1b0", "16bb3f06", "8edb8dc0", "da692f6b",
+    "410969c8", "fcad64a5", "561f2871", "30f94993", "301bf683",
     // impact: inner and outer boundary, randomize width, randomize spacing
-    "8bbef079", "572c7ba4", "d7a05774", "63df27f5",
+    "18e49d94", "2e8ffd82", "b966bf66", "edcd7436",
 ];
 
 // ----------------------------------------------------------------------------- helpers
@@ -228,14 +228,14 @@ fn dim_text_state(app: &AnyVectorApp, key: &str) -> (bool, bool) {
         .unwrap_or_default();
     let lines = sel.iter().filter(|d| d.kind != DimensionKind::Callout).count();
     let mut on = app.has_doc() && (sel.is_empty() || lines > 0);
-    if key == "f101e675" && !sel.is_empty() && sel.iter().all(|d| matches!(d.kind, DimensionKind::Angular | DimensionKind::Callout)) {
+    if key == "6e74de04" && !sel.is_empty() && sel.iter().all(|d| matches!(d.kind, DimensionKind::Angular | DimensionKind::Callout)) {
         on = false;
     }
     let (p, centred, horizontal, boxed) = dim_text_opts(app);
     let checked = match key {
-        "a57e1ff4" => centred,
-        "f101e675" => horizontal,
-        "5b07d790" => boxed,
+        "5f2ea512" => centred,
+        "6e74de04" => horizontal,
+        "afa15323" => boxed,
         _ => Some(p) == placement_of(key),
     };
     (on, checked)
@@ -243,9 +243,9 @@ fn dim_text_state(app: &AnyVectorApp, key: &str) -> (bool, bool) {
 
 fn placement_of(key: &str) -> Option<TextPlacement> {
     match key {
-        "5dad5787" => Some(TextPlacement::Above),
-        "fe24f8fd" => Some(TextPlacement::Through),
-        "3b48e7f1" => Some(TextPlacement::Below),
+        "c8a1a53c" => Some(TextPlacement::Above),
+        "28d8568e" => Some(TextPlacement::Through),
+        "d7b7eba5" => Some(TextPlacement::Below),
         _ => None,
     }
 }
@@ -269,9 +269,9 @@ fn set_dim_text(app: &mut AnyVectorApp, f: impl Fn(&mut DimensionObj), t: impl F
 fn press_dim_text(app: &mut AnyVectorApp, key: &str) {
     let (p, centred, horizontal, boxed) = dim_text_opts(app);
     match key {
-        "a57e1ff4" => set_dim_text(app, |d| d.text_centered = !centred, |t| t.dim_text_centered = !centred),
-        "f101e675" => set_dim_text(app, |d| d.horizontal_text = !horizontal, |t| t.dim_horizontal_text = !horizontal),
-        "5b07d790" => set_dim_text(app, |d| d.boxed_text = !boxed, |t| t.dim_boxed_text = !boxed),
+        "5f2ea512" => set_dim_text(app, |d| d.text_centered = !centred, |t| t.dim_text_centered = !centred),
+        "6e74de04" => set_dim_text(app, |d| d.horizontal_text = !horizontal, |t| t.dim_horizontal_text = !horizontal),
+        "afa15323" => set_dim_text(app, |d| d.boxed_text = !boxed, |t| t.dim_boxed_text = !boxed),
         _ => {
             // a radio: choosing the placement already set changes nothing (no empty undo step)
             if let Some(v) = placement_of(key).filter(|v| *v != p) {
@@ -504,179 +504,179 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
     let t = to(app);
     let ts = &app.ts;
     Some(match key {
-        "2a8b936e" | "47c44ef5" | "1a21e45c" | "3d9ac113" => (sel, false),
-        "a540f78f" => (sel && mesh_now(app).is_some(), false),
-        "692bc9d1" => (blend_now(app).is_some(), false),
-        "9a9dead0" | "c3f54953" | "2c99de2c" | "1f8f2496" | "1d271da3" | "70e110e8" => (sel, false),
-        "5e1fc86c" => match anchor_now(app) {
+        "4dcf2a37" | "a8a6c42d" | "520dedcb" | "7d6556d8" => (sel, false),
+        "8df3657e" => (sel && mesh_now(app).is_some(), false),
+        "dd5af8cb" => (blend_now(app).is_some(), false),
+        "9d709208" | "2f4417e9" | "516ee2d0" | "8be5f02d" | "07dc3eca" | "e7012f38" => (sel, false),
+        "12ef2b30" => match anchor_now(app) {
             Some((_, _, a)) => (true, a.dir.is_some()),
             None => (false, false),
         },
-        "5024706a" => (doc, t.anchor_relative),
-        "8a929185" => match anchor_now(app) {
+        "ffa07044" => (doc, t.anchor_relative),
+        "6fbe5a1c" => match anchor_now(app) {
             Some((_, _, a)) => (true, a.auto),
             None => (false, false),
         },
-        "f6d38abb" => (anchor_now(app).is_some(), false),
-        "fdaf006a" => (doc, dim_flag(app, |d| d.dynamic, |t| t.dim_dynamic)),
-        "0cf00463" => (doc, dim_flag(app, |d| d.leading_zero, |t| t.dim_leading_zero)),
-        "91a0ffc5" => (doc, dim_flag(app, |d| d.show_units, |t| t.dim_units)),
-        "d3154914" => (doc, t.dim_successive),
-        "5dad5787" | "fe24f8fd" | "3b48e7f1" | "a57e1ff4" | "f101e675" | "5b07d790" => dim_text_state(app, key),
-        "cf3843d7" | "5e89d7ab" | "7ec5ed5a" => (doc, t.line2_mode == line2_of(key)),
-        "3b408305" => (doc, !app.settings.hide_bbox_curve_tools),
-        "a1df5fa2" => (doc, ts.parallel_drawing),
-        "53ad9d10" | "95fe5c94" | "eac788fd" => {
-            let i = ["53ad9d10", "95fe5c94", "eac788fd"].iter().position(|k| *k == key).unwrap_or(0);
+        "d739a433" => (anchor_now(app).is_some(), false),
+        "9ac3d12d" => (doc, dim_flag(app, |d| d.dynamic, |t| t.dim_dynamic)),
+        "72e20c99" => (doc, dim_flag(app, |d| d.leading_zero, |t| t.dim_leading_zero)),
+        "53df355a" => (doc, dim_flag(app, |d| d.show_units, |t| t.dim_units)),
+        "5737196c" => (doc, t.dim_successive),
+        "c8a1a53c" | "28d8568e" | "d7b7eba5" | "5f2ea512" | "6e74de04" | "afa15323" => dim_text_state(app, key),
+        "b89fd3c3" | "1177541a" | "a13276b2" => (doc, t.line2_mode == line2_of(key)),
+        "695f2c4e" => (doc, !app.settings.hide_bbox_curve_tools),
+        "d72f48f9" => (doc, ts.parallel_drawing),
+        "0f9000b8" | "6991a64b" | "54781c4f" => {
+            let i = ["0f9000b8", "6991a64b", "54781c4f"].iter().position(|k| *k == key).unwrap_or(0);
             match t.paint_recent.get(i) {
                 Some(b) => (doc, *b == t.paint_brush),
                 None => (false, false),
             }
         }
-        "19fd40bd" => (painterly_now(app), false),
-        "7d4894f7" => (doc, t.paint_glow),
-        "3860fe09" => (doc, false),
-        "c15728bb" => (doc, t.paint_taper),
-        "227bb320" => (doc, t.media_scale),
-        "fb587552" => (doc, !t.repel),
-        "4e560b2f" => (doc, t.repel),
-        "a45bce92" => (doc, t.pen_pressure),
-        "d5b480c4" => (doc, t.smear_smooth),
-        "a937dead" => (doc, !t.smear_smooth),
-        "90069312" => (doc, t.twirl_ccw),
-        "80bbe208" => (doc, !t.twirl_ccw),
-        "64cc85b2" | "100b6bed" | "e6025a48" | "e8a6d2d0" => match first(app, |o| o.effects.block_shadow.clone()).flatten() {
+        "ad2026b7" => (painterly_now(app), false),
+        "e6b9553c" => (doc, t.paint_glow),
+        "e07ed7aa" => (doc, false),
+        "3cf4519b" => (doc, t.paint_taper),
+        "591470d1" => (doc, t.media_scale),
+        "da9516db" => (doc, !t.repel),
+        "d2b16417" => (doc, t.repel),
+        "6a9ff0d4" => (doc, t.pen_pressure),
+        "c8cbb8c3" => (doc, t.smear_smooth),
+        "c74410b3" => (doc, !t.smear_smooth),
+        "905a5d79" => (doc, t.twirl_ccw),
+        "8170e2ce" => (doc, !t.twirl_ccw),
+        "0716be92" | "f4a6d423" | "caa6fb02" | "91bc026d" => match first(app, |o| o.effects.block_shadow.clone()).flatten() {
             Some(b) => (true, match key {
-                "64cc85b2" => b.from_outline,
-                "100b6bed" => b.overprint,
-                "e6025a48" => b.remove_holes,
+                "0716be92" => b.from_outline,
+                "f4a6d423" => b.overprint,
+                "caa6fb02" => b.remove_holes,
                 _ => b.simplify,
             }),
             None => (false, false),
         },
-        "04cdfb63" => (app.doc().is_some_and(|d| d.node_sel.len() >= 2), false),
-        "b5180999" => (doc, t.reflect_h),
-        "952282d5" => (doc, t.reflect_v),
-        "94e2c33b" => (doc, ts.node_mode == 1),
-        "8f8f5213" => (doc, ts.node_mode == 2),
-        "75bcd7d6" => (doc, t.eraser_use_bearing),
-        "756973e2" => (doc, t.eraser_pressure),
-        "4e713b0f" => (doc, t.eraser_use_tilt),
-        "a13af0fa" | "7772fd02" | "fddc92f7" => (doc, t.eye_area == eye_area_of(key)),
-        "8b50d9ca" => (doc, !ts.eye_apply && !ts.desktop_pick),
-        "abf0e5e9" => (ts.eyedrop_color.is_some(), ts.eye_apply),
-        "e09ae203" => (doc, ts.desktop_pick),
-        "636e2e05" => (doc, !ts.attr_apply),
-        "b8d60a54" => (ts.eyedrop_attrs.is_some(), ts.attr_apply),
-        "462130ab" | "d703bd6d" | "3f78578f" | "abb745ee" => (doc, t.ft_mode == ft_of(key)),
-        "e7cec14f" => (doc, t.ft_duplicate),
-        "249bae0e" => (doc, t.ft_relative),
-        "7e180fc2" | "c6994e2e" | "7531fe58" => match blend_now(app) {
+        "cd8011f9" => (app.doc().is_some_and(|d| d.node_sel.len() >= 2), false),
+        "96e26694" => (doc, t.reflect_h),
+        "b7a07a56" => (doc, t.reflect_v),
+        "f653f718" => (doc, ts.node_mode == 1),
+        "762d3d22" => (doc, ts.node_mode == 2),
+        "87af8609" => (doc, t.eraser_use_bearing),
+        "17b8a041" => (doc, t.eraser_pressure),
+        "799af3d5" => (doc, t.eraser_use_tilt),
+        "e4881124" | "91b34c56" | "7af2080a" => (doc, t.eye_area == eye_area_of(key)),
+        "49516a0d" => (doc, !ts.eye_apply && !ts.desktop_pick),
+        "09370f0c" => (ts.eyedrop_color.is_some(), ts.eye_apply),
+        "ec86b718" => (doc, ts.desktop_pick),
+        "993000fd" => (doc, !ts.attr_apply),
+        "b050ff73" => (ts.eyedrop_attrs.is_some(), ts.attr_apply),
+        "621c73ce" | "941a3a41" | "eb1f9491" | "143b0858" => (doc, t.ft_mode == ft_of(key)),
+        "a23d2963" => (doc, t.ft_duplicate),
+        "e8e55f3d" => (doc, t.ft_relative),
+        "be22c363" | "405eb330" | "433e9a79" => match blend_now(app) {
             Some(b) => (true, b.color_dir == blend_dir_of(key)),
             None => (false, false),
         },
-        "add7ce56" => match blend_now(app) {
+        "d8caba2e" => match blend_now(app) {
             Some(b) => (b.rotation.abs() > 1e-9, b.looped),
             None => (false, false),
         },
-        "2c88e5ab" => match blend_now(app) {
+        "e4fe39f3" => match blend_now(app) {
             Some(b) => (true, b.size_accel),
             None => (false, false),
         },
-        "2742f968" | "65a24647" | "e7e3e939" | "cb92c441" | "f08777f1" | "6238a70e" => {
+        "f5850e03" | "039d2244" | "3e302f0f" | "0493af63" | "25dee1f9" | "985b6bd9" => {
             let e = PRESET_LISTS.iter().find(|p| p.1 == key).map(|p| p.3).unwrap_or("");
             (effect_json(app, e).is_some(), false)
         }
-        "4933ce7e" | "3b31083e" | "bb990f92" | "b3e06fa1" | "7a004a12" | "3d684904" => {
+        "5ead1328" | "1defdf14" | "f297c456" | "8177b259" | "2126303d" | "813375b7" => {
             let e = PRESET_LISTS.iter().find(|p| p.2 == key).map(|p| p.3).unwrap_or("");
             (t.preset_sel.get(e).is_some_and(|n| preset_names(app, e).contains(n)), false)
         }
-        "88dd3b61" | "0381788e" => (has(app, |o| o.effects.distort.as_ref().map(|_| ())), false),
-        "a14006c6" | "a63b08d2" | "0b55facb" | "180a4571" => (doc, env_mode(app) == env_mode_of(key)),
-        "a428b4e7" => (doc, first(app, |o| o.effects.envelope.as_ref().map(|e| e.keep_lines)).flatten().unwrap_or(t.env_keep_lines)),
-        "68a0b923" => (has(app, |o| o.effects.envelope.as_ref().map(|_| ())), false),
-        "45ed8127" => match first(app, |o| o.effects.extrude.as_ref().map(|e| e.vp_page)).flatten() {
+        "c0fb7201" | "bf2f69e7" => (has(app, |o| o.effects.distort.as_ref().map(|_| ())), false),
+        "8a02e4ac" | "f0882029" | "c0520835" | "b1152b40" => (doc, env_mode(app) == env_mode_of(key)),
+        "aa101484" => (doc, first(app, |o| o.effects.envelope.as_ref().map(|e| e.keep_lines)).flatten().unwrap_or(t.env_keep_lines)),
+        "859d5c48" => (has(app, |o| o.effects.envelope.as_ref().map(|_| ())), false),
+        "d14ebd33" => match first(app, |o| o.effects.extrude.as_ref().map(|e| e.vp_page)).flatten() {
             Some(p) => (true, p),
             None => (false, false),
         },
-        "89b0fceb" | "0d1dd68e" => (mesh_now(app).is_some(), false),
-        "180f15f7" => match mesh_now(app) {
+        "7013fef8" | "31b56c69" => (mesh_now(app).is_some(), false),
+        "beda156f" => match mesh_now(app) {
             Some(m) => (true, m.smooth),
             None => (false, false),
         },
-        "39d9acd4" | "68943942" | "7b87d66c" => (doc, t.knife_mode == knife_of(key)),
-        "a9a56d5c" => (doc, t.knife_auto_close),
-        "0230228e" => (doc, t.ls_single),
-        "b3914d92" => (doc, t.ls_include),
-        "61575354" => (doc, t.ls_preview),
-        "4b0a1855" => (doc, t.pen_auto_add),
-        "921e4f4e" => (doc, t.pen_preview),
-        "4d4cf95b" => (doc, t.polyline_auto_close),
-        "8534142a" => (doc, t.rough_pressure),
-        "16e06dc5" => (doc, t.rough_use_tilt),
-        "01c8c86b" => (doc, t.smudge_pressure),
-        "034d74d6" => (doc, t.smudge_use_bearing),
-        "726cb4c9" => (doc, t.smudge_use_tilt),
-        "fa26e7e3" | "e624647c" => {
+        "0ec919ce" | "49267e28" | "b1d188ac" => (doc, t.knife_mode == knife_of(key)),
+        "bae02747" => (doc, t.knife_auto_close),
+        "1c5d5247" => (doc, t.ls_single),
+        "814120d3" => (doc, t.ls_include),
+        "2b0b75b5" => (doc, t.ls_preview),
+        "e13098e3" => (doc, t.pen_auto_add),
+        "8773b075" => (doc, t.pen_preview),
+        "ed44512a" => (doc, t.polyline_auto_close),
+        "1278ed91" => (doc, t.rough_pressure),
+        "9c039679" => (doc, t.rough_use_tilt),
+        "eb67029a" => (doc, t.smudge_pressure),
+        "efea1ec5" => (doc, t.smudge_use_bearing),
+        "180274ad" => (doc, t.smudge_use_tilt),
+        "0e5a0244" | "e5b22e08" => {
             let tx = crate::dialogs::text::first_text(app);
-            (doc, tx.list.as_ref().is_some_and(|l| l.numbers == (key == "e624647c")))
+            (doc, tx.list.as_ref().is_some_and(|l| l.numbers == (key == "e5b22e08")))
         }
-        "6123599f" => (doc, crate::dialogs::text::first_text(app).drop_cap.is_some()),
-        "a7d5c6be" => (doc, false),
-        "3720fa77" => (doc && crate::dialogs::text::first_text(app).left_indent > 0.0, false),
-        "5e8bb83c" => (doc, t.text_opentype),
-        "019453ed" => (doc, false),
-        "d561296d" => (sel, false),
-        "1e55a1b0" => (vo_now(app).is_some_and(|(n, _)| app.ts.vo_node.is_some_and(|i| i < n.len()) && n.len() > 1), false),
-        "16bb3f06" => (doc, t.vo_lock),
-        "8edb8dc0" => (doc, vo_now(app).map(|v| v.1).unwrap_or(t.vo_scale)),
-        "da692f6b" => (vo_now(app).is_some(), false),
-        "8bbef079" => (doc, ts.impact_inner.is_some()),
-        "572c7ba4" => (doc, ts.impact_outer.is_some()),
-        "d7a05774" => (doc, t.impact_width_random),
-        "63df27f5" => (doc, t.impact_spacing_random),
+        "f996f05e" => (doc, crate::dialogs::text::first_text(app).drop_cap.is_some()),
+        "d7afe122" => (doc, false),
+        "fa5e0a3e" => (doc && crate::dialogs::text::first_text(app).left_indent > 0.0, false),
+        "4f15d07d" => (doc, t.text_opentype),
+        "6069680e" => (doc, false),
+        "410969c8" => (sel, false),
+        "fcad64a5" => (vo_now(app).is_some_and(|(n, _)| app.ts.vo_node.is_some_and(|i| i < n.len()) && n.len() > 1), false),
+        "561f2871" => (doc, t.vo_lock),
+        "30f94993" => (doc, vo_now(app).map(|v| v.1).unwrap_or(t.vo_scale)),
+        "301bf683" => (vo_now(app).is_some(), false),
+        "18e49d94" => (doc, ts.impact_inner.is_some()),
+        "2e8ffd82" => (doc, ts.impact_outer.is_some()),
+        "b966bf66" => (doc, t.impact_width_random),
+        "edcd7436" => (doc, t.impact_spacing_random),
         _ => return crate::blendpath::option_state(app, key),
     })
 }
 
 fn line2_of(key: &str) -> u8 {
     match key {
-        "5e89d7ab" => 1,
-        "7ec5ed5a" => 2,
+        "1177541a" => 1,
+        "a13276b2" => 2,
         _ => 0,
     }
 }
 
 fn eye_area_of(key: &str) -> u8 {
     match key {
-        "7772fd02" => 1,
-        "fddc92f7" => 2,
+        "91b34c56" => 1,
+        "7af2080a" => 2,
         _ => 0,
     }
 }
 
 fn ft_of(key: &str) -> u8 {
     match key {
-        "462130ab" => 0,
-        "d703bd6d" => 1,
-        "abb745ee" => 3,
+        "621c73ce" => 0,
+        "941a3a41" => 1,
+        "143b0858" => 3,
         _ => 2,
     }
 }
 
 fn blend_dir_of(key: &str) -> u8 {
     match key {
-        "c6994e2e" => 1,
-        "7531fe58" => 2,
+        "405eb330" => 1,
+        "433e9a79" => 2,
         _ => 0,
     }
 }
 
 fn env_mode_of(key: &str) -> u8 {
     match key {
-        "a14006c6" => 0,
-        "a63b08d2" => 1,
-        "0b55facb" => 2,
+        "8a02e4ac" => 0,
+        "f0882029" => 1,
+        "c0520835" => 2,
         _ => 3,
     }
 }
@@ -687,8 +687,8 @@ fn env_mode(app: &AnyVectorApp) -> u8 {
 
 fn knife_of(key: &str) -> u8 {
     match key {
-        "68943942" => 1,
-        "7b87d66c" => 2,
+        "49267e28" => 1,
+        "b1d188ac" => 2,
         _ => 0,
     }
 }
@@ -700,31 +700,31 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
     }
     let t = &mut app.settings.topts;
     match key {
-        "2a8b936e" => copy_from(app, 8),
-        "47c44ef5" => copy_from(app, 9),
-        "a540f78f" => copy_from(app, 11),
-        "692bc9d1" => copy_from(app, 2),
-        "9a9dead0" => copy_from(app, 4),
-        "c3f54953" => copy_from(app, 7),
-        "2c99de2c" => copy_from(app, 6),
-        "1f8f2496" => copy_from(app, 0),
-        "1d271da3" => copy_from(app, 3),
-        "70e110e8" => copy_from(app, 10),
-        "1a21e45c" => app.ts.pick_target = Some(PickTarget::EnvelopeFrom),
-        "3d9ac113" => app.run(Cmd::ObjectProperties),
-        "5e1fc86c" => {
+        "4dcf2a37" => copy_from(app, 8),
+        "a8a6c42d" => copy_from(app, 9),
+        "8df3657e" => copy_from(app, 11),
+        "dd5af8cb" => copy_from(app, 2),
+        "9d709208" => copy_from(app, 4),
+        "2f4417e9" => copy_from(app, 7),
+        "516ee2d0" => copy_from(app, 6),
+        "8be5f02d" => copy_from(app, 0),
+        "07dc3eca" => copy_from(app, 3),
+        "e7012f38" => copy_from(app, 10),
+        "520dedcb" => app.ts.pick_target = Some(PickTarget::EnvelopeFrom),
+        "7d6556d8" => app.run(Cmd::ObjectProperties),
+        "12ef2b30" => {
             if let Some((id, i, a)) = anchor_now(app) {
                 let dir = if a.dir.is_some() { None } else { Some(0.0) };
                 edit_anchors(app, "Anchor Direction", id, |v| v[i].dir = dir);
             }
         }
-        "5024706a" => t.anchor_relative = !t.anchor_relative,
-        "8a929185" => {
+        "ffa07044" => t.anchor_relative = !t.anchor_relative,
+        "6fbe5a1c" => {
             if let Some((id, i, a)) = anchor_now(app) {
                 edit_anchors(app, "Auto Anchor", id, |v| v[i].auto = !a.auto);
             }
         }
-        "f6d38abb" => {
+        "d739a433" => {
             if let Some((id, i, _)) = anchor_now(app) {
                 edit_anchors(app, "Delete Anchor", id, |v| {
                     v.remove(i);
@@ -732,7 +732,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 app.ts.anchor_sel = None;
             }
         }
-        "fdaf006a" => {
+        "9ac3d12d" => {
             let v = !dim_flag(app, |d| d.dynamic, |t| t.dim_dynamic);
             set_dim(
                 app,
@@ -744,37 +744,37 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 |t| t.dim_dynamic = v,
             );
         }
-        "0cf00463" => {
+        "72e20c99" => {
             let v = !dim_flag(app, |d| d.leading_zero, |t| t.dim_leading_zero);
             set_dim(app, |d| d.leading_zero = v, |t| t.dim_leading_zero = v);
         }
-        "91a0ffc5" => {
+        "53df355a" => {
             let v = !dim_flag(app, |d| d.show_units, |t| t.dim_units);
             set_dim(app, |d| d.show_units = v, |t| t.dim_units = v);
         }
-        "d3154914" => t.dim_successive = !t.dim_successive,
-        "5dad5787" | "fe24f8fd" | "3b48e7f1" | "a57e1ff4" | "f101e675" | "5b07d790" => press_dim_text(app, key),
-        "cf3843d7" | "5e89d7ab" | "7ec5ed5a" => t.line2_mode = line2_of(key),
-        "3b408305" => app.settings.hide_bbox_curve_tools = !app.settings.hide_bbox_curve_tools,
-        "a1df5fa2" => app.ts.parallel_drawing = !app.ts.parallel_drawing,
-        "53ad9d10" | "95fe5c94" | "eac788fd" => {
-            let i = ["53ad9d10", "95fe5c94", "eac788fd"].iter().position(|k| *k == key).unwrap_or(0);
+        "5737196c" => t.dim_successive = !t.dim_successive,
+        "c8a1a53c" | "28d8568e" | "d7b7eba5" | "5f2ea512" | "6e74de04" | "afa15323" => press_dim_text(app, key),
+        "b89fd3c3" | "1177541a" | "a13276b2" => t.line2_mode = line2_of(key),
+        "695f2c4e" => app.settings.hide_bbox_curve_tools = !app.settings.hide_bbox_curve_tools,
+        "d72f48f9" => app.ts.parallel_drawing = !app.ts.parallel_drawing,
+        "0f9000b8" | "6991a64b" | "54781c4f" => {
+            let i = ["0f9000b8", "6991a64b", "54781c4f"].iter().position(|k| *k == key).unwrap_or(0);
             if let Some(b) = t.paint_recent.get(i).copied() {
                 choose_brush(app, b);
             }
         }
-        "19fd40bd" => edit_look(app, "Clear Brushstroke", |o| {
+        "ad2026b7" => edit_look(app, "Clear Brushstroke", |o| {
             if matches!(o.style.outline.profile, Some(WidthProfile::Painterly { .. })) {
                 let c = o.style.outline.color;
                 o.style.outline = vector_core::Outline::default();
                 o.style.outline.color = c;
             }
         }),
-        "7d4894f7" => {
+        "e6b9553c" => {
             t.paint_glow = !t.paint_glow;
             paint_apply(app);
         }
-        "3860fe09" => {
+        "e07ed7aa" => {
             let d = ToolOpts::default();
             t.paint_alpha = d.paint_alpha;
             t.paint_smoothing = d.paint_smoothing;
@@ -787,70 +787,70 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
             t.paint_taper = d.paint_taper;
             paint_apply(app);
         }
-        "c15728bb" => {
+        "3cf4519b" => {
             t.paint_taper = !t.paint_taper;
             paint_apply(app);
         }
-        "227bb320" => {
+        "591470d1" => {
             t.media_scale = !t.media_scale;
             let v = t.media_scale;
             if first_look(app, |o| o.style.outline.profile.is_some()).unwrap_or(false) {
                 edit_look(app, "Scale Stroke With Object", |o| o.style.outline.scale_with_object = v);
             }
         }
-        "fb587552" => t.repel = false,
-        "4e560b2f" => t.repel = true,
-        "a45bce92" => t.pen_pressure = !t.pen_pressure,
-        "d5b480c4" => t.smear_smooth = true,
-        "a937dead" => t.smear_smooth = false,
-        "90069312" => t.twirl_ccw = true,
-        "80bbe208" => t.twirl_ccw = false,
-        "64cc85b2" | "100b6bed" | "e6025a48" | "e8a6d2d0" => {
+        "da9516db" => t.repel = false,
+        "d2b16417" => t.repel = true,
+        "6a9ff0d4" => t.pen_pressure = !t.pen_pressure,
+        "c8cbb8c3" => t.smear_smooth = true,
+        "c74410b3" => t.smear_smooth = false,
+        "905a5d79" => t.twirl_ccw = true,
+        "8170e2ce" => t.twirl_ccw = false,
+        "0716be92" | "f4a6d423" | "caa6fb02" | "91bc026d" => {
             let k = key.to_string();
             edit_sel(app, "Block Shadow", |o| {
                 if let Some(b) = &mut o.effects.block_shadow {
                     match k.as_str() {
-                        "64cc85b2" => b.from_outline = !b.from_outline,
-                        "100b6bed" => b.overprint = !b.overprint,
-                        "e6025a48" => b.remove_holes = !b.remove_holes,
+                        "0716be92" => b.from_outline = !b.from_outline,
+                        "f4a6d423" => b.overprint = !b.overprint,
+                        "caa6fb02" => b.remove_holes = !b.remove_holes,
                         _ => b.simplify = !b.simplify,
                     }
                 }
             });
         }
-        "04cdfb63" => app.dialogs.node_align = Some([true, true, false]),
-        "b5180999" => t.reflect_h = !t.reflect_h,
-        "952282d5" => t.reflect_v = !t.reflect_v,
-        "94e2c33b" => app.ts.node_mode = if app.ts.node_mode == 1 { 0 } else { 1 },
-        "8f8f5213" => app.ts.node_mode = if app.ts.node_mode == 2 { 0 } else { 2 },
-        "75bcd7d6" => t.eraser_use_bearing = !t.eraser_use_bearing,
-        "756973e2" => t.eraser_pressure = !t.eraser_pressure,
-        "4e713b0f" => t.eraser_use_tilt = !t.eraser_use_tilt,
-        "a13af0fa" | "7772fd02" | "fddc92f7" => t.eye_area = eye_area_of(key),
-        "8b50d9ca" => {
+        "cd8011f9" => app.dialogs.node_align = Some([true, true, false]),
+        "96e26694" => t.reflect_h = !t.reflect_h,
+        "b7a07a56" => t.reflect_v = !t.reflect_v,
+        "f653f718" => app.ts.node_mode = if app.ts.node_mode == 1 { 0 } else { 1 },
+        "762d3d22" => app.ts.node_mode = if app.ts.node_mode == 2 { 0 } else { 2 },
+        "87af8609" => t.eraser_use_bearing = !t.eraser_use_bearing,
+        "17b8a041" => t.eraser_pressure = !t.eraser_pressure,
+        "799af3d5" => t.eraser_use_tilt = !t.eraser_use_tilt,
+        "e4881124" | "91b34c56" | "7af2080a" => t.eye_area = eye_area_of(key),
+        "49516a0d" => {
             app.ts.eye_apply = false;
             app.ts.desktop_pick = false;
         }
-        "abf0e5e9" => {
+        "09370f0c" => {
             app.ts.eye_apply = true;
             app.ts.desktop_pick = false;
         }
-        "e09ae203" => {
+        "ec86b718" => {
             app.ts.desktop_pick = !app.ts.desktop_pick;
             app.ts.eye_apply = false;
         }
-        "636e2e05" => app.ts.attr_apply = false,
-        "b8d60a54" => app.ts.attr_apply = true,
-        "462130ab" | "d703bd6d" | "3f78578f" | "abb745ee" => t.ft_mode = ft_of(key),
-        "e7cec14f" => t.ft_duplicate = !t.ft_duplicate,
-        "249bae0e" => t.ft_relative = !t.ft_relative,
-        "7e180fc2" | "c6994e2e" | "7531fe58" => {
+        "993000fd" => app.ts.attr_apply = false,
+        "b050ff73" => app.ts.attr_apply = true,
+        "621c73ce" | "941a3a41" | "eb1f9491" | "143b0858" => t.ft_mode = ft_of(key),
+        "a23d2963" => t.ft_duplicate = !t.ft_duplicate,
+        "e8e55f3d" => t.ft_relative = !t.ft_relative,
+        "be22c363" | "405eb330" | "433e9a79" => {
             let d = blend_dir_of(key);
             edit_blend(app, |b| b.color_dir = d);
         }
-        "add7ce56" => edit_blend(app, |b| b.looped = !b.looped),
-        "2c88e5ab" => edit_blend(app, |b| b.size_accel = !b.size_accel),
-        "2742f968" | "65a24647" | "e7e3e939" | "cb92c441" | "f08777f1" | "6238a70e" => {
+        "d8caba2e" => edit_blend(app, |b| b.looped = !b.looped),
+        "e4fe39f3" => edit_blend(app, |b| b.size_accel = !b.size_accel),
+        "f5850e03" | "039d2244" | "3e302f0f" | "0493af63" | "25dee1f9" | "985b6bd9" => {
             let Some(&(_, _, _, e)) = PRESET_LISTS.iter().find(|p| p.1 == key) else { return };
             let Some(json) = effect_json(app, e) else { return };
             let list = app.settings.topts.presets.entry(e.to_string()).or_default();
@@ -862,7 +862,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
             list.push((name.clone(), json));
             app.settings.topts.preset_sel.insert(e.to_string(), name);
         }
-        "4933ce7e" | "3b31083e" | "bb990f92" | "b3e06fa1" | "7a004a12" | "3d684904" => {
+        "5ead1328" | "1defdf14" | "f297c456" | "8177b259" | "2126303d" | "813375b7" => {
             let Some(&(_, _, _, e)) = PRESET_LISTS.iter().find(|p| p.2 == key) else { return };
             if let Some(name) = t.preset_sel.remove(e) {
                 if let Some(list) = t.presets.get_mut(e) {
@@ -870,13 +870,13 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             }
         }
-        "88dd3b61" => edit_sel(app, "Center Distortion", |o| {
+        "c0fb7201" => edit_sel(app, "Center Distortion", |o| {
             if let Some(d) = &mut o.effects.distort {
                 d.center = Point::new(0.5, 0.5);
             }
         }),
-        "0381788e" => bake_warps(app, "Add New Distortion", false),
-        "a14006c6" | "a63b08d2" | "0b55facb" | "180a4571" => {
+        "bf2f69e7" => bake_warps(app, "Add New Distortion", false),
+        "8a02e4ac" | "f0882029" | "c0520835" | "b1152b40" => {
             let m = env_mode_of(key);
             t.env_mode = m;
             edit_sel(app, "Envelope", |o| {
@@ -885,7 +885,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             });
         }
-        "a428b4e7" => {
+        "aa101484" => {
             let v = !option_state(app, key).map(|s| s.1).unwrap_or(false);
             app.settings.topts.env_keep_lines = v;
             edit_sel(app, "Envelope", |o| {
@@ -894,13 +894,13 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             });
         }
-        "68a0b923" => bake_warps(app, "Add New Envelope", true),
-        "45ed8127" => edit_sel(app, "Extrude", |o| {
+        "859d5c48" => bake_warps(app, "Add New Envelope", true),
+        "d14ebd33" => edit_sel(app, "Extrude", |o| {
             if let Some(e) = &mut o.effects.extrude {
                 e.vp_page = !e.vp_page;
             }
         }),
-        "89b0fceb" => {
+        "7013fef8" => {
             let Some(m) = mesh_now(app) else { return };
             let (u, v) = match app.ts.table_cell {
                 Some((r, c)) => ((c as f64 + 0.5) / m.cols.max(1) as f64, (r as f64 + 0.5) / m.rows.max(1) as f64),
@@ -909,31 +909,31 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
             edit_mesh(app, "Add Intersection", |m, _| m.add_intersection(u, v));
             app.ts.table_cell = None;
         }
-        "0d1dd68e" => {
+        "31b56c69" => {
             // the next click samples the color for the selected nodes
             app.ts.eye_apply = false;
             app.ts.desktop_pick = false;
             app.ts.mesh_sample = true;
         }
-        "180f15f7" => edit_mesh(app, "Smooth Mesh Color", |m, _| m.smooth = !m.smooth),
-        "39d9acd4" | "68943942" | "7b87d66c" => {
+        "beda156f" => edit_mesh(app, "Smooth Mesh Color", |m, _| m.smooth = !m.smooth),
+        "0ec919ce" | "49267e28" | "b1d188ac" => {
             t.knife_mode = knife_of(key);
             app.ts.stage.clear();
         }
-        "a9a56d5c" => t.knife_auto_close = !t.knife_auto_close,
-        "0230228e" => t.ls_single = !t.ls_single,
-        "b3914d92" => t.ls_include = !t.ls_include,
-        "61575354" => t.ls_preview = !t.ls_preview,
-        "4b0a1855" => t.pen_auto_add = !t.pen_auto_add,
-        "921e4f4e" => t.pen_preview = !t.pen_preview,
-        "4d4cf95b" => t.polyline_auto_close = !t.polyline_auto_close,
-        "8534142a" => t.rough_pressure = !t.rough_pressure,
-        "16e06dc5" => t.rough_use_tilt = !t.rough_use_tilt,
-        "01c8c86b" => t.smudge_pressure = !t.smudge_pressure,
-        "034d74d6" => t.smudge_use_bearing = !t.smudge_use_bearing,
-        "726cb4c9" => t.smudge_use_tilt = !t.smudge_use_tilt,
-        "fa26e7e3" | "e624647c" => {
-            let numbers = key == "e624647c";
+        "bae02747" => t.knife_auto_close = !t.knife_auto_close,
+        "1c5d5247" => t.ls_single = !t.ls_single,
+        "814120d3" => t.ls_include = !t.ls_include,
+        "2b0b75b5" => t.ls_preview = !t.ls_preview,
+        "e13098e3" => t.pen_auto_add = !t.pen_auto_add,
+        "8773b075" => t.pen_preview = !t.pen_preview,
+        "ed44512a" => t.polyline_auto_close = !t.polyline_auto_close,
+        "1278ed91" => t.rough_pressure = !t.rough_pressure,
+        "9c039679" => t.rough_use_tilt = !t.rough_use_tilt,
+        "eb67029a" => t.smudge_pressure = !t.smudge_pressure,
+        "efea1ec5" => t.smudge_use_bearing = !t.smudge_use_bearing,
+        "180274ad" => t.smudge_use_tilt = !t.smudge_use_tilt,
+        "0e5a0244" | "e5b22e08" => {
+            let numbers = key == "e5b22e08";
             let on = option_state(app, key).map(|s| s.1).unwrap_or(false);
             crate::dialogs::text::modify_texts(app, if numbers { "Numbers" } else { "Bullets" }, true, move |tx| {
                 tx.list = if on {
@@ -943,10 +943,10 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 };
             });
         }
-        "6123599f" => crate::dialogs::text::toggle_para(app, "Drop Cap", |t| t.drop_cap.is_some(), |t, v| t.drop_cap = v.then(Default::default)),
-        "a7d5c6be" | "3720fa77" => {
+        "f996f05e" => crate::dialogs::text::toggle_para(app, "Drop Cap", |t| t.drop_cap.is_some(), |t, v| t.drop_cap = v.then(Default::default)),
+        "d7afe122" | "fa5e0a3e" => {
             // one tab stop (half an inch) per step
-            let step = if key == "a7d5c6be" { 36.0 } else { -36.0 };
+            let step = if key == "d7afe122" { 36.0 } else { -36.0 };
             crate::dialogs::text::modify_texts(app, if step > 0.0 { "Increase Indent" } else { "Decrease Indent" }, true, move |tx| {
                 tx.clear_paragraph_styles();
                 let first_rel = tx.first_indent - tx.left_indent;
@@ -954,8 +954,8 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 tx.first_indent = (tx.left_indent + first_rel).max(0.0);
             });
         }
-        "5e8bb83c" => t.text_opentype = !t.text_opentype,
-        "019453ed" => {
+        "4f15d07d" => t.text_opentype = !t.text_opentype,
+        "6069680e" => {
             if let Some(d) = app.doc_mut() {
                 let r = if d.doc.settings.multipage_view && d.doc.pages.len() > 1 {
                     crate::canvas::page_offsets(&d.doc, d.page).into_iter().map(|(i, dv)| d.doc.pages[i].rect() + dv).reduce(|a, b| a.union(b))
@@ -967,7 +967,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 }
             }
         }
-        "d561296d" => {
+        "410969c8" => {
             let sel = app.ts.vo_node;
             let mut added = None;
             let now = vo_now(app);
@@ -985,7 +985,7 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 app.ts.vo_node = vo_now(app).and_then(|(n, _)| n.iter().position(|w| (w.t - at).abs() < 1e-9));
             }
         }
-        "1e55a1b0" => {
+        "fcad64a5" => {
             if let Some(i) = app.ts.vo_node {
                 edit_vo(app, "Delete Variable Node", |nodes, _| {
                     if i < nodes.len() && nodes.len() > 1 {
@@ -995,15 +995,15 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 app.ts.vo_node = None;
             }
         }
-        "16bb3f06" => t.vo_lock = !t.vo_lock,
-        "8edb8dc0" => {
+        "561f2871" => t.vo_lock = !t.vo_lock,
+        "30f94993" => {
             let v = !option_state(app, key).map(|s| s.1).unwrap_or(false);
             app.settings.topts.vo_scale = v;
             if vo_now(app).is_some() {
                 edit_vo(app, "Scale Variable Outline", |_, s| *s = v);
             }
         }
-        "da692f6b" => {
+        "301bf683" => {
             edit_look(app, "Clear Nodes", |o| {
                 if matches!(o.style.outline.profile, Some(WidthProfile::Variable { .. })) {
                     o.style.outline.profile = None;
@@ -1011,9 +1011,9 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
             });
             app.ts.vo_node = None;
         }
-        "8bbef079" | "572c7ba4" => {
+        "18e49d94" | "2e8ffd82" => {
             // Select inner / outer boundary: click a reference object; pressed again, it is removed
-            let outer = key == "572c7ba4";
+            let outer = key == "2e8ffd82";
             let set = if outer { app.ts.impact_outer.is_some() } else { app.ts.impact_inner.is_some() };
             if set {
                 if outer {
@@ -1026,11 +1026,11 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
                 app.ts.pick_target = Some(PickTarget::ImpactBoundary { outer });
             }
         }
-        "d7a05774" => {
+        "b966bf66" => {
             t.impact_width_random = !t.impact_width_random;
             crate::tools::regen_impacts(app);
         }
-        "63df27f5" => {
+        "edcd7436" => {
             t.impact_spacing_random = !t.impact_spacing_random;
             crate::tools::regen_impacts(app);
         }
@@ -1051,7 +1051,7 @@ fn impact_key(t: &ToolOpts) -> String {
 
 pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> bool {
     // changing an Impact setting changes the selected impact effects
-    let impact = matches!(k, "99a3bfe4" | "352a8cf2" | "bddb7369" | "aa85aae1" | "ad61ddb5" | "df313a7e" | "4bb88774" | "c393853c" | "a6027411");
+    let impact = matches!(k, "35685e5e" | "8a900699" | "e47e1286" | "ad96f380" | "365e0804" | "540626c7" | "7d6faf67" | "cdde1036" | "2a3b278d");
     let before = impact.then(|| impact_key(to(app)));
     let r = control_inner(app, ui, it, k);
     if let Some(b) = before {
@@ -1067,7 +1067,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
     let id = pid(ui, k);
     match k {
         // ---- anchors
-        "a2555029" => {
+        "9d345dc4" => {
             let cur = anchor_now(app).and_then(|(oid, _, a)| {
                 let o = app.doc()?.doc.find(oid)?;
                 let b = app.doc()?.doc.own_bounds(o);
@@ -1088,7 +1088,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 }
             }
         }
-        "024be2af" => {
+        "6b86e355" => {
             let cur = anchor_now(app);
             let dir = cur.and_then(|(_, _, a)| a.dir);
             if let Some(v) = fields::spin(app, ui, id, lead(it), dir, Fmt::Num(1, ""), 52.0, "°", dir.is_some(), &tip(it)) {
@@ -1098,16 +1098,16 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- tables
-        "f62e2a7e" | "420cf24d" => table_color(app, ui, it, k),
-        "a31335f5" => table_options(app, ui, it),
-        "1b2339bc" => table_margins(app, ui, it),
-        "82f9896c" => table_cell_size(app, ui, it),
+        "b7c1aca1" | "1f383fbe" => table_color(app, ui, it, k),
+        "5883d274" => table_options(app, ui, it),
+        "eb2134da" => table_margins(app, ui, it),
+        "6d3cf7ea" => table_cell_size(app, ui, it),
         // ---- wrap paragraph text
-        "574feecc" => wrap_text(app, ui, it),
+        "9b52bd8f" => wrap_text(app, ui, it),
         // ---- dimensions and callouts
-        "34c73207" => dim_arrow(app, ui, it),
-        "81eeaff4" => dim_ext(app, ui, it),
-        "7b7a86f3" => {
+        "6eba5c50" => dim_arrow(app, ui, it),
+        "72d3b72d" => dim_ext(app, ui, it),
+        "db306895" => {
             let cur = dimension_now(app).map(|d| d.callout_gap).unwrap_or(to(app).callout_gap);
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(cur), f, 64.0, "", doc, &tip(it)) {
@@ -1115,7 +1115,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 set_dim(app, |d| d.callout_gap = v, |t| t.callout_gap = v);
             }
         }
-        "aedec877" => {
+        "c9982239" => {
             let names = ["None", "Rectangle", "Rounded Rectangle", "Ellipse"];
             let cur = dimension_now(app).map(|d| d.callout_shape).unwrap_or(to(app).callout_shape).min(3) as usize;
             let mut pick = None;
@@ -1131,8 +1131,8 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- Painterly Brush
-        "b9d3739a" => brush_picker(app, ui, it),
-        "4f957d7b" => {
+        "672cb125" => brush_picker(app, ui, it),
+        "ca748523" => {
             let cur = to(app).paint_texture.min(TEXTURES.len() - 1);
             let mut pick = None;
             fields::combo(app, ui, lead(it), TEXTURES[cur], (96.0, TEXTURES), doc, &tip(it), |_, ui| {
@@ -1147,28 +1147,28 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 paint_apply(app);
             }
         }
-        "5ba8fb1c" | "8e6898f8" | "9920f482" | "2b5a49e1" => {
+        "bbe8471f" | "a5e133f7" | "2c264945" | "2084ef56" => {
             let t = to(app);
             let v = match k {
-                "5ba8fb1c" => t.paint_alpha,
-                "8e6898f8" => t.paint_smoothing,
-                "9920f482" => t.paint_density,
+                "bbe8471f" => t.paint_alpha,
+                "a5e133f7" => t.paint_smoothing,
+                "2c264945" => t.paint_density,
                 _ => t.paint_texture_strength,
             };
             if let Some(n) = fields::slider(app, ui, id, lead(it), Some(v), 0.0..=100.0, Fmt::Num(0, ""), 36.0, doc, &tip(it)) {
                 let n = n.clamp(0.0, 100.0);
                 let t = &mut app.settings.topts;
                 match k {
-                    "5ba8fb1c" => t.paint_alpha = n,
-                    "8e6898f8" => t.paint_smoothing = n,
-                    "9920f482" => t.paint_density = n,
+                    "bbe8471f" => t.paint_alpha = n,
+                    "a5e133f7" => t.paint_smoothing = n,
+                    "2c264945" => t.paint_density = n,
                     _ => t.paint_texture_strength = n,
                 }
                 paint_apply(app);
             }
         }
-        "242398aa" | "46917a68" => {
-            let tilt = k == "242398aa";
+        "1c85502b" | "8d8a2f77" => {
+            let tilt = k == "1c85502b";
             let v = if tilt { to(app).paint_tilt } else { to(app).paint_tilt_dir };
             if let Some(n) = fields::spin(app, ui, id, lead(it), Some(v), Fmt::Num(0, ""), 44.0, "°", doc, &tip(it)) {
                 if tilt {
@@ -1180,7 +1180,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- block shadow
-        "46e0780d" => {
+        "30fd10d9" => {
             let cur = first(app, |o| o.effects.block_shadow.as_ref().map(|b| b.expand)).flatten();
             let f = len(app);
             if let Some(v) = fields::spin(app, ui, id, lead(it), cur, f, 64.0, "", cur.is_some(), &tip(it)) {
@@ -1192,14 +1192,14 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- crop
-        "e0c8e0e5" => {
+        "5dfd4084" => {
             let on = app.ts.crop_rect.is_some();
             if let Some(v) = fields::spin(app, ui, id, lead(it), on.then_some(app.ts.crop_angle), Fmt::Num(1, ""), 52.0, "°", on, &tip(it)) {
                 app.ts.crop_angle = v.rem_euclid(360.0);
             }
         }
         // ---- curve smoothness: the Shape tool's nodes, the mesh's colors
-        "15b32d9e" => {
+        "ab57ee60" => {
             if app.tool == ToolId::MeshFill {
                 let cur = mesh_now(app).map(|m| m.smoothness);
                 if let Some(v) = fields::slider(app, ui, id, lead(it), cur, 0.0..=100.0, Fmt::Num(0, ""), 36.0, cur.is_some(), &tip(it)) {
@@ -1214,9 +1214,9 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- eraser and virtual segment delete
-        "13d2ba1f" => fields::caption(ui, "Shape:", doc),
-        "a0eb3705" | "e83bd0a8" => {
-            let tilt = k == "a0eb3705";
+        "448f5741" => fields::caption(ui, "Shape:", doc),
+        "b2dbff1e" | "86b4c68c" => {
+            let tilt = k == "b2dbff1e";
             let t = to(app);
             let (v, on) = if tilt { (t.eraser_tilt, t.eraser_use_tilt) } else { (t.eraser_bearing, t.eraser_use_bearing) };
             if let Some(n) = fields::spin(app, ui, id, lead(it), Some(v), Fmt::Num(0, ""), 44.0, "°", doc && on, &tip(it)) {
@@ -1228,8 +1228,8 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- eyedroppers
-        "be78ee55" | "4342a7e3" | "10d46324" => eye_lists(app, ui, it, k),
-        "ed7a60e8" => {
+        "838eac73" | "90637942" | "26e103b1" => eye_lists(app, ui, it, k),
+        "19ccee03" => {
             let c = app.ts.eyedrop_color;
             if let Some(n) = fields::color_combo(ui, id, c, 44.0, doc, &tip(it)) {
                 app.ts.eyedrop_color = n;
@@ -1239,7 +1239,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- free transform
-        "067af1c1" => {
+        "2c76d582" => {
             let bb = app.doc().and_then(|d| d.selection_bounds());
             let c = app.ts.ft_center.or(bb.map(|b| b.center()));
             let f = len(app);
@@ -1250,7 +1250,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 }
             }
         }
-        "6655110e" => {
+        "60b5ba7a" => {
             let on = app.has_selection();
             let r = fields::stacked(app, ui, id, [Lead::Icon("skew"), Lead::Icon("skew")], [on.then_some(0.0), on.then_some(0.0)], Fmt::Num(1, ""), 52.0, "°", false, true, on, &tip(it));
             let (h, v) = (r[0].unwrap_or(0.0), r[1].unwrap_or(0.0));
@@ -1263,7 +1263,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- blend and contour accelerations
-        "18e65c3f" => {
+        "6bd0d576" => {
             let Some(b) = blend_now(app) else {
                 fields::empty(app, ui, it);
                 return true;
@@ -1288,7 +1288,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 });
             }
         }
-        "eac9ad1a" => {
+        "ed6034a4" => {
             let cc = crate::contour::shown(app);
             let on = app.has_doc();
             let mut out = None;
@@ -1311,40 +1311,40 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 });
             }
         }
-        "9fd89348" => {
+        "043b6202" => {
             let (cur, on) = (crate::contour::shown(app).last_fill, app.has_doc());
             if let Some(n) = fields::color_combo(ui, id, cur, 44.0, on, &tip(it)) {
                 crate::contour::edit(app, |c| c.last_fill = n);
             }
         }
         // ---- presets
-        "b61b23b8" | "5d0f070b" | "6af525e1" | "dd7baf42" | "b43a901b" | "60c9692d" => preset_list(app, ui, it, k),
+        "813ed9d7" | "5acbcefd" | "310bb1c2" | "35bd9145" | "dbddbac9" | "8516079c" => preset_list(app, ui, it, k),
         // ---- drop shadow
-        "12f3637d" | "7d76ecf3" | "dcda4d7d" => {
+        "c12f9b1d" | "50c91730" | "a348d4ec" => {
             let s = first(app, |o| o.effects.drop_shadow.clone()).flatten();
             let persp = s.as_ref().is_some_and(|s| s.perspective);
             let (v, range, suffix) = match k {
-                "12f3637d" => (s.as_ref().map(|s| s.angle), -360.0..=360.0, "°"),
-                "7d76ecf3" => (s.as_ref().map(|s| s.fade), 0.0..=100.0, ""),
+                "c12f9b1d" => (s.as_ref().map(|s| s.angle), -360.0..=360.0, "°"),
+                "50c91730" => (s.as_ref().map(|s| s.fade), 0.0..=100.0, ""),
                 _ => (s.as_ref().map(|s| s.stretch), 0.0..=100.0, ""),
             };
-            let on = s.is_some() && (persp || k == "7d76ecf3");
-            let n = if k == "12f3637d" { fields::spin(app, ui, id, lead(it), v, Fmt::Num(0, ""), 44.0, suffix, on, &tip(it)) } else { fields::slider(app, ui, id, lead(it), v, range.clone(), Fmt::Num(0, ""), 36.0, on, &tip(it)) };
+            let on = s.is_some() && (persp || k == "50c91730");
+            let n = if k == "c12f9b1d" { fields::spin(app, ui, id, lead(it), v, Fmt::Num(0, ""), 44.0, suffix, on, &tip(it)) } else { fields::slider(app, ui, id, lead(it), v, range.clone(), Fmt::Num(0, ""), 36.0, on, &tip(it)) };
             if let Some(n) = n {
                 let n = n.clamp(*range.start(), *range.end());
                 let k = k.to_string();
                 edit_sel(app, "Drop Shadow", |o| {
                     if let Some(s) = &mut o.effects.drop_shadow {
                         match k.as_str() {
-                            "12f3637d" => s.angle = n,
-                            "7d76ecf3" => s.fade = n,
+                            "c12f9b1d" => s.angle = n,
+                            "50c91730" => s.fade = n,
                             _ => s.stretch = n,
                         }
                     }
                 });
             }
         }
-        "cecc8360" => {
+        "3be90ee0" => {
             let cur = first(app, |o| o.effects.drop_shadow.as_ref().map(|s| s.merge)).flatten();
             let mut pick = None;
             fields::combo(app, ui, Lead::None, cur.map(|m| m.name()).unwrap_or(MergeMode::Multiply.name()), (96.0, &MergeMode::ALL.map(|m| m.name())), cur.is_some(), &tip(it), |_, ui| {
@@ -1363,7 +1363,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- envelope
-        "a4910957" => {
+        "dc2e1661" => {
             let names = ["Horizontal", "Original", "Putty", "Vertical"];
             let cur = first(app, |o| o.effects.envelope.as_ref().map(|e| e.mapping)).flatten().unwrap_or(to(app).env_mapping).min(3) as usize;
             let mut pick = None;
@@ -1383,9 +1383,9 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 });
             }
         }
-        "032aabda" | "9f2ccc11" => {
+        "45358c0d" | "702753dd" => {
             let names = ["Rectangular", "Freehand"];
-            let mesh = k == "9f2ccc11";
+            let mesh = k == "702753dd";
             let cur = if mesh { to(app).mesh_sel_mode } else { to(app).env_sel_mode }.min(1) as usize;
             let mut pick = None;
             fields::combo(app, ui, Lead::None, names[cur], (86.0, &names), doc, &tip(it), |_, ui| {
@@ -1404,7 +1404,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- extrude
-        "f43e12b3" => {
+        "c4d81023" => {
             let cur = first(app, |o| o.effects.extrude.as_ref().map(|e| e.kind.min(5))).flatten();
             let mut pick = None;
             // the field shows the picture of the type, as the reference does; its name is in the
@@ -1423,7 +1423,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 edit_sel(app, "Extrude", |o| extrude::edit(o, |e, bb| e.set_kind(bb, kd)));
             }
         }
-        "7942470e" => {
+        "8258a95d" => {
             let vp = first(app, |o| Some(o.effects.extrude.as_ref()?.vanishing_point(extrude::base_box(o)?))).flatten();
             let zero = app.doc().map(|d| d.doc.settings.ruler_origin).unwrap_or_default();
             let f = len(app);
@@ -1437,7 +1437,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 });
             }
         }
-        "3b3c408c" => {
+        "4e85100f" => {
             let names = ["VP Locked to Object", "VP Locked to Page"];
             let cur = first(app, |o| o.effects.extrude.as_ref().map(|e| e.vp_page as usize)).flatten();
             let mut pick = None;
@@ -1456,12 +1456,12 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 });
             }
         }
-        "6fefe159" => extrude_rotation(app, ui, it),
-        "a36ae227" => extrude_color(app, ui, it),
-        "89d1a93d" => extrude_bevel(app, ui, it),
-        "9b222aa8" => extrude_lights(app, ui, it),
+        "ec74696e" => extrude_rotation(app, ui, it),
+        "ae7d2ef8" => extrude_color(app, ui, it),
+        "1141b984" => extrude_bevel(app, ui, it),
+        "18b8f2fe" => extrude_lights(app, ui, it),
         // ---- mesh
-        "0fce601b" => {
+        "4e3bf79e" => {
             let m = mesh_now(app);
             let c = m.as_ref().and_then(|m| mesh_nodes(app, m).first().and_then(|i| m.colors.get(*i)).copied());
             if let Some(Some(n)) = fields::color_combo(ui, id, c, 44.0, m.is_some(), &tip(it)) {
@@ -1474,7 +1474,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 });
             }
         }
-        "8123419d" => {
+        "87ee070f" => {
             let m = mesh_now(app);
             let a = m.as_ref().map(|m| mesh_nodes(app, m).first().and_then(|i| m.alpha.get(*i)).copied().unwrap_or(0.0));
             if let Some(v) = fields::slider(app, ui, id, lead(it), a, 0.0..=100.0, Fmt::Num(0, ""), 36.0, m.is_some(), &tip(it)) {
@@ -1490,7 +1490,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- knife
-        "fc13a9e4" => {
+        "54551d79" => {
             let names = ["None", "Create Gap", "Overlap"];
             let cur = to(app).knife_span.min(2) as usize;
             let mut pick = None;
@@ -1505,14 +1505,14 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 app.settings.topts.knife_span = i;
             }
         }
-        "498b531c" => {
+        "025cbe54" => {
             let f = len(app);
             let on = doc && to(app).knife_span != 0;
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(to(app).knife_width), f, 64.0, "", on, &tip(it)) {
                 app.settings.topts.knife_width = v.max(0.0);
             }
         }
-        "5a186fb6" => {
+        "ca36a3fe" => {
             let names = ["Automatic", "Convert Outlines to Objects", "Keep Outlines"];
             let cur = to(app).knife_outline.min(2) as usize;
             let mut pick = None;
@@ -1528,25 +1528,25 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- LiveSketch
-        "0b45a1ec" => {
+        "e1bacb9a" => {
             if let Some(v) = fields::slider(app, ui, id, lead(it), Some(to(app).ls_timer * 1000.0), 0.0..=5000.0, Fmt::Num(0, " ms"), 52.0, doc, &tip(it)) {
                 app.settings.topts.ls_timer = v.clamp(0.0, 5000.0) / 1000.0;
             }
         }
-        "01e560ce" => {
+        "434e1ea6" => {
             let f = len(app);
             let on = doc && to(app).ls_include;
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(to(app).ls_distance), f, 64.0, "", on, &tip(it)) {
                 app.settings.topts.ls_distance = v.max(0.0);
             }
         }
-        "be4b89ef" => {
+        "69a9369a" => {
             if let Some(v) = fields::slider(app, ui, id, lead(it), Some(to(app).ls_smoothing), 0.0..=100.0, Fmt::Num(0, ""), 36.0, doc, &tip(it)) {
                 app.settings.topts.ls_smoothing = v.clamp(0.0, 100.0);
             }
         }
         // ---- No Selection: autofit page
-        "41c7ed55" => {
+        "8c346693" => {
             let mut fit = false;
             let mut margin = app.settings.topts.autofit_margin;
             fields::panel(app, ui, lead(it), "Autofit page", (96.0, &["Autofit page"]), doc, &tip(it), |_, ui| {
@@ -1565,42 +1565,42 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- roughen and smudge
-        "b6023a11" | "840eef8f" | "5c7f4049" => {
+        "3f3e838d" | "58166437" | "b7390bcf" => {
             let t = to(app);
             let (v, range) = match k {
-                "b6023a11" => (t.rough_freq, 1.0..=10.0),
-                "840eef8f" => (t.rough_dryout, -10.0..=10.0),
+                "3f3e838d" => (t.rough_freq, 1.0..=10.0),
+                "58166437" => (t.rough_dryout, -10.0..=10.0),
                 _ => (t.smudge_dryout, -10.0..=10.0),
             };
             if let Some(n) = fields::spin(app, ui, id, lead(it), Some(v), Fmt::Num(0, ""), 40.0, "", doc, &tip(it)) {
                 let n = n.clamp(*range.start(), *range.end());
                 let t = &mut app.settings.topts;
                 match k {
-                    "b6023a11" => t.rough_freq = n,
-                    "840eef8f" => t.rough_dryout = n,
+                    "3f3e838d" => t.rough_freq = n,
+                    "58166437" => t.rough_dryout = n,
                     _ => t.smudge_dryout = n,
                 }
             }
         }
-        "ab030d14" | "12ef64aa" | "c151c016" | "9b372a37" => {
+        "f7896706" | "80f39bb5" | "e72bd653" | "d3767023" => {
             let t = to(app);
             let (v, on) = match k {
-                "ab030d14" => (t.rough_tilt, t.rough_use_tilt),
-                "12ef64aa" => (t.smudge_tilt, t.smudge_use_tilt),
-                "c151c016" => (t.rough_bearing, t.rough_fixed),
+                "f7896706" => (t.rough_tilt, t.rough_use_tilt),
+                "80f39bb5" => (t.smudge_tilt, t.smudge_use_tilt),
+                "e72bd653" => (t.rough_bearing, t.rough_fixed),
                 _ => (t.smudge_bearing, t.smudge_use_bearing),
             };
             if let Some(n) = fields::spin(app, ui, id, lead(it), Some(v), Fmt::Num(0, ""), 44.0, "°", doc && on, &tip(it)) {
                 let t = &mut app.settings.topts;
                 match k {
-                    "ab030d14" => t.rough_tilt = n.clamp(15.0, 90.0),
-                    "12ef64aa" => t.smudge_tilt = n.clamp(15.0, 90.0),
-                    "c151c016" => t.rough_bearing = n.rem_euclid(360.0),
+                    "f7896706" => t.rough_tilt = n.clamp(15.0, 90.0),
+                    "80f39bb5" => t.smudge_tilt = n.clamp(15.0, 90.0),
+                    "e72bd653" => t.rough_bearing = n.rem_euclid(360.0),
                     _ => t.smudge_bearing = n.rem_euclid(360.0),
                 }
             }
         }
-        "0b5da902" => {
+        "9152289a" => {
             let names = ["Auto", "Fixed Direction"];
             let cur = to(app).rough_fixed as usize;
             let mut pick = None;
@@ -1616,10 +1616,10 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- Smart Fill
-        "b0d50c80" | "b07f479a" => {
+        "ff16ea05" | "776d4991" => {
             let names = ["Use Default", "Specify", "No Fill"];
-            let names = if k == "b07f479a" { ["Use Default", "Specify", "No Outline"] } else { names };
-            let fill = k == "b0d50c80";
+            let names = if k == "776d4991" { ["Use Default", "Specify", "No Outline"] } else { names };
+            let fill = k == "ff16ea05";
             let cur = if fill { to(app).sf_fill_src } else { to(app).sf_outline_src }.min(2) as usize;
             let mut pick = None;
             fields::combo(app, ui, lead(it), names[cur], (90.0, &names), doc, &tip(it), |_, ui| {
@@ -1637,8 +1637,8 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 }
             }
         }
-        "b0760dc1" | "b0cb30bf" => {
-            let fill = k == "b0760dc1";
+        "da03d9b2" | "777158e5" => {
+            let fill = k == "da03d9b2";
             let t = to(app);
             let (c, on) = if fill { (t.sf_fill, t.sf_fill_src == 1) } else { (t.sf_outline, t.sf_outline_src == 1) };
             if let Some(Some(n)) = fields::color_combo(ui, id, Some(c), 44.0, doc && on, &tip(it)) {
@@ -1649,7 +1649,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 }
             }
         }
-        "b01ffa70" => {
+        "40914202" => {
             let f = len(app);
             let on = doc && to(app).sf_outline_src == 1;
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(to(app).sf_outline_w), f, 64.0, "", on, &tip(it)) {
@@ -1657,10 +1657,10 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- text: variable fonts
-        "59055958" => super::text::variable_axes(app, ui, it),
+        "f9fa8b73" => super::text::variable_axes(app, ui, it),
         // ---- Variable Outline
-        "e6087c68" => vo_sides(app, ui, it),
-        "a536db14" => {
+        "82c3fe82" => vo_sides(app, ui, it),
+        "5366316d" => {
             let v = vo_now(app);
             let node = v.as_ref().and_then(|(n, _)| app.ts.vo_node.and_then(|i| n.get(i)).copied());
             let total = v.as_ref().map(|(n, _)| node.map(|w| w.side1 + w.side2).unwrap_or_else(|| n.iter().map(|w| w.side1 + w.side2).fold(0.0, f64::max)));
@@ -1682,7 +1682,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
             }
         }
         // ---- Impact
-        "99a3bfe4" => {
+        "35685e5e" => {
             let names = ["Radial", "Parallel"];
             let cur = to(app).impact_parallel as usize;
             let mut pick = None;
@@ -1697,12 +1697,12 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 app.settings.topts.impact_parallel = p;
             }
         }
-        "352a8cf2" => {
+        "8a900699" => {
             if let Some(v) = fields::spin(app, ui, id, lead(it), Some(to(app).impact_angle), Fmt::Num(3, ""), 72.0, "°", doc, &tip(it)) {
                 app.settings.topts.impact_angle = v.rem_euclid(360.0);
             }
         }
-        "bddb7369" => {
+        "e47e1286" => {
             let names = ["Aligned Start and End", "Random Start", "Random End", "Random Start and End"];
             let cur = to(app).impact_ends.min(3) as usize;
             let mut pick = None;
@@ -1717,8 +1717,8 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 app.settings.topts.impact_ends = i;
             }
         }
-        "aa85aae1" | "ad61ddb5" => {
-            let width = k == "aa85aae1";
+        "ad96f380" | "365e0804" => {
+            let width = k == "ad96f380";
             let v = if width { to(app).impact_width } else { to(app).impact_spacing };
             let f = len(app);
             let r = fields::stacked(app, ui, id, [Lead::Text("Min:"), Lead::Text("Max:")], [Some(v[0]), Some(v[1])], f, 76.0, "", true, true, doc, &tip(it));
@@ -1733,8 +1733,8 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 target[0] = target[0].min(target[1]);
             }
         }
-        "df313a7e" | "4bb88774" => {
-            let width = k == "df313a7e";
+        "540626c7" | "7d6faf67" => {
+            let width = k == "540626c7";
             let v = if width { to(app).impact_width_steps } else { to(app).impact_spacing_steps };
             if let Some(n) = fields::spin(app, ui, id, lead(it), Some(v as f64), Fmt::Num(0, ""), 56.0, "", doc, &tip(it)) {
                 let n = n.clamp(0.0, 100.0) as u32;
@@ -1745,7 +1745,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 }
             }
         }
-        "c393853c" => {
+        "cdde1036" => {
             let names = ["Wedge", "Tapered Both Ends", "Tapered Start", "Straight"];
             let cur = to(app).impact_style.min(3) as usize;
             let mut pick = None;
@@ -1760,7 +1760,7 @@ fn control_inner(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) -> boo
                 app.settings.topts.impact_style = i;
             }
         }
-        "a6027411" => {
+        "2a3b278d" => {
             if let Some(v) = fields::slider(app, ui, id, lead(it), Some(to(app).impact_widest), 0.0..=100.0, Fmt::Num(0, " %"), 44.0, doc, &tip(it)) {
                 app.settings.topts.impact_widest = v.clamp(0.0, 100.0);
             }
@@ -1787,7 +1787,7 @@ fn edit_table(app: &mut AnyVectorApp, label: &str, f: impl Fn(&mut vector_core::
 
 fn table_color(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let t = table_now(app);
-    let fill = k == "f62e2a7e";
+    let fill = k == "b7c1aca1";
     let range = t.as_ref().and_then(|t| app.ts.table_range(t));
     let cur = t.as_ref().map(|t| match (fill, range) {
         (true, Some(r)) => t.cell(r[0], r[1]).fill,
@@ -1893,7 +1893,7 @@ fn table_cell_size(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     let range = t.as_ref().and_then(|t| app.ts.table_range(t));
     let size = t.as_ref().zip(range).map(|(t, r)| (t.col_widths[r[1]], t.row_heights[r[0]]));
     let f = len(app);
-    let r = fields::stacked(app, ui, pid(ui, "82f9896c"), [Lead::Icon("size_w"), Lead::Icon("size_h")], [size.map(|s| s.0), size.map(|s| s.1)], f, 76.0, "", true, true, size.is_some(), &tip(it));
+    let r = fields::stacked(app, ui, pid(ui, "6d3cf7ea"), [Lead::Icon("size_w"), Lead::Icon("size_h")], [size.map(|s| s.0), size.map(|s| s.1)], f, 76.0, "", true, true, size.is_some(), &tip(it));
     if size.is_some() && (r[0].is_some() || r[1].is_some()) {
         edit_table(app, "Cell Size", |t, rg| {
             let Some(rg) = rg else { return };
@@ -2056,13 +2056,13 @@ fn brush_picker(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
 
 fn eye_lists(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     let (title, names): (&str, &[&str]) = match k {
-        "be78ee55" => ("Properties", &["Outline", "Fill", "Text"]),
-        "4342a7e3" => ("Transformations", &["Size", "Rotation", "Position"]),
+        "838eac73" => ("Properties", &["Outline", "Fill", "Text"]),
+        "90637942" => ("Transformations", &["Size", "Rotation", "Position"]),
         _ => ("Effects", &["Perspective", "Envelope", "Blend", "Extrude", "Contour", "Lens", "PowerClip", "Drop Shadow", "Distortion"]),
     };
     let mut vals: Vec<bool> = match k {
-        "be78ee55" => to(app).eye_props.to_vec(),
-        "4342a7e3" => to(app).eye_xforms.to_vec(),
+        "838eac73" => to(app).eye_props.to_vec(),
+        "90637942" => to(app).eye_xforms.to_vec(),
         _ => to(app).eye_effects.to_vec(),
     };
     let mut changed = false;
@@ -2083,8 +2083,8 @@ fn eye_lists(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, k: &str) {
     if changed {
         let t = &mut app.settings.topts;
         match k {
-            "be78ee55" => t.eye_props.copy_from_slice(&vals),
-            "4342a7e3" => t.eye_xforms.copy_from_slice(&vals),
+            "838eac73" => t.eye_props.copy_from_slice(&vals),
+            "90637942" => t.eye_xforms.copy_from_slice(&vals),
             _ => t.eye_effects.copy_from_slice(&vals),
         }
     }
@@ -2173,7 +2173,7 @@ fn vo_sides(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item) {
     let node = v.as_ref().and_then(|(n, _)| app.ts.vo_node.and_then(|i| n.get(i)).copied());
     let shown = node.map(|w| (w.side1, w.side2)).or_else(|| v.as_ref().and_then(|(n, _)| n.first().map(|w| (w.side1, w.side2))));
     let f = len(app);
-    let r = fields::stacked(app, ui, pid(ui, "e6087c68"), [Lead::Text("Side 1:"), Lead::Text("Side 2:")], [Some(shown.map(|s| s.0).unwrap_or(0.0)), Some(shown.map(|s| s.1).unwrap_or(0.0))], f, 60.0, "", false, true, app.has_selection(), &tip(it));
+    let r = fields::stacked(app, ui, pid(ui, "82c3fe82"), [Lead::Text("Side 1:"), Lead::Text("Side 2:")], [Some(shown.map(|s| s.0).unwrap_or(0.0)), Some(shown.map(|s| s.1).unwrap_or(0.0))], f, 60.0, "", false, true, app.has_selection(), &tip(it));
     if r[0].is_none() && r[1].is_none() {
         return;
     }

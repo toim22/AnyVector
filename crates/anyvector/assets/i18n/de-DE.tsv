@@ -1,7 +1,6 @@
 # AnyVector user interface in German (de-DE).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW de-DE text in corel-i18n/languages/de-DE.md where it exists.
 # python -I xtask/i18n_check.py . de-DE checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Eigenschaftsleiste: Kurve, Polygon u
 Property Bar: Kerning text	Eigenschaftsleiste: Textunterschneidung
 Property Bar: Eraser Tool	Eigenschaftsleiste: Radierer-Hilfsmittel
 Property Bar: Zoom Tool	Eigenschaftsleiste: Zoom-Hilfsmittel
-Property Bar 00b9d138	Eigenschaftsleiste 00b9d138
+Property Bar 24d856d0	Eigenschaftsleiste 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Eigenschaftsleiste: Interaktive einheitliche Füllung (Modellfarbe)
 Property Bar: Interactive Uniform (Palette Color) Fill	Eigenschaftsleiste: Interaktive einheitliche Füllung (Palettenfarbe)
 Property Bar: Interactive Multi Color Fountain Fill	Eigenschaftsleiste: Interaktive mehrfarbige Verlaufsfüllung
-Property Bar c51be972	Eigenschaftsleiste c51be972
+Property Bar 1ca50d79	Eigenschaftsleiste 1ca50d79
 Property Bar: Interactive Pattern Fill	Eigenschaftsleiste: Interaktive Musterfüllung
-Property Bar 83ecaa5f	Eigenschaftsleiste 83ecaa5f
+Property Bar cb1a7d35	Eigenschaftsleiste cb1a7d35
 Property Bar: Interactive Hatch Fill	Eigenschaftsleiste: Interaktive Schraffurfüllung
 Property Bar: Interactive Texture Fill	Eigenschaftsleiste: Interaktive Strukturfüllung
 Property Bar: Interactive PostScript Fill	Eigenschaftsleiste: Interaktive PostScript-Füllung
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Eigenschaftsleiste: Hilfsmittel 3-Punkt-Ellip
 Property Bar: Smart Drawing Tool	Eigenschaftsleiste: Hilfsmittel Intelligentes Zeichnen
 Property Bar: Crop	Eigenschaftsleiste: Beschneiden
 Property Bar: Smart Fill	Eigenschaftsleiste: Intelligente Füllung
-Property Bar 1b9d2d53	Eigenschaftsleiste 1b9d2d53
+Property Bar 892dac0d	Eigenschaftsleiste 892dac0d
 Property Bar: Interactive Uniform Transparency	Eigenschaftsleiste: Interaktive einheitliche Transparenz
 Property Bar: Interactive Fountain Transparency	Eigenschaftsleiste: Interaktive Verlaufstransparenz
-Property Bar d1181dde	Eigenschaftsleiste d1181dde
-Property Bar 97d4c5d7	Eigenschaftsleiste 97d4c5d7
+Property Bar 2ca57675	Eigenschaftsleiste 2ca57675
+Property Bar 2e316f48	Eigenschaftsleiste 2e316f48
 Property Bar: Interactive Pattern Transparency	Eigenschaftsleiste: Interaktive Mustertransparenz
 Property Bar: Interactive Texture Transparency	Eigenschaftsleiste: Interaktive Strukturtransparenz
-Property Bar c783bf62	Eigenschaftsleiste c783bf62
+Property Bar 1d36381a	Eigenschaftsleiste 1d36381a
 Property Bar: Artistic Media Preset	Eigenschaftsleiste: Künstlerische Medien – Vorgabe
 Property Bar: Artistic Media Brush	Eigenschaftsleiste: Künstlerische Medien – Pinsel
 Property Bar: Artistic Media Object Spray	Eigenschaftsleiste: Künstlerische Medien – Objektsprühdose
 Property Bar: Artistic Media Calligraphic	Eigenschaftsleiste: Künstlerische Medien – Kalligrafisch
 Property Bar: Artistic Media Pressure Sensitive Pen	Eigenschaftsleiste: Künstlerische Medien – Drucksensitiver Stift
-Property Bar be98f634	Eigenschaftsleiste be98f634
+Property Bar c5379b06	Eigenschaftsleiste c5379b06
 Property Bar: Interactive Blend Tool	Eigenschaftsleiste: Interaktives Überblendungs-Hilfsmittel
-Property Bar 820aed33	Eigenschaftsleiste 820aed33
-Property Bar f98aee2b	Eigenschaftsleiste f98aee2b
-Property Bar 05586960	Eigenschaftsleiste 05586960
-Property Bar a5e996d2	Eigenschaftsleiste a5e996d2
-Property Bar 70618151	Eigenschaftsleiste 70618151
-Property Bar 211583c4	Eigenschaftsleiste 211583c4
+Property Bar d32b6153	Eigenschaftsleiste d32b6153
+Property Bar 6321f1cd	Eigenschaftsleiste 6321f1cd
+Property Bar 4eee830c	Eigenschaftsleiste 4eee830c
+Property Bar 77712240	Eigenschaftsleiste 77712240
+Property Bar 7e0bb6a6	Eigenschaftsleiste 7e0bb6a6
+Property Bar 6ede74d4	Eigenschaftsleiste 6ede74d4
 {} Toolbar	Symbolleiste {}
-Property Bar 0c3dc487	Eigenschaftsleiste 0c3dc487
-Property Bar 290f6196	Eigenschaftsleiste 290f6196
+Property Bar 01751661	Eigenschaftsleiste 01751661
+Property Bar 2647c990	Eigenschaftsleiste 2647c990
 Property Bar: Interactive Contour Tool	Eigenschaftsleiste: Interaktives Kontur-Hilfsmittel
-Property Bar 47015b40	Eigenschaftsleiste 47015b40
-Property Bar b1ae77c4	Eigenschaftsleiste b1ae77c4
+Property Bar 4c4335e0	Eigenschaftsleiste 4c4335e0
+Property Bar ed5f221b	Eigenschaftsleiste ed5f221b
 Property Bar: Roughen tool	Eigenschaftsleiste: Aufrauen-Hilfsmittel
 Property Bar: Block Shadow	Eigenschaftsleiste: Blockschatten
-Property Bar 4d6bd188	Eigenschaftsleiste 4d6bd188
+Property Bar 24707b5a	Eigenschaftsleiste 24707b5a
 Property Bar: Polyline Tool	Eigenschaftsleiste: Polylinien-Hilfsmittel
 Property Bar: 3 Point Curve Tool	Eigenschaftsleiste: Hilfsmittel 3-Punkt-Kurve
 Property Bar: Knife	Eigenschaftsleiste: Messer
 Property Bar: Common Shapes	Eigenschaftsleiste: Standardformen
 Property Bar: Interactive Mesh Fill Tool	Eigenschaftsleiste: Interaktives Gitterfüllungs-Hilfsmittel
-Property Bar f49ca8d5	Eigenschaftsleiste f49ca8d5
+Property Bar ae79ddb5	Eigenschaftsleiste ae79ddb5
 Property Bar: Pen Tool	Eigenschaftsleiste: Stift-Hilfsmittel
 Property Bar: Free Transform Tool	Eigenschaftsleiste: Hilfsmittel Freie Transformation
 Property Bar: Rectangle	Eigenschaftsleiste: Rechteck
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Eigenschaftsleiste: Anziehen und Abstoßen
 Property Bar: Smooth	Eigenschaftsleiste: Glätten
 Property Bar: LiveSketch	Eigenschaftsleiste: LiveSketch
 Property Bar: Smudge tool	Eigenschaftsleiste: Verwischen-Hilfsmittel
-Property Bar 390243ba	Eigenschaftsleiste 390243ba
+Property Bar d611a343	Eigenschaftsleiste d611a343
 Border Selector	Rahmenauswahl
-Property Bar bde2df13	Eigenschaftsleiste bde2df13
-Property Bar a8b43e0c	Eigenschaftsleiste a8b43e0c
+Property Bar 986c647a	Eigenschaftsleiste 986c647a
+Property Bar ae349ea7	Eigenschaftsleiste ae349ea7
 Property Bar: Variable Outline	Eigenschaftsleiste: Variabler Umriss
 Property Bar: Barcode	Eigenschaftsleiste: Strichcode
 Property Bar: QR Code	Eigenschaftsleiste: QR-Code
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Grammatik-/Wortwiederholungsfehler
 Variable Outline Node Editing	Knotenbearbeitung des variablen Umrisses
 About {}	Über {}
 Version {} - {} Release	Version {} - {}-Release
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Alle Rechte vorbehalten.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	Quell-ID:
 System Info...	Systeminfo...
 Legal Notices...	Rechtliche Hinweise...

@@ -17,8 +17,8 @@ pub struct SpellError {
 pub const DEFAULT_LANG: &str = "en-US";
 
 /// A character of a script the spell checkers of Western languages cannot judge (Chinese,
-/// Japanese, Korean, Thai): a word with one is not marked as misspelled, as CorelDRAW does not
-/// mark text typed through those input methods (#147).
+/// Japanese, Korean, Thai): a word with one is not marked as misspelled, as text typed
+/// through those input methods never is (#147).
 pub fn unchecked_script(c: char) -> bool {
     matches!(c as u32, 0x0E00..=0x0EFF | 0x1100..=0x11FF | 0x2E80..=0x2FDF | 0x3000..=0x33FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xA960..=0xA97F | 0xAC00..=0xD7FF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
 }

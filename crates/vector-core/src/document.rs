@@ -1070,7 +1070,7 @@ impl Document {
     }
 
     /// [`Self::remove`], and the groups the removal leaves empty with it: deleting the last
-    /// object of a group (picked with Ctrl+click, #151) deletes the group, as in CorelDRAW, where
+    /// object of a group (picked with Ctrl+click, #151) deletes the group, where
     /// a group is never empty.
     pub fn remove_pruning(&mut self, id: ObjId) -> Option<Object> {
         let mut parent = self.parent_of(id);
@@ -1890,7 +1890,7 @@ impl Document {
         }
     }
 
-    /// Alt+click on a PowerClip, as in CorelDRAW: the contents under a point inside the frame of
+    /// Alt+click on a PowerClip: the contents under a point inside the frame of
     /// the PowerClip `o` (the topmost content object there), digging into PowerClips nested in
     /// the contents. None when `o` is not a PowerClip, the point is outside its frame (the
     /// contents are clipped there) or no content is under it.

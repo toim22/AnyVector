@@ -24,7 +24,7 @@ linux = "0.2.1"
 version = "0.0.0"
 edition = "2021"
 authors = ["AnyVector Team"]
-license = "Proprietary"
+license = "GPL-3.0-only"
 
 [workspace.dependencies]
 vector-core = { path = "crates/vector-core" }

@@ -1,4 +1,4 @@
-//! Interface themes (Light and Dark, as in CorelDRAW 2026), fonts and text styles.
+//! Interface themes (Light and Dark), fonts and text styles.
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
 use std::cell::Cell;
@@ -69,7 +69,7 @@ pub const DARK: Palette = Palette {
     shadow_alpha: 110,
 };
 
-/// Modelled on CorelDRAW 2026's Light theme: light-gray bars, white fields, near-black text,
+/// The Light theme: light-gray bars, white fields, near-black text,
 /// pale-blue selection.
 pub const LIGHT: Palette = Palette {
     name: "Light",
@@ -100,7 +100,7 @@ pub const LIGHT: Palette = Palette {
     shadow_alpha: 60,
 };
 
-/// Theme names as offered in Options (and stored in `Settings::theme_name`), in CorelDRAW's order.
+/// Theme names as offered in Options (and stored in `Settings::theme_name`), in that order.
 pub const THEMES: [&Palette; 2] = [&LIGHT, &DARK];
 
 thread_local! {

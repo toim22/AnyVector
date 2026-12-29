@@ -1,4 +1,4 @@
-//! Extrusions with every light off are drawn as CorelDRAW draws them: one color, or shaded
+//! Extrusions with every light off are drawn flat: one color, or shaded
 //! from the extrusion's color at the object to the shade color at the far end. How they lie
 //! over the contents of a PowerClip, and what a bevel looks like (#184).
 

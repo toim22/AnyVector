@@ -5,7 +5,7 @@
 <h1 align="center">AnyVector</h1>
 
 <p align="center">
-  <strong>Professional vector graphics for Windows and Linux, with the workspace CorelDRAW users already know.</strong>
+  <strong>Professional vector graphics for Windows and Linux, with a workspace designers already know.</strong>
 </p>
 
 <p align="center">
@@ -13,6 +13,7 @@
   <img alt="Linux x86-64, beta" src="https://img.shields.io/badge/Linux-x86--64%20(beta)-2b3242">
   <img alt="16 languages" src="https://img.shields.io/badge/languages-16-43c35a">
   <img alt="Built with Rust" src="https://img.shields.io/badge/built%20with-Rust-f57c00">
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-2b3242"></a>
 </p>
 
 <p align="center">
@@ -41,7 +42,7 @@ Each system has its own version numbers and gets its own updates. Click a versio
 ## Why AnyVector
 
 Learning a new drawing program takes weeks you don't have. AnyVector skips that: its menus, toolbars, tools, property
-bars, dockers and dialogs follow the CorelDRAW 2026 layout item by item, with the same captions, shortcuts and order.
+bars, dockers and dialogs are where professional designers expect them, with the shortcuts they already use.
 Your muscle memory works on day one.
 
 - **Familiar from the first click.** All 12 menus, 60 tools with their property bars, the toolbox with 15 flyouts,
@@ -49,17 +50,17 @@ Your muscle memory works on day one.
 - **Opens your work.** Reads the `.cdr` files and templates of every CorelDRAW version, plus SVG, PDF, DXF and the common
   bitmap formats. AnyVector saves its drawings in a `.cdr` format of its own, which CorelDRAW can't open; for CorelDRAW,
   save a CMX copy (**File ▸ Save As**, or the button in the note after saving).
+- **Free and open source.** The code is public under the GPL-3.0 license.
 - **Fast and lightweight.** A single native program written in Rust. No account, no cloud sign-in, no
   subscription screens.
-- **Your language.** The whole interface is available in 16 languages, the 15 that CorelDRAW
-  offers and Esperanto: English, Chinese (Simplified and Traditional), Czech, Dutch, French, German, Italian, Japanese, Polish, Brazilian Portuguese,
+- **Your language.** The whole interface is available in 16 languages: English, Chinese (Simplified and Traditional), Czech, Dutch, French, German, Italian, Japanese, Polish, Brazilian Portuguese,
   Russian, Spanish, Swedish, Turkish and Esperanto. You can switch languages instantly without restarting.
 - **Always up to date.** AnyVector checks for new versions in the background and installs them when you close it,
   after asking you to save your drawings.
 
 ## Screenshots
 
-The tools you use every day in CorelDRAW, in the same places and with the same names.
+The tools you use every day, in familiar places.
 
 <table>
   <tr>
@@ -71,7 +72,7 @@ The tools you use every day in CorelDRAW, in the same places and with the same n
     <td><img src="docs/screenshots/07_powertrace.png" alt="PowerTRACE dialog tracing a bitmap"><br><b>PowerTRACE.</b> Turn bitmaps into editable vectors, with a before-and-after preview.</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/05_effects_menu.png" alt="The Effects menu"><br><b>Familiar menus.</b> The Effects menu, item for item, with its bitmap effects and CorelDRAW shortcuts.</td>
+    <td><img src="docs/screenshots/05_effects_menu.png" alt="The Effects menu"><br><b>Familiar menus.</b> The Effects menu, with its bitmap effects and shortcuts.</td>
     <td><img src="docs/screenshots/09_image_adjustment_lab.png" alt="Image Adjustment Lab"><br><b>Image Adjustment Lab.</b> Temperature, tint, saturation, tones and a live histogram.</td>
   </tr>
   <tr>
@@ -193,17 +194,16 @@ builds the `.deb` and the AppImage (it needs `dpkg-dev` and `squashfs-tools`).
 | `crates/vector-core` | Document model, geometry, styles, text layout and undo history |
 | `crates/vector-render` | Rendering and bitmap effects |
 | `crates/vector-io` | File formats: `.cdr`, `.vct`, SVG, PDF, DXF and bitmaps |
-| `xtask` | Build helpers for brand assets, interface data and coverage reports |
+| `xtask` | Build helpers for brand assets, license notices and release texts |
 | `installer` | The Inno Setup script and wizard images |
 | `packaging/linux` | The AppImage and `.deb`: build script, desktop files, icons and file types |
-| `docs` | Architecture, status, coverage and release notes |
+| `docs` | Architecture, status and release notes |
 
 ## Project status
 
 AnyVector runs on Windows and, as a beta, on Linux (see [Latest versions](#latest-versions)).
 It opens drawings saved by every version of CorelDRAW, from CorelDRAW 1 to 2026, and Corel clipart, and saves
-CorelDRAW-compatible CMX copies. See [docs/STATUS.md](docs/STATUS.md) for progress and
-[docs/COVERAGE.md](docs/COVERAGE.md) for the item-by-item list of what is complete. Known limits:
+CorelDRAW-compatible CMX copies. See [docs/STATUS.md](docs/STATUS.md) for progress. Known limits:
 
 - Licensed palette books (PANTONE, TRUMATCH and others) are not included.
 - Workspaces exported from CorelDRAW (`.cdws`) can't be imported yet.
@@ -216,7 +216,11 @@ Use **Help ▸ Submit Ideas and Feedback** or **Help ▸ Report a Bug** inside A
 
 ## License
 
-Copyright © AnyVector Team. All rights reserved. AnyVector is proprietary software. The open-source components it
+Copyright © 2026 AnyVector Team.
+
+AnyVector is free software: you can use, study, modify and redistribute it under the terms of the
+[GNU General Public License version 3](LICENSE). Modified versions that are distributed must also have their source
+code open under the same license. The program is provided without warranty of any kind. The open-source components it
 includes are listed with their licenses in Help ▸ About AnyVector ▸ Legal Notices.
 
 <sub>CorelDRAW, Grammatik, PowerTRACE and PANTONE are trademarks of their respective owners. AnyVector is an independent

@@ -6,11 +6,11 @@
 //! added with [`add_profile_dir`]), found by the profile's
 //! description as the dialogs name it (e.g. "U.S. Web Coated (SWOP) v2") or by file name.
 //! sRGB, Adobe RGB (1998), ProPhoto RGB and Display P3 are built in. A CMYK profile that is not
-//! installed falls back to how CorelDRAW 2026 converts that profile to RGB (sampled grids, see
+//! installed falls back to a sampled conversion of that profile to RGB (see
 //! [`grid`]); a grayscale "Dot Gain N%" profile that is not installed is modeled by its dot gain.
 //!
-//! CMYK is shown on screen (the drawing window, swatches) with the black point compensated, as in
-//! CorelDRAW: the darkest black of the press shows as the monitor's black, so K100 looks black.
+//! CMYK is shown on screen (the drawing window, swatches) with the black point compensated:
+//! the darkest black of the press shows as the monitor's black, so K100 looks black.
 //! The RGB a CMYK color converts to, exports and prints are not compensated: see [`on_screen`].
 //!
 //! With the color engine set to [`ColorEngine::None`] ("Simulate Color Management Off") colors
@@ -65,7 +65,7 @@ pub struct CmsOptions {
 
 impl Default for CmsOptions {
     fn default() -> Self {
-        // CorelDRAW's factory settings (CRLCLR GetFactoryColorSettings: preserve pure black off,
+        // the starting settings (preserve pure black off,
         // map gray to CMYK black on)
         CmsOptions { engine: ColorEngine::Builtin, preserve_pure_black: false, map_gray_to_black: true }
     }
@@ -371,7 +371,7 @@ pub enum ProfileSource {
     File(PathBuf),
     /// Built into the engine (sRGB, Adobe RGB (1998), ...).
     Builtin,
-    /// The way CorelDRAW shows this CMYK profile, sampled (the ICC file is not installed).
+    /// A sampled conversion of this CMYK profile (the ICC file is not installed).
     Sampled,
     /// Modeled from the profile's name (Dot Gain N%, Gray Gamma N).
     Modeled,

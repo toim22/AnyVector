@@ -16,9 +16,9 @@ use vector_core::Fill;
 
 /// The buttons of the bar handled here (first 8 characters of the id): Reverse Fill, Smooth
 /// Fountain Fill, Free Scale and Skew, and the three arrangements.
-pub const OPTIONS: &[&str] = &["0cd734d9", "946061b6", "df0cfc14", "3ede8282", "89d73b83", "b06b83b2"];
+pub const OPTIONS: &[&str] = &["20d78261", "2b1339ff", "6f0a8518", "905e8822", "a574a05f", "33930832"];
 /// The Arrangement flyout.
-const ARRANGEMENT: &str = "a31a71d3";
+const ARRANGEMENT: &str = "4ae08dfa";
 
 /// The fountain fill of the first selected object, or of the first one in a group, and its space
 /// on the page.
@@ -38,8 +38,8 @@ fn edit(app: &mut AnyVectorApp, f: impl Fn(&mut Gradient, Affine)) {
 
 fn arrangement(key: &str) -> SpreadMode {
     match key {
-        "89d73b83" => SpreadMode::Reflect,
-        "b06b83b2" => SpreadMode::Repeat,
+        "a574a05f" => SpreadMode::Reflect,
+        "33930832" => SpreadMode::Repeat,
         _ => SpreadMode::Pad,
     }
 }
@@ -53,9 +53,9 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
     Some((
         true,
         match key {
-            "946061b6" => g.smooth,
-            "df0cfc14" => g.free_scale,
-            "3ede8282" | "89d73b83" | "b06b83b2" => g.spread == arrangement(key),
+            "2b1339ff" => g.smooth,
+            "6f0a8518" => g.free_scale,
+            "905e8822" | "a574a05f" | "33930832" => g.spread == arrangement(key),
             _ => false,
         },
     ))
@@ -65,15 +65,15 @@ pub fn option_state(app: &AnyVectorApp, key: &str) -> Option<(bool, bool)> {
 pub fn press(app: &mut AnyVectorApp, key: &str) {
     let Some((g, _)) = now(app) else { return };
     match key {
-        "0cd734d9" => {
+        "20d78261" => {
             edit(app, |g, _| g.reverse());
             // the selected node is at the other side now
             if let Some((id, i, g)) = node(app) {
                 app.ts.fill_node = Some((id, g.stops.len() - 1 - i));
             }
         }
-        "946061b6" => edit(app, |x, _| x.smooth = !g.smooth),
-        "df0cfc14" => edit(app, |x, space| x.set_free_scale(!g.free_scale, space)),
+        "2b1339ff" => edit(app, |x, _| x.smooth = !g.smooth),
+        "6f0a8518" => edit(app, |x, space| x.set_free_scale(!g.free_scale, space)),
         _ => edit(app, |x, _| x.spread = arrangement(key)),
     }
 }
@@ -81,20 +81,20 @@ pub fn press(app: &mut AnyVectorApp, key: &str) {
 /// Draws the field `it` of the bar; false for the other items and while the first selected object
 /// has no fountain fill.
 pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, k: &str) -> bool {
-    if !matches!(k, "62577dd4" | "f30d04e3" | "60d7e5f1" | "7c7d156a" | "7ad5c42f") && it.id != "vector:fill-rotate" {
+    if !matches!(k, "57245012" | "87b88366" | "1af229fd" | "4681a8ab" | "024d2709") && it.id != "vector:fill-rotate" {
         return false;
     }
     let Some((g, space)) = now(app) else { return false };
     let at = node(app);
     let id = pid(ui, k);
     match k {
-        "62577dd4" => {
+        "57245012" => {
             if let Some(p) = picker(ui, &g, &tip(it)) {
                 edit(app, |x, _| *x = p.clone());
                 app.ts.fill_node = None;
             }
         }
-        "f30d04e3" => {
+        "87b88366" => {
             let mut c = at.map(|(_, i, g)| g.stops[i].color);
             if fields::color_picker(ui, "fountain_node", &mut c, 52.0, &tip(it)) {
                 // a drag in the picker is one undo step
@@ -107,7 +107,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, k: &str) 
                 }
             }
         }
-        "60d7e5f1" => {
+        "1af229fd" => {
             let v = at.as_ref().map(|(_, i, g)| 100.0 - g.stops[*i].color.a as f64 / 255.0 * 100.0);
             if let Some(v) = fields::slider(app, ui, id, lead(it), v.map(f64::round), 0.0..=100.0, Fmt::Num(0, ""), 40.0, at.is_some(), &tip(it)) {
                 edit_node(app, |g, i| {
@@ -117,14 +117,14 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, k: &str) 
             }
         }
         // the first and the last node stay where they are
-        "7c7d156a" => {
+        "4681a8ab" => {
             let v = at.as_ref().map(|(_, i, g)| g.stops[*i].pos * 100.0);
             let on = at.as_ref().is_some_and(|(_, i, g)| !g.is_end(*i));
             if let Some(v) = fields::slider(app, ui, id, lead(it), v, 0.0..=100.0, Fmt::Num(0, ""), 40.0, on, &tip(it)) {
                 edit_node(app, |g, i| g.move_stop(i, v / 100.0));
             }
         }
-        "7ad5c42f" => {
+        "024d2709" => {
             if let Some(v) = fields::slider(app, ui, id, lead(it), Some(g.accel), -100.0..=100.0, Fmt::Num(0, ""), 40.0, true, &tip(it)) {
                 edit(app, |g, _| g.accel = v);
             }

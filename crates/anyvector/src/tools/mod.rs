@@ -35,7 +35,7 @@ use vector_core::{Color, Fill, ObjId, ObjKind, Object, Outline, Style};
 
 pub use shapes::COMMON_SHAPES;
 
-/// Double-clicking the Rectangle tool in the toolbox, as in CorelDRAW: a rectangle around the
+/// Double-clicking the Rectangle tool in the toolbox: a rectangle around the
 /// selected objects (their bounding box, #135), or with nothing selected the size of the current
 /// page (#99), with the style and corners a dragged rectangle gets, in one undo step.
 pub fn rectangle_to_bounds(app: &mut AnyVectorApp) {
@@ -223,8 +223,7 @@ pub struct ToolState {
     pub texture_cache: HashMap<String, egui::TextureHandle>,
     pub shaping_op: usize,
     /// The property bar's shaping toggles (Trim, Intersect…): keep the objects that shape the
-    /// target, and keep the target's original. The source is kept by default, as CorelDRAW's
-    /// property bar Trim does (#118).
+    /// target, and keep the target's original. The source is kept by default (#118).
     pub leave_source: bool,
     pub leave_target: bool,
     // ---- interaction state
@@ -597,7 +596,7 @@ pub fn add_curve(ts: &ToolState, d: &mut DocView, np: NodePath, label: &str) {
 /// Freehand / Bézier tool ▸ Auto-join: the end of the selected curve that a new curve started
 /// at `p` continues, as (curve, `true` for its end / `false` for its start, the end node).
 ///
-/// As CorelDRAW's `CBezierCore::CanWeJoinToSelected` with `CheckAJPoints`: exactly one object is
+/// There is one when exactly one object is
 /// selected, it is a curve whose first and last nodes are open, and `p` is closer than the
 /// Auto-join distance (Options ▸ Freehand/Bézier tool, in screen pixels) to its first node
 /// (tested first) or its last node.
@@ -670,7 +669,7 @@ pub fn append_to_curve(d: &mut DocView, id: ObjId, at_end: bool, nodes: Vec<Node
         let ObjKind::Path(np) = &mut o.kind else { return };
         let Some(sp) = (if at_end { np.subpaths.last_mut() } else { np.subpaths.first_mut() }) else { return };
         let mut new = add.nodes;
-        // no trivial closed shape (CorelDRAW's WouldProduceATrivialClosedShape): closing needs
+        // no trivial closed shape: closing needs
         // three nodes once the new nodes on the curve's ends are merged into them
         let far = if at_end { sp.nodes[0].p } else { sp.nodes[sp.nodes.len() - 1].p };
         let on_far = if at_end { new.last() } else { new.first() }.is_some_and(|n| same(n.p, far));
@@ -739,8 +738,8 @@ pub fn default_shadow(inner: bool) -> DropShadow {
     DropShadow { offset: Vec2::new(6.0, 6.0), feather: 8.0, color: Color::BLACK, opacity: 50.0, inner, ..Default::default() }
 }
 
-/// What Alt+click selects among the objects at the pointer (`under`, topmost first), as in
-/// CorelDRAW (#139): the object under the lowest selected one, the top one again after the
+/// What Alt+click selects among the objects at the pointer (`under`, topmost first)
+/// (#139): the object under the lowest selected one, the top one again after the
 /// bottom one; with none of them selected, the one under the top one. With `add` (Shift+Alt) the
 /// next one down that isn't selected yet (`None` when all of them are).
 pub fn alt_pick(under: &[ObjId], selection: &[ObjId], add: bool) -> Option<ObjId> {
@@ -1030,7 +1029,7 @@ pub fn nudge_nodes(app: &mut AnyVectorApp, delta: Vec2) {
     });
 }
 
-/// Arrow-key nudge of the segment clicked with the Shape tool, as in CorelDRAW: a straight
+/// Arrow-key nudge of the segment clicked with the Shape tool: a straight
 /// segment moves with both its nodes; a curved one bends, its middle moving by the nudge while
 /// its nodes stay where they are (#142). One undo step per press.
 fn nudge_segment(d: &mut DocView, id: ObjId, si: usize, seg: usize, delta: Vec2) {
@@ -1209,7 +1208,7 @@ pub fn range_of(t: &vector_core::object::TableObj, a: Option<(usize, usize)>, b:
 
 /// The Shape tool nodes of a rectangle, in its own coordinates, with the corner each one
 /// rounds (0 top-left, then clockwise): a square corner shows its node at the corner, a rounded
-/// one shows two where the rounding meets the sides, as in CorelDRAW.
+/// one shows two where the rounding meets the sides.
 pub fn rect_corner_nodes(r: &vector_core::object::RectShape) -> Vec<(usize, Point)> {
     let mut out = vec![];
     for k in 0..4 {
@@ -1237,7 +1236,7 @@ pub fn rect_corner_dirs(r: &vector_core::object::RectShape, k: usize) -> (Point,
 
 /// The corner size after dragging a node of corner `k` from `start` to `cur` (rectangle
 /// coordinates): the node slides along the sides, so the size grows by how far the pointer moved
-/// along them into the rectangle, as in CorelDRAW.
+/// along them into the rectangle.
 pub fn rect_corner_drag(r: &vector_core::object::RectShape, k: usize, orig: f64, start: Point, cur: Point) -> f64 {
     let (_, inx, iny) = rect_corner_dirs(r, k);
     let dv = cur - start;

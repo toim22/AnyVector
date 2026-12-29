@@ -1,7 +1,6 @@
 # AnyVector user interface in Polish (pl-PL).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW pl-PL text in corel-i18n/languages/pl-PL.md where it exists.
 # python -I xtask/i18n_check.py . pl-PL checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Pasek właściwości: Edycja krzywej
 Property Bar: Kerning text	Pasek właściwości: Kerning tekstu
 Property Bar: Eraser Tool	Pasek właściwości: Narzędzie Gumka
 Property Bar: Zoom Tool	Pasek właściwości: Narzędzie Powiększenie
-Property Bar 00b9d138	Pasek właściwości 00b9d138
+Property Bar 24d856d0	Pasek właściwości 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Pasek właściwości: Interaktywne wypełnienie jednolite (kolor modelu)
 Property Bar: Interactive Uniform (Palette Color) Fill	Pasek właściwości: Interaktywne wypełnienie jednolite (kolor palety)
 Property Bar: Interactive Multi Color Fountain Fill	Pasek właściwości: Interaktywne wielokolorowe wypełnienie tonalne
-Property Bar c51be972	Pasek właściwości c51be972
+Property Bar 1ca50d79	Pasek właściwości 1ca50d79
 Property Bar: Interactive Pattern Fill	Pasek właściwości: Interaktywne wypełnienie deseniem
-Property Bar 83ecaa5f	Pasek właściwości 83ecaa5f
+Property Bar cb1a7d35	Pasek właściwości cb1a7d35
 Property Bar: Interactive Hatch Fill	Pasek właściwości: Interaktywne wypełnienie kreskowaniem
 Property Bar: Interactive Texture Fill	Pasek właściwości: Interaktywne wypełnienie teksturą
 Property Bar: Interactive PostScript Fill	Pasek właściwości: Interaktywne wypełnienie PostScript
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Pasek właściwości: Narzędzie Elipsa 3-pun
 Property Bar: Smart Drawing Tool	Pasek właściwości: Narzędzie Rysowanie inteligentne
 Property Bar: Crop	Pasek właściwości: Kadrowanie
 Property Bar: Smart Fill	Pasek właściwości: Wypełnienie inteligentne
-Property Bar 1b9d2d53	Pasek właściwości 1b9d2d53
+Property Bar 892dac0d	Pasek właściwości 892dac0d
 Property Bar: Interactive Uniform Transparency	Pasek właściwości: Interaktywna przezroczystość jednolita
 Property Bar: Interactive Fountain Transparency	Pasek właściwości: Interaktywna przezroczystość tonalna
-Property Bar d1181dde	Pasek właściwości d1181dde
-Property Bar 97d4c5d7	Pasek właściwości 97d4c5d7
+Property Bar 2ca57675	Pasek właściwości 2ca57675
+Property Bar 2e316f48	Pasek właściwości 2e316f48
 Property Bar: Interactive Pattern Transparency	Pasek właściwości: Interaktywna przezroczystość deseniem
 Property Bar: Interactive Texture Transparency	Pasek właściwości: Interaktywna przezroczystość teksturą
-Property Bar c783bf62	Pasek właściwości c783bf62
+Property Bar 1d36381a	Pasek właściwości 1d36381a
 Property Bar: Artistic Media Preset	Pasek właściwości: Media artystyczne — ustawienie wstępne
 Property Bar: Artistic Media Brush	Pasek właściwości: Media artystyczne — pędzel
 Property Bar: Artistic Media Object Spray	Pasek właściwości: Media artystyczne — rozpylacz obiektów
 Property Bar: Artistic Media Calligraphic	Pasek właściwości: Media artystyczne — kaligrafia
 Property Bar: Artistic Media Pressure Sensitive Pen	Pasek właściwości: Media artystyczne — pióro czułe na nacisk
-Property Bar be98f634	Pasek właściwości be98f634
+Property Bar c5379b06	Pasek właściwości c5379b06
 Property Bar: Interactive Blend Tool	Pasek właściwości: Narzędzie Metamorfoza interaktywna
-Property Bar 820aed33	Pasek właściwości 820aed33
-Property Bar f98aee2b	Pasek właściwości f98aee2b
-Property Bar 05586960	Pasek właściwości 05586960
-Property Bar a5e996d2	Pasek właściwości a5e996d2
-Property Bar 70618151	Pasek właściwości 70618151
-Property Bar 211583c4	Pasek właściwości 211583c4
+Property Bar d32b6153	Pasek właściwości d32b6153
+Property Bar 6321f1cd	Pasek właściwości 6321f1cd
+Property Bar 4eee830c	Pasek właściwości 4eee830c
+Property Bar 77712240	Pasek właściwości 77712240
+Property Bar 7e0bb6a6	Pasek właściwości 7e0bb6a6
+Property Bar 6ede74d4	Pasek właściwości 6ede74d4
 {} Toolbar	Pasek narzędzi {}
-Property Bar 0c3dc487	Pasek właściwości 0c3dc487
-Property Bar 290f6196	Pasek właściwości 290f6196
+Property Bar 01751661	Pasek właściwości 01751661
+Property Bar 2647c990	Pasek właściwości 2647c990
 Property Bar: Interactive Contour Tool	Pasek właściwości: Narzędzie Obrys interaktywny
-Property Bar 47015b40	Pasek właściwości 47015b40
-Property Bar b1ae77c4	Pasek właściwości b1ae77c4
+Property Bar 4c4335e0	Pasek właściwości 4c4335e0
+Property Bar ed5f221b	Pasek właściwości ed5f221b
 Property Bar: Roughen tool	Pasek właściwości: Narzędzie Chropowatość
 Property Bar: Block Shadow	Pasek właściwości: Cień blokowy
-Property Bar 4d6bd188	Pasek właściwości 4d6bd188
+Property Bar 24707b5a	Pasek właściwości 24707b5a
 Property Bar: Polyline Tool	Pasek właściwości: Narzędzie Łamana
 Property Bar: 3 Point Curve Tool	Pasek właściwości: Narzędzie Krzywa 3-punktowa
 Property Bar: Knife	Pasek właściwości: Nóż
 Property Bar: Common Shapes	Pasek właściwości: Kształty podstawowe
 Property Bar: Interactive Mesh Fill Tool	Pasek właściwości: Narzędzie Interaktywne wypełnienie siatkowe
-Property Bar f49ca8d5	Pasek właściwości f49ca8d5
+Property Bar ae79ddb5	Pasek właściwości ae79ddb5
 Property Bar: Pen Tool	Pasek właściwości: Narzędzie Pióro
 Property Bar: Free Transform Tool	Pasek właściwości: Narzędzie Przekształcenie swobodne
 Property Bar: Rectangle	Pasek właściwości: Prostokąt
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Pasek właściwości: Przyciąganie i odpychanie
 Property Bar: Smooth	Pasek właściwości: Wygładzanie
 Property Bar: LiveSketch	Pasek właściwości: LiveSketch
 Property Bar: Smudge tool	Pasek właściwości: Narzędzie Rozmazywanie
-Property Bar 390243ba	Pasek właściwości 390243ba
+Property Bar d611a343	Pasek właściwości d611a343
 Border Selector	Selektor obramowania
-Property Bar bde2df13	Pasek właściwości bde2df13
-Property Bar a8b43e0c	Pasek właściwości a8b43e0c
+Property Bar 986c647a	Pasek właściwości 986c647a
+Property Bar ae349ea7	Pasek właściwości ae349ea7
 Property Bar: Variable Outline	Pasek właściwości: Kontur zmienny
 Property Bar: Barcode	Pasek właściwości: Kod kreskowy
 Property Bar: QR Code	Pasek właściwości: Kod QR
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Błędy gramatyczne/powtórzone wyrazy
 Variable Outline Node Editing	Edycja węzłów konturu zmiennego
 About {}	{} — informacje
 Version {} - {} Release	Wersja {} — wydanie {}
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Wszelkie prawa zastrzeżone.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	Identyfikator źródła:
 System Info...	Informacje o systemie...
 Legal Notices...	Informacje prawne...

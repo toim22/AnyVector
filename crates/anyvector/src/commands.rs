@@ -169,7 +169,7 @@ pub enum Cmd {
     CloneEffectFrom(u8),
     PageBackground,
     Landscape(bool),
-    /// A property bar option button (the first 8 hex digits of its reference id), run by
+    /// A property bar option button (its id, 8 hex digits), run by
     /// `crate::propbar::press`.
     BarOption(u32),
     /// Ruler right-click menu: the Grid, Rulers and Guidelines pages of Options.
@@ -447,9 +447,8 @@ pub enum KeyContext {
     TableCells,
 }
 
-/// Default keyboard shortcuts (text shown in menus and parsed for input). The chords are the
-/// reference's global table (`DrawUI.xml`, the same in every UI language); the spelling follows
-/// its menus ("Shift+PgUp"). More chords for the same command: [`alt_shortcuts`].
+/// Default keyboard shortcuts (text shown in menus and parsed for input), the same in every UI
+/// language; the spelling follows the menus ("Shift+PgUp"). More chords for the same command: [`alt_shortcuts`].
 pub fn default_shortcut(cmd: Cmd) -> Option<&'static str> {
     use crate::dockers::DockerId as D;
     use vector_core::ops::{Align as Al, Distribute as Di, Order as Or};
@@ -537,9 +536,9 @@ pub fn default_shortcut(cmd: Cmd) -> Option<&'static str> {
         OutlinePen => "F12",
         // Effects and Bitmaps: Adjust ▸ Light, Color Balance, Hue/Saturation/Lightness
         BitmapEffect(i) => match crate::fx::FX.get(i as usize).and_then(|f| f.guid.get(..8)) {
-            Some("b6f2f97d") => "Ctrl+B",
-            Some("2f08faa9") => "Ctrl+Shift+B",
-            Some("aee88264") => "Ctrl+Shift+U",
+            Some("57a7c8cb") => "Ctrl+B",
+            Some("a27e0372") => "Ctrl+Shift+B",
+            Some("fd59270a") => "Ctrl+Shift+U",
             _ => return None,
         },
         // Text
@@ -548,8 +547,8 @@ pub fn default_shortcut(cmd: Cmd) -> Option<&'static str> {
         AlignToBaseline => "Alt+F12",
         WritingTools(0) => "Ctrl+F12",
         // Text ▸ Bullets and the mesh fill's Sample Color (property bar items)
-        BarOption(0xfa26e7e3) => "Ctrl+M",
-        BarOption(0x0d1dd68e) => "Ctrl+Shift+E",
+        BarOption(0x0e5a0244) => "Ctrl+M",
+        BarOption(0x31b56c69) => "Ctrl+Shift+E",
         // Tools
         Options(OptionsPage::App) => "Ctrl+J",
         ScriptEditor => "Alt+F11",
@@ -602,16 +601,16 @@ pub fn context_shortcuts(c: KeyContext) -> &'static [(&'static str, Option<Cmd>)
     use Cmd::*;
     match c {
         KeyContext::Text => &[
-            ("Ctrl+B", Some(BarOption(0xbbf8b8dd))),
-            ("Ctrl+I", Some(BarOption(0xa2e29751))),
-            ("Ctrl+U", Some(BarOption(0x4e23866f))),
-            ("Ctrl+L", Some(BarOption(0x808ee536))),
-            ("Ctrl+E", Some(BarOption(0xb8f147f2))),
-            ("Ctrl+R", Some(BarOption(0x40a3ad42))),
-            ("Ctrl+J", Some(BarOption(0xeed5a12c))),
-            ("Ctrl+H", Some(BarOption(0x4edf17b6))),
-            ("Ctrl+N", Some(BarOption(0x6fca7424))),
-            ("Ctrl+Shift+D", Some(BarOption(0x6123599f))),
+            ("Ctrl+B", Some(BarOption(0xaaadd8e1))),
+            ("Ctrl+I", Some(BarOption(0xdf7677a7))),
+            ("Ctrl+U", Some(BarOption(0xe4d83867))),
+            ("Ctrl+L", Some(BarOption(0x2c10ec69))),
+            ("Ctrl+E", Some(BarOption(0xde244327))),
+            ("Ctrl+R", Some(BarOption(0x0147e61e))),
+            ("Ctrl+J", Some(BarOption(0x8f162be9))),
+            ("Ctrl+H", Some(BarOption(0x1b4abec0))),
+            ("Ctrl+N", Some(BarOption(0xd4dc832c))),
+            ("Ctrl+Shift+D", Some(BarOption(0xf996f05e))),
             ("Shift+F3", Some(ChangeCaseDialog)),
             ("Ctrl+Shift+C", Some(ToggleNonPrinting)),
             ("Ctrl+Shift+M", Some(InsertFormatCode(0))),
@@ -768,12 +767,12 @@ pub fn shortcut_commands() -> Vec<Cmd> {
         Align(Al::Left), Align(Al::Right), Align(Al::Top), Align(Al::Bottom), Align(Al::CenterH), Align(Al::CenterV), CenterToPage,
         Distribute(Di::Left), Distribute(Di::CenterH), Distribute(Di::Right), Distribute(Di::SpacingH), Distribute(Di::Top), Distribute(Di::CenterV), Distribute(Di::Bottom), Distribute(Di::SpacingV),
         SymmetryCreate, SymmetryRemove, SymmetryBreak, SymmetryEdit, SymmetryFinish, TransformTab(1), TransformTab(2), TransformTab(3),
-        EditText, ConvertText, AlignToBaseline, WritingTools(0), BarOption(0xfa26e7e3), BarOption(0x0d1dd68e),
+        EditText, ConvertText, AlignToBaseline, WritingTools(0), BarOption(0x0e5a0244), BarOption(0x31b56c69),
         Options(OptionsPage::App), ScriptEditor, VsEditor, StopRecording, RecordTemporary, RunTemporary, RefreshWindow, CloseWindow, TogglePickState, NextPage, PrevPage,
         ToggleRulers, SnapOff, SnapToGrid, SnapToObjects, ToggleAlignmentGuides, ToggleDynamicGuides,
     ];
     v.push(OutlinePen);
-    for g in ["b6f2f97d", "2f08faa9", "aee88264"] {
+    for g in ["57a7c8cb", "a27e0372", "fd59270a"] {
         if let Some((i, _)) = crate::fx::by_guid(g) {
             v.push(BitmapEffect(i as u8));
         }

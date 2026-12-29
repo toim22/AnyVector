@@ -1,5 +1,5 @@
 //! Object ▸ Perspective ▸ Add Perspective on the canvas (#189). The Shape tool shows the plane of a
-//! selected object as a red dashed grid with a node at each corner, as CorelDRAW does, and the
+//! selected object as a red dashed grid with a node at each corner, and the
 //! vanishing points that are in view. Both can be dragged.
 
 use super::overlay::{handle, stroke_bez};
@@ -180,7 +180,7 @@ pub fn effect_selected(d: &DocView) -> bool {
     d.doc.find_all(&d.selection).iter().any(|o| matches!(o.kind, ObjKind::Blend(_)) || any(o) || any(&o.shown()))
 }
 
-/// Object ▸ Clear Effect. It names the perspective when there is one, as in CorelDRAW, and leaves
+/// Object ▸ Clear Effect. It names the perspective when there is one, and leaves
 /// the other effects; a blend gives back its objects.
 pub fn clear_effect(app: &mut AnyVectorApp) {
     let Some(d) = app.doc().filter(|d| effect_selected(d)) else { return };

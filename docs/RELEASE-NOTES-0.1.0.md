@@ -84,5 +84,5 @@ thing. Corel's online services (Corel Cloud, accounts, Learn, Support and the co
 
 - Licensed palette books (PANTONE, TRUMATCH and others) are not included.
 - Workspaces exported from CorelDRAW (.cdws) cannot be imported; AnyVector's own .cdws files can.
-- Some dockers and dialogs have controls that are shown but not active yet; `docs/STATUS.md` and
-  `docs/COVERAGE.md` list them item by item.
+- Some dockers and dialogs have controls that are shown but not active yet; `docs/STATUS.md`
+  lists them.

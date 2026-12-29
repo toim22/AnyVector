@@ -424,7 +424,7 @@ fn what_is_being_typed_counts_when_another_window_comes_to_the_front() {
         h.state_mut().doc_layout = layout;
         h.state_mut().docs[1].selection.clear();
         settle(&mut h);
-        let field = super::contour_extrude::on_bar(&h, "a49dc96d");
+        let field = super::contour_extrude::on_bar(&h, "2633bab3");
         click(&mut h, egui::pos2(field.right() - 30.0, field.center().y));
         key_tap(&mut h, Key::A, None, Modifiers::COMMAND);
         h.step();

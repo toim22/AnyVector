@@ -234,7 +234,7 @@ fn home() -> String {
         b,
         r#"<h1>AnyVector Help</h1>
 <p>AnyVector is a vector drawing program: page layout, illustration, text and bitmaps, with the menus, tools and
-dockers organized as in CorelDRAW. These pages are part of AnyVector {v} and work without an internet connection.</p>
+dockers organized in the way designers know. These pages are part of AnyVector {v} and work without an internet connection.</p>
 <div class="cards">
 <a class="card" href="quick-start.html"><b>Quick Start Guide</b>Your first drawing in ten steps: a document, shapes, color, text, and saving and exporting.</a>
 <a class="card" href="user-guide.html"><b>User Guide</b>The workspace, every tool of the toolbox, every menu command and every docker.</a>
