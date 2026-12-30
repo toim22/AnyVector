@@ -531,6 +531,42 @@ fn visual_issue_196_every_type_is_exported_by_clicking() {
     }
 }
 
+#[test]
+fn print_preview_tiles_the_drawing_and_shares_settings_with_print_options() {
+    use crate::printing::{Placement, PrintSettings};
+
+    let mut h = sized(SMALL.0, SMALL.1);
+    text_selected(&mut h);
+    let app = h.state_mut();
+    let page = &mut app.doc_mut().unwrap().doc.pages[0];
+    page.width = 1000.0;
+    page.height = 1400.0;
+    app.settings.print = PrintSettings { placement: Placement::FitToPage, ..Default::default() };
+    run_cmd(&mut h, Cmd::PrintPreview);
+    // Use the fallback Letter paper regardless of the printers on this machine.
+    h.state_mut().dialogs.print.as_mut().unwrap().printer.clear();
+    settle(&mut h);
+    h.get_by_label("Print tiled pages").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Page 1 of 4").is_some());
+    assert!(h.query_by_label("2 × 2").is_some());
+    h.get_by_label("Print tiled pages").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Page 1 of 1").is_some());
+    assert_eq!(h.state().settings.print.placement, Placement::FitToPage);
+    h.get_by_label("Print tiled pages").click();
+    settle(&mut h);
+    h.get_by_label("Tiling marks").click();
+    settle(&mut h);
+    h.get_by_label("Print Options...").click();
+    settle(&mut h);
+    let st = h.state().dialogs.print.as_ref().unwrap();
+    assert!(st.preview.is_none());
+    assert!(st.settings.tiled);
+    assert!(!st.settings.tiling_marks);
+    assert_eq!(st.settings.placement, Placement::AsInDocument);
+}
+
 /// Print and Export are about the whole drawing: they can be clicked as soon as it has an object, also when nothing is
 /// selected. In an empty drawing they are gray.
 #[test]

@@ -312,8 +312,16 @@ pub struct Sheet {
     pub clip: Rect,
     /// The page rectangle on the paper.
     pub page_rect: Rect,
-    /// Tile (column, row) when the page is tiled.
-    pub tile: Option<(usize, usize)>,
+    pub tile: Option<Tile>,
+}
+
+/// Zero-based position in one page's row-major grid of sheets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tile {
+    pub col: usize,
+    pub row: usize,
+    pub cols: usize,
+    pub rows: usize,
 }
 
 /// Room left around the page for the printers' marks.
@@ -367,16 +375,21 @@ pub fn layout(st: &PrintSettings, pages: &[(usize, usize, f64, f64, Rect)], pape
         let page_rect = place.transform_rect_bbox(Rect::new(0.0, 0.0, w, h));
         let clip = page_rect.inflate(st.bleed_limit, st.bleed_limit);
         let placed = place.transform_rect_bbox(art);
-        if st.tiled && (placed.width() > pr.width() + 0.5 || placed.height() > pr.height() + 0.5) {
-            // tiles the size of the printable area, overlapping by the tile overlap
-            let step_x = (pr.width() - st.tile_overlap).max(36.0);
-            let step_y = (pr.height() - st.tile_overlap).max(36.0);
-            let cols = ((placed.width() - st.tile_overlap) / step_x).ceil().max(1.0) as usize;
-            let rows = ((placed.height() - st.tile_overlap) / step_y).ceil().max(1.0) as usize;
+        if st.tiled && pr.width() > 0.0 && pr.height() > 0.0 && (placed.width() > pr.width() + 0.5 || placed.height() > pr.height() + 0.5) {
+            // Count the uncovered distance after the first sheet using the actual
+            // step, even when a large overlap hits the half-inch minimum advance.
+            let axis = |length: f64, span: f64| {
+                let step = (span - st.tile_overlap.max(0.0)).max(36.0).min(span);
+                let count = 1 + ((length - span).max(0.0) / step).ceil() as usize;
+                (step, count)
+            };
+            let (step_x, cols) = axis(placed.width(), pr.width());
+            let (step_y, rows) = axis(placed.height(), pr.height());
             for r in 0..rows {
                 for c in 0..cols {
                     let shift = Affine::translate((pr.x0 - placed.x0 - c as f64 * step_x, pr.y0 - placed.y0 - r as f64 * step_y));
-                    out.push((Sheet { doc, page, landscape, place: shift * place, clip: shift.transform_rect_bbox(clip), page_rect: shift.transform_rect_bbox(page_rect), tile: Some((c, r)) }, pp));
+                    let tile = Tile { col: c, row: r, cols, rows };
+                    out.push((Sheet { doc, page, landscape, place: shift * place, clip: shift.transform_rect_bbox(clip), page_rect: shift.transform_rect_bbox(page_rect), tile: Some(tile) }, pp));
                 }
             }
         } else {
@@ -1257,10 +1270,55 @@ mod tests {
 
     #[test]
     fn tiling_splits_a_large_page() {
-        let st = PrintSettings { tiled: true, ..Default::default() };
+        let st = PrintSettings { tiled: true, tile_overlap: 36.0, ..Default::default() };
         let paper = Paper::fallback(false);
-        let sheets = layout(&st, &[(0, 0, 1224.0, 1584.0, Rect::new(0.0, 0.0, 1224.0, 1584.0))], &|_| paper);
-        assert!(sheets.len() >= 4, "{} tiles", sheets.len());
+        // Exactly two printable widths and heights, less the shared strip.
+        let art = Rect::new(0.0, 0.0, 1116.0, 1476.0);
+        let sheets = layout(&st, &[(0, 0, art.width(), art.height(), art)], &|_| paper);
+        assert_eq!(sheets.len(), 4);
+        for (i, (sheet, _)) in sheets.iter().enumerate() {
+            let (col, row) = (i % 2, i / 2);
+            assert_eq!(sheet.tile, Some(Tile { col, row, cols: 2, rows: 2 }));
+            let origin = sheet.place.inverse() * paper.printable.origin();
+            assert_eq!(origin, Point::new(col as f64 * 540.0, row as f64 * 720.0));
+        }
+        assert_eq!(sheets[3].0.page_rect.x1, paper.printable.x1);
+        assert_eq!(sheets[3].0.page_rect.y1, paper.printable.y1);
+    }
+
+    #[test]
+    fn tile_overlap_cannot_leave_gaps_or_omit_the_last_strip() {
+        let paper = Paper::fallback(false);
+        let art = Rect::new(0.0, 0.0, 630.0, 400.0);
+        for (overlap, count) in [(-72.0, 2), (600.0, 3)] {
+            let st = PrintSettings { tiled: true, tile_overlap: overlap, ..Default::default() };
+            let sheets = layout(&st, &[(0, 0, art.width(), art.height(), art)], &|_| paper);
+            assert_eq!(sheets.len(), count);
+            let mut covered = 0.0;
+            for (sheet, _) in sheets {
+                let area = sheet.place.inverse().transform_rect_bbox(paper.printable);
+                assert!(area.x0 <= covered);
+                covered = area.x1;
+            }
+            assert!(covered >= art.width());
+        }
+    }
+
+    #[test]
+    fn adjacent_tiles_render_the_same_artwork_in_the_overlap() {
+        let st = PrintSettings { tiled: true, tile_overlap: 36.0, tiling_marks: false, ..Default::default() };
+        let (mut job, sheets) = two_page_job(st);
+        let doc = &mut job.docs[0].doc;
+        // The centre of this square falls in the intersection of all four sheets.
+        let mut square = fill_rect(Rect::new(552.0, 732.0, 564.0, 744.0), Color::rgb(0, 0, 255));
+        square.id = doc.new_id();
+        doc.pages[0].layers[0].objects.push(square);
+        for (i, (x, y)) in [(576, 756), (36, 756), (576, 36), (36, 36)].into_iter().enumerate() {
+            let (sheet, paper) = &sheets[i];
+            let image = render_sheet(&job.docs[0], sheet, paper, &job.settings, 1, 72.0).unwrap();
+            let pixel = image.pixel(x, y).unwrap();
+            assert_eq!((pixel.red(), pixel.green(), pixel.blue()), (0, 0, 255));
+        }
     }
 
     #[test]

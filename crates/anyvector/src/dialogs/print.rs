@@ -33,6 +33,8 @@ pub struct PrintState {
 #[derive(Default)]
 pub struct PreviewState {
     pub sheet: usize,
+    /// Restore the previous placement if tiling is toggled back off.
+    restore_fit: bool,
     /// 0 = to fit, else percent.
     pub zoom: u32,
     tex: Option<(u64, egui::TextureHandle)>,
@@ -466,6 +468,12 @@ fn composite(ui: &mut Ui, st: &mut PrintState) {
     super::note(ui, "Trapping and overprinting black need a PostScript printer.");
 }
 
+fn tile_overlap(ui: &mut Ui, s: &mut PrintSettings, unit: vector_core::units::Unit) {
+    ui.label("Tile overlap:");
+    crate::widgets::unit_field(ui, ui.scope_id().with("pr_overlap"), &mut s.tile_overlap, unit, 300.0, 80.0, true);
+    s.tile_overlap = s.tile_overlap.max(0.0);
+}
+
 fn layout_tab(ui: &mut Ui, st: &mut PrintState, unit: vector_core::units::Unit) {
     let s = &mut st.settings;
     group(ui, "Image position and size", |ui| {
@@ -493,8 +501,7 @@ fn layout_tab(ui: &mut Ui, st: &mut PrintState, unit: vector_core::units::Unit) 
         ui.add_enabled_ui(s.tiled, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
-                ui.label("Tile overlap:");
-                crate::widgets::unit_field(ui, ui.scope_id().with("pr_overlap"), &mut s.tile_overlap, unit, 300.0, 80.0, true);
+                tile_overlap(ui, s, unit);
             });
             ui.horizontal(|ui| {
                 ui.add_space(20.0);
@@ -681,12 +688,38 @@ pub fn prefs_window(ctx: &egui::Context, p: &mut PrefsState) -> Option<bool> {
 // Print Preview
 // ------------------------------------------------------------------------------------------
 
+/// Jump within the current page without rendering a thumbnail for every sheet.
+fn tile_grid(ui: &mut Ui, tile: printing::Tile, sheet: &mut usize) {
+    let printing::Tile { col, row, cols, rows } = tile;
+    ui.label(format!("{cols} × {rows}"));
+    let cell = (120.0 / cols as f32).min(48.0 / rows as f32).min(20.0);
+    if cell < 4.0 {
+        return;
+    }
+    let (rect, response) = ui.allocate_exact_size(vec2(cols as f32, rows as f32) * cell, Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    for r in 0..rows {
+        for c in 0..cols {
+            let at = rect.min + vec2(c as f32, r as f32) * cell;
+            let color = if (c, r) == (col, row) { theme::PRIMARY() } else { theme::TEXT_DIM() };
+            ui.painter().rect_filled(Rect::from_min_size(at, vec2(cell, cell)).shrink(1.0), 1.0, color);
+        }
+    }
+    if response.clicked() {
+        if let Some(pos) = response.interact_pointer_pos() {
+            let offset = (pos - rect.min) / cell;
+            let c = (offset.x as usize).min(cols - 1);
+            let r = (offset.y as usize).min(rows - 1);
+            *sheet = *sheet - (row * cols + col) + r * cols + c;
+        }
+    }
+}
+
 fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
-    let Some(j) = job(app, &mut st) else { return };
-    let sh = sheets(&mut st, &j);
-    let n = sh.len();
+    let Some(doc) = app.doc() else { return };
+    let unit = doc.doc.settings.unit;
+    let mut n = 0;
     let mut pv = st.preview.take().unwrap_or_default();
-    pv.sheet = pv.sheet.min(n.saturating_sub(1));
     let screen = ctx.content_rect();
     let size = vec2(screen.width() - 40.0, screen.height() - 40.0);
     let mut close = false;
@@ -702,12 +735,14 @@ fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
                 if ui.selectable_label(st.style == printing::DEFAULT_STYLE, printing::DEFAULT_STYLE).clicked() {
                     st.style = printing::DEFAULT_STYLE.into();
                     st.settings = PrintSettings::default();
+                    pv.restore_fit = false;
                 }
                 for nm in printing::style_names() {
                     if ui.selectable_label(st.style == nm, &nm).clicked() {
                         if let Some(s) = printing::load_style(&printing::style_path(&nm)) {
                             st.style = nm.clone();
                             st.settings = s;
+                            pv.restore_fit = false;
                         }
                     }
                 }
@@ -743,6 +778,19 @@ fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
             crate::widgets::vsep(ui);
             ui.toggle_value(&mut st.settings.invert, "Invert");
             ui.toggle_value(&mut st.settings.mirror, "Mirror");
+            if ui.toggle_value(&mut st.settings.tiled, "Print tiled pages").changed() {
+                // Fit to page would shrink the entire drawing onto one sheet.
+                if st.settings.tiled {
+                    pv.restore_fit = st.settings.placement == Placement::FitToPage;
+                    if pv.restore_fit {
+                        st.settings.placement = Placement::AsInDocument;
+                    }
+                } else if pv.restore_fit {
+                    st.settings.placement = Placement::FitToPage;
+                    pv.restore_fit = false;
+                }
+                pv.sheet = 0;
+            }
             // no room left in a narrow window: the rest goes on a second line
             if ui.available_size_before_wrap().x < 300.0 {
                 ui.end_row();
@@ -755,6 +803,40 @@ fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
                 ui.label(egui::RichText::new(t).color(theme::TEXT_DIM()));
             });
         });
+        let Some(j) = job(app, &mut st) else { return };
+        let sh = if st.settings.tiled {
+            ui.horizontal_wrapped(|ui| {
+                tile_overlap(ui, &mut st.settings, unit);
+                ui.checkbox(&mut st.settings.tiling_marks, "Tiling marks");
+                crate::widgets::vsep(ui);
+                match st.settings.placement {
+                    Placement::FitToPage => {
+                        ui.label("Fit to page");
+                        if ui.button("As in document").clicked() {
+                            st.settings.placement = Placement::AsInDocument;
+                        }
+                    }
+                    Placement::AsInDocument => {
+                        ui.label("As in document");
+                    }
+                    Placement::Reposition => {
+                        ui.label(format!("{} %", st.settings.scale));
+                    }
+                }
+                // Lay out with the new overlap before drawing the grid and preview.
+                let sh = sheets(&mut st, &j);
+                pv.sheet = pv.sheet.min(sh.len().saturating_sub(1));
+                if let Some(tile) = sh.get(pv.sheet).and_then(|(sheet, _)| sheet.tile) {
+                    crate::widgets::vsep(ui);
+                    tile_grid(ui, tile, &mut pv.sheet);
+                }
+                sh
+            }).inner
+        } else {
+            sheets(&mut st, &j)
+        };
+        n = sh.len();
+        pv.sheet = pv.sheet.min(n.saturating_sub(1));
         ui.add_space(4.0);
         // preview area
         let area = Rect::from_min_max(ui.cursor().min, pos2(ui.max_rect().right(), ui.max_rect().bottom() - 30.0));
@@ -799,7 +881,7 @@ fn preview(app: &mut AnyVectorApp, ctx: &egui::Context, mut st: PrintState) {
                     pv.sheet += 1;
                 }
                 if let Some((s, p)) = sh.get(pv.sheet) {
-                    ui.label(egui::RichText::new(format!("   {}   {:.2} × {:.2} in.{}", if s.landscape { "Landscape" } else { "Portrait" }, p.width / 72.0, p.height / 72.0, s.tile.map(|(c, r)| format!("   tile {},{}", c + 1, r + 1)).unwrap_or_default())).color(theme::TEXT_DIM()));
+                    ui.label(egui::RichText::new(format!("   {}   {:.2} × {:.2} in.{}", if s.landscape { "Landscape" } else { "Portrait" }, p.width / 72.0, p.height / 72.0, s.tile.map(|t| format!("   tile {},{}", t.col + 1, t.row + 1)).unwrap_or_default())).color(theme::TEXT_DIM()));
                 }
             });
         });

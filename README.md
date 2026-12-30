@@ -106,7 +106,9 @@ The tools you use every day in CorelDRAW, in the same places and with the same n
 ### Output
 - Publish to PDF with PDF/X and PDF/A, passwords and permissions.
 - Export for Office, Web and WordPress.
-- Full print dialog with Print Preview, Prepress options and Print Merge.
+- Full print dialog with Print Preview, Prepress options and Print Merge. In **File ▸ Print Preview**, turn on
+  **Print tiled pages** to print a large drawing across multiple sheets. Set the overlap and tiling marks,
+  then click a tile in the grid or use Page Up and Page Down to inspect each sheet.
 
 ### Workspace
 - Workspaces for Default, Lite, Touch, Illustration, Page Layout and Adobe Illustrator users, plus your own.
