@@ -535,7 +535,7 @@ fn visual_issue_196_every_type_is_exported_by_clicking() {
 /// selected. In an empty drawing they are gray.
 #[test]
 fn issue_192_export_and_print_need_an_object_not_a_selection() {
-    let ids = ["d430d269", "e3f5366a", "51771ba9", "f5f7cfa8", "CD42798B", "4b3e61ff", "07592ecb", "a604992c", "f87906ed", "21443d9c", "eda72fb9", "fbc9febd"];
+    let ids = ["637e6cb5", "354afb98", "ef796484", "b13f2fe3", "775f7592", "83cbee7a", "7f02856a", "719c6a7f", "2c6943f8", "258b2ca7", "e8e254dd", "9ba9b3fa"];
     // of the menus and the Standard toolbar
     let off = |h: &H| -> Vec<&str> {
         let items: Vec<_> = crate::ui::bars().iter().flat_map(|b| b.items).collect();

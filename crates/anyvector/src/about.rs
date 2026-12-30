@@ -1,6 +1,6 @@
 //! Help ▸ About AnyVector, laid out like the reference's About box, with its two child windows:
 //! System Info (facts about the computer, one category at a time, savable as text) and
-//! Legal Notices (the open-source components AnyVector is built with and their licenses).
+//! Legal Notices (AnyVector's license, and the open-source components it is built with and theirs).
 
 use crate::app::AnyVectorApp;
 use crate::dialogs::window;
@@ -9,7 +9,18 @@ use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Stroke, Ui, UiBuilder};
 
 pub const SOURCE_ID: &str = env!("ANYVECTOR_SOURCE_ID");
 pub const RELEASE: &str = env!("ANYVECTOR_RELEASE");
-const LEGAL: &str = include_str!("../assets/legal/third-party-licenses.txt");
+const LEGAL: &str = concat!(
+    "AnyVector\nCopyright (C) 2026 AnyVector Team\n\n",
+    "This program is free software: you can redistribute it and/or modify it under the\n",
+    "terms of the GNU General Public License version 3, as published by the Free Software\n",
+    "Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY\n",
+    "WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A\n",
+    "PARTICULAR PURPOSE. The license follows the list of components below.\n\n",
+    "Source code: https://github.com/toim22/AnyVector\n\n\n",
+    include_str!("../assets/legal/third-party-licenses.txt"),
+    "\n\n",
+    include_str!("../../../LICENSE"),
+);
 /// The license of Selawik, the interface font built in where Windows' fonts aren't installed
 /// (`ui_fonts`).
 #[cfg(not(windows))]
@@ -77,7 +88,7 @@ pub fn about(app: &mut AnyVectorApp, ctx: &egui::Context) {
         // version and copyright
         let f = egui::FontId::proportional(13.0);
         p.text(pos2(b.center().x, b.top() + 230.0), Align2::CENTER_CENTER, format!("Version {} - {RELEASE} Release", vector_core::APP_VERSION), f.clone(), theme::TEXT());
-        p.text(pos2(b.center().x, b.top() + 253.0), Align2::CENTER_CENTER, "(C) 2026 AnyVector Team.  All rights reserved.", f.clone(), theme::TEXT());
+        p.text(pos2(b.center().x, b.top() + 253.0), Align2::CENTER_CENTER, "(C) 2026 AnyVector Team.  GNU General Public License v3.0", f.clone(), theme::TEXT());
         // Source ID box
         let sid = Rect::from_min_max(pos2(b.left() + 5.0, b.top() + 266.0), pos2(b.right() - 5.0, b.top() + 295.0));
         p.rect_stroke(sid, 0.0, Stroke::new(1.0, theme::gray(0x5a)), egui::StrokeKind::Inside);

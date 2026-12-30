@@ -77,7 +77,7 @@ impl Default for HpglOptions {
             only: None,
             cut_contour_only: false,
             units_per_inch: 1016.0,
-            // 0.004 inch, CorelDRAW's default curve resolution
+            // 0.004 inch, the usual curve resolution of cutters
             tolerance: 0.004 * 72.0,
             scale: 1.0,
             origin: HpglOrigin::PageBottomLeft,

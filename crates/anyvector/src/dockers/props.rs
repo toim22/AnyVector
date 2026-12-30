@@ -2266,7 +2266,7 @@ fn effects(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object, st: &mut PropsUi) {
         let add = super::icon_button_resp(app, ui, "plus", "Add effect", true);
         egui::Popup::menu(&add).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_min_width(160.0);
-            if let Some((_, b)) = crate::ui::bar_named("21cd018a-87c1-476c-9a98-a8e36b9c479e") {
+            if let Some((_, b)) = crate::ui::bar_named("7aeea0cb") {
                 for it in b.items.iter() {
                     let name = crate::ui::plain(it.text);
                     if it.sub != crate::ui::NO_SUB && FX_CATEGORIES.contains(&name.as_str()) {
@@ -2340,9 +2340,9 @@ fn object(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
                 }
             });
             row(ui, |ui| {
-                let (en, mut on) = crate::propbar::option_state(app, "4da51d58").unwrap_or((true, false));
+                let (en, mut on) = crate::propbar::option_state(app, "335cab9b").unwrap_or((true, false));
                 if ui.add_enabled(en, egui::Checkbox::new(&mut on, "Relative corner scaling")).changed() {
-                    crate::propbar::press(app, "4da51d58");
+                    crate::propbar::press(app, "335cab9b");
                 }
             });
             ui.add_space(4.0);
@@ -2566,9 +2566,9 @@ fn brush(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
     ui.add_space(6.0);
     label(ui, "Simulate pen pressure", true);
     row(ui, |ui| {
-        let (en, on) = crate::propbar::option_state(app, "c15728bb").unwrap_or((true, false));
+        let (en, on) = crate::propbar::option_state(app, "3cf4519b").unwrap_or((true, false));
         if tbtn(app, ui, "pen_pressure", "Simulate pen pressure", en, on) {
-            crate::propbar::press(app, "c15728bb");
+            crate::propbar::press(app, "3cf4519b");
         }
     });
     ui.add_space(6.0);
@@ -2589,11 +2589,11 @@ fn brush(app: &mut AnyVectorApp, ui: &mut Ui, o: &Object) {
         None => egui::Button::new("Reset brush"),
     };
     if ui.add_enabled(painterly, b.min_size(vec2(100.0, 24.0))).clicked() {
-        crate::propbar::press(app, "3860fe09");
+        crate::propbar::press(app, "e07ed7aa");
     }
     ui.add_space(10.0);
     if ui.add_enabled(painterly, egui::Button::new("Clear Brushstroke").min_size(vec2(120.0, 24.0))).clicked() {
-        crate::propbar::press(app, "19fd40bd");
+        crate::propbar::press(app, "ad2026b7");
     }
 }
 

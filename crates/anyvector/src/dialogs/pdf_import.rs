@@ -1,4 +1,4 @@
-//! File ▸ Open and File ▸ Import of a PDF: the Import PDF dialog (as CorelDRAW's: "Import text
+//! File ▸ Open and File ▸ Import of a PDF: the Import PDF dialog ("Import text
 //! as:" Text or Curves, and for an import the pages to bring in), then the open or import.
 
 use super::{group, ok_cancel_plain, window};

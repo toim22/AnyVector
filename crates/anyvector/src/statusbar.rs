@@ -285,8 +285,7 @@ pub fn object_info(app: &AnyVectorApp) -> String {
             ObjKind::Image(i) => d.doc.images.get(&i.image).map(|im| format!(" ({} x {} pixels)", im.width, im.height)).unwrap_or_default(),
             _ => String::new(),
         };
-        // an object selected inside a group (Ctrl+click, #151): "Child Rectangle on Layer 1", as
-        // CorelDRAW says it
+        // an object selected inside a group (Ctrl+click, #151): "Child Rectangle on Layer 1"
         let info = if d.doc.parent_of(o.id).is_some() {
             format!("Child {}{} on {}", o.display_name(), extra, layer_name(o.id))
         } else {

@@ -1,7 +1,6 @@
 # AnyVector user interface in French (fr-FR).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW fr-FR text in corel-i18n/languages/fr-FR.md where it exists.
 # python -I xtask/i18n_check.py . fr-FR checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Barre de propriétés : modifier cou
 Property Bar: Kerning text	Barre de propriétés : crénage du texte
 Property Bar: Eraser Tool	Barre de propriétés : outil Gomme
 Property Bar: Zoom Tool	Barre de propriétés : outil Zoom
-Property Bar 00b9d138	Barre de propriétés 00b9d138
+Property Bar 24d856d0	Barre de propriétés 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Barre de propriétés : remplissage uniforme interactif (couleur du modèle)
 Property Bar: Interactive Uniform (Palette Color) Fill	Barre de propriétés : remplissage uniforme interactif (couleur de palette)
 Property Bar: Interactive Multi Color Fountain Fill	Barre de propriétés : remplissage dégradé multicolore interactif
-Property Bar c51be972	Barre de propriétés c51be972
+Property Bar 1ca50d79	Barre de propriétés 1ca50d79
 Property Bar: Interactive Pattern Fill	Barre de propriétés : remplissage motif interactif
-Property Bar 83ecaa5f	Barre de propriétés 83ecaa5f
+Property Bar cb1a7d35	Barre de propriétés cb1a7d35
 Property Bar: Interactive Hatch Fill	Barre de propriétés : remplissage hachuré interactif
 Property Bar: Interactive Texture Fill	Barre de propriétés : remplissage texture interactif
 Property Bar: Interactive PostScript Fill	Barre de propriétés : remplissage PostScript interactif
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Barre de propriétés : outil Ellipse 3 point
 Property Bar: Smart Drawing Tool	Barre de propriétés : outil Dessin intelligent
 Property Bar: Crop	Barre de propriétés : recadrage
 Property Bar: Smart Fill	Barre de propriétés : remplissage intelligent
-Property Bar 1b9d2d53	Barre de propriétés 1b9d2d53
+Property Bar 892dac0d	Barre de propriétés 892dac0d
 Property Bar: Interactive Uniform Transparency	Barre de propriétés : transparence uniforme interactive
 Property Bar: Interactive Fountain Transparency	Barre de propriétés : transparence dégradée interactive
-Property Bar d1181dde	Barre de propriétés d1181dde
-Property Bar 97d4c5d7	Barre de propriétés 97d4c5d7
+Property Bar 2ca57675	Barre de propriétés 2ca57675
+Property Bar 2e316f48	Barre de propriétés 2e316f48
 Property Bar: Interactive Pattern Transparency	Barre de propriétés : transparence motif interactive
 Property Bar: Interactive Texture Transparency	Barre de propriétés : transparence texture interactive
-Property Bar c783bf62	Barre de propriétés c783bf62
+Property Bar 1d36381a	Barre de propriétés 1d36381a
 Property Bar: Artistic Media Preset	Barre de propriétés : média artistique prédéfini
 Property Bar: Artistic Media Brush	Barre de propriétés : pinceau de média artistique
 Property Bar: Artistic Media Object Spray	Barre de propriétés : pulvérisateur d'objets de média artistique
 Property Bar: Artistic Media Calligraphic	Barre de propriétés : média artistique calligraphique
 Property Bar: Artistic Media Pressure Sensitive Pen	Barre de propriétés : plume sensible à la pression de média artistique
-Property Bar be98f634	Barre de propriétés be98f634
+Property Bar c5379b06	Barre de propriétés c5379b06
 Property Bar: Interactive Blend Tool	Barre de propriétés : outil Dégradé interactif
-Property Bar 820aed33	Barre de propriétés 820aed33
-Property Bar f98aee2b	Barre de propriétés f98aee2b
-Property Bar 05586960	Barre de propriétés 05586960
-Property Bar a5e996d2	Barre de propriétés a5e996d2
-Property Bar 70618151	Barre de propriétés 70618151
-Property Bar 211583c4	Barre de propriétés 211583c4
+Property Bar d32b6153	Barre de propriétés d32b6153
+Property Bar 6321f1cd	Barre de propriétés 6321f1cd
+Property Bar 4eee830c	Barre de propriétés 4eee830c
+Property Bar 77712240	Barre de propriétés 77712240
+Property Bar 7e0bb6a6	Barre de propriétés 7e0bb6a6
+Property Bar 6ede74d4	Barre de propriétés 6ede74d4
 {} Toolbar	Barre d'outils {}
-Property Bar 0c3dc487	Barre de propriétés 0c3dc487
-Property Bar 290f6196	Barre de propriétés 290f6196
+Property Bar 01751661	Barre de propriétés 01751661
+Property Bar 2647c990	Barre de propriétés 2647c990
 Property Bar: Interactive Contour Tool	Barre de propriétés : outil Contour interactif
-Property Bar 47015b40	Barre de propriétés 47015b40
-Property Bar b1ae77c4	Barre de propriétés b1ae77c4
+Property Bar 4c4335e0	Barre de propriétés 4c4335e0
+Property Bar ed5f221b	Barre de propriétés ed5f221b
 Property Bar: Roughen tool	Barre de propriétés : outil Rugosité
 Property Bar: Block Shadow	Barre de propriétés : ombre bloc
-Property Bar 4d6bd188	Barre de propriétés 4d6bd188
+Property Bar 24707b5a	Barre de propriétés 24707b5a
 Property Bar: Polyline Tool	Barre de propriétés : outil Polyligne
 Property Bar: 3 Point Curve Tool	Barre de propriétés : outil Courbe 3 points
 Property Bar: Knife	Barre de propriétés : couteau
 Property Bar: Common Shapes	Barre de propriétés : formes de base
 Property Bar: Interactive Mesh Fill Tool	Barre de propriétés : outil Remplissage maillé interactif
-Property Bar f49ca8d5	Barre de propriétés f49ca8d5
+Property Bar ae79ddb5	Barre de propriétés ae79ddb5
 Property Bar: Pen Tool	Barre de propriétés : outil Plume
 Property Bar: Free Transform Tool	Barre de propriétés : outil Transformation libre
 Property Bar: Rectangle	Barre de propriétés : rectangle
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Barre de propriétés : attirer et repousser
 Property Bar: Smooth	Barre de propriétés : lissage
 Property Bar: LiveSketch	Barre de propriétés : LiveSketch
 Property Bar: Smudge tool	Barre de propriétés : outil Maculage
-Property Bar 390243ba	Barre de propriétés 390243ba
+Property Bar d611a343	Barre de propriétés d611a343
 Border Selector	Sélecteur de bordure
-Property Bar bde2df13	Barre de propriétés bde2df13
-Property Bar a8b43e0c	Barre de propriétés a8b43e0c
+Property Bar 986c647a	Barre de propriétés 986c647a
+Property Bar ae349ea7	Barre de propriétés ae349ea7
 Property Bar: Variable Outline	Barre de propriétés : contour variable
 Property Bar: Barcode	Barre de propriétés : code-barres
 Property Bar: QR Code	Barre de propriétés : code QR
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Fautes de grammaire/mots répétés
 Variable Outline Node Editing	Modification des nœuds du contour variable
 About {}	À propos de {}
 Version {} - {} Release	Version {} - Édition {}
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Tous droits réservés.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	ID de la source :
 System Info...	Informations système...
 Legal Notices...	Mentions légales...

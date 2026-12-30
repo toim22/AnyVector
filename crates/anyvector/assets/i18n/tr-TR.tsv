@@ -1,7 +1,6 @@
 # AnyVector user interface in Turkish (tr-TR).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW tr-TR text in corel-i18n/languages/tr-TR.md where it exists.
 # python -I xtask/i18n_check.py . tr-TR checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Özellik Çubuğu: Eğri, çokgen ve
 Property Bar: Kerning text	Özellik Çubuğu: Metin karakter aralığı
 Property Bar: Eraser Tool	Özellik Çubuğu: Silgi Aracı
 Property Bar: Zoom Tool	Özellik Çubuğu: Yakınlaştırma Aracı
-Property Bar 00b9d138	Özellik Çubuğu 00b9d138
+Property Bar 24d856d0	Özellik Çubuğu 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Özellik Çubuğu: Etkileşimli Düz (Model Rengi) Dolgu
 Property Bar: Interactive Uniform (Palette Color) Fill	Özellik Çubuğu: Etkileşimli Düz (Palet Rengi) Dolgu
 Property Bar: Interactive Multi Color Fountain Fill	Özellik Çubuğu: Etkileşimli Çok Renkli Gradyan Dolgu
-Property Bar c51be972	Özellik Çubuğu c51be972
+Property Bar 1ca50d79	Özellik Çubuğu 1ca50d79
 Property Bar: Interactive Pattern Fill	Özellik Çubuğu: Etkileşimli Desen Dolgusu
-Property Bar 83ecaa5f	Özellik Çubuğu 83ecaa5f
+Property Bar cb1a7d35	Özellik Çubuğu cb1a7d35
 Property Bar: Interactive Hatch Fill	Özellik Çubuğu: Etkileşimli Tarama Dolgusu
 Property Bar: Interactive Texture Fill	Özellik Çubuğu: Etkileşimli Doku Dolgusu
 Property Bar: Interactive PostScript Fill	Özellik Çubuğu: Etkileşimli PostScript Dolgusu
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Özellik Çubuğu: 3 Noktalı Elips Aracı
 Property Bar: Smart Drawing Tool	Özellik Çubuğu: Akıllı Çizim Aracı
 Property Bar: Crop	Özellik Çubuğu: Kırp
 Property Bar: Smart Fill	Özellik Çubuğu: Akıllı Dolgu
-Property Bar 1b9d2d53	Özellik Çubuğu 1b9d2d53
+Property Bar 892dac0d	Özellik Çubuğu 892dac0d
 Property Bar: Interactive Uniform Transparency	Özellik Çubuğu: Etkileşimli Düz Saydamlık
 Property Bar: Interactive Fountain Transparency	Özellik Çubuğu: Etkileşimli Gradyan Saydamlık
-Property Bar d1181dde	Özellik Çubuğu d1181dde
-Property Bar 97d4c5d7	Özellik Çubuğu 97d4c5d7
+Property Bar 2ca57675	Özellik Çubuğu 2ca57675
+Property Bar 2e316f48	Özellik Çubuğu 2e316f48
 Property Bar: Interactive Pattern Transparency	Özellik Çubuğu: Etkileşimli Desen Saydamlığı
 Property Bar: Interactive Texture Transparency	Özellik Çubuğu: Etkileşimli Doku Saydamlığı
-Property Bar c783bf62	Özellik Çubuğu c783bf62
+Property Bar 1d36381a	Özellik Çubuğu 1d36381a
 Property Bar: Artistic Media Preset	Özellik Çubuğu: Sanatsal Medya Hazır Ayarı
 Property Bar: Artistic Media Brush	Özellik Çubuğu: Sanatsal Medya Fırçası
 Property Bar: Artistic Media Object Spray	Özellik Çubuğu: Sanatsal Medya Nesne Püskürtücü
 Property Bar: Artistic Media Calligraphic	Özellik Çubuğu: Sanatsal Medya Kaligrafik
 Property Bar: Artistic Media Pressure Sensitive Pen	Özellik Çubuğu: Sanatsal Medya Basınca Duyarlı Kalem
-Property Bar be98f634	Özellik Çubuğu be98f634
+Property Bar c5379b06	Özellik Çubuğu c5379b06
 Property Bar: Interactive Blend Tool	Özellik Çubuğu: Etkileşimli Karışım Aracı
-Property Bar 820aed33	Özellik Çubuğu 820aed33
-Property Bar f98aee2b	Özellik Çubuğu f98aee2b
-Property Bar 05586960	Özellik Çubuğu 05586960
-Property Bar a5e996d2	Özellik Çubuğu a5e996d2
-Property Bar 70618151	Özellik Çubuğu 70618151
-Property Bar 211583c4	Özellik Çubuğu 211583c4
+Property Bar d32b6153	Özellik Çubuğu d32b6153
+Property Bar 6321f1cd	Özellik Çubuğu 6321f1cd
+Property Bar 4eee830c	Özellik Çubuğu 4eee830c
+Property Bar 77712240	Özellik Çubuğu 77712240
+Property Bar 7e0bb6a6	Özellik Çubuğu 7e0bb6a6
+Property Bar 6ede74d4	Özellik Çubuğu 6ede74d4
 {} Toolbar	{} Araç Çubuğu
-Property Bar 0c3dc487	Özellik Çubuğu 0c3dc487
-Property Bar 290f6196	Özellik Çubuğu 290f6196
+Property Bar 01751661	Özellik Çubuğu 01751661
+Property Bar 2647c990	Özellik Çubuğu 2647c990
 Property Bar: Interactive Contour Tool	Özellik Çubuğu: Etkileşimli Kontur Aracı
-Property Bar 47015b40	Özellik Çubuğu 47015b40
-Property Bar b1ae77c4	Özellik Çubuğu b1ae77c4
+Property Bar 4c4335e0	Özellik Çubuğu 4c4335e0
+Property Bar ed5f221b	Özellik Çubuğu ed5f221b
 Property Bar: Roughen tool	Özellik Çubuğu: Pürüzlendirme aracı
 Property Bar: Block Shadow	Özellik Çubuğu: Blok Gölge
-Property Bar 4d6bd188	Özellik Çubuğu 4d6bd188
+Property Bar 24707b5a	Özellik Çubuğu 24707b5a
 Property Bar: Polyline Tool	Özellik Çubuğu: Çoklu Çizgi Aracı
 Property Bar: 3 Point Curve Tool	Özellik Çubuğu: 3 Noktalı Eğri Aracı
 Property Bar: Knife	Özellik Çubuğu: Bıçak
 Property Bar: Common Shapes	Özellik Çubuğu: Temel Şekiller
 Property Bar: Interactive Mesh Fill Tool	Özellik Çubuğu: Etkileşimli Ağ Dolgusu Aracı
-Property Bar f49ca8d5	Özellik Çubuğu f49ca8d5
+Property Bar ae79ddb5	Özellik Çubuğu ae79ddb5
 Property Bar: Pen Tool	Özellik Çubuğu: Kalem Aracı
 Property Bar: Free Transform Tool	Özellik Çubuğu: Serbest Dönüştürme Aracı
 Property Bar: Rectangle	Özellik Çubuğu: Dikdörtgen
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Özellik Çubuğu: Çek ve İt
 Property Bar: Smooth	Özellik Çubuğu: Yumuşatma
 Property Bar: LiveSketch	Özellik Çubuğu: LiveSketch
 Property Bar: Smudge tool	Özellik Çubuğu: Leke aracı
-Property Bar 390243ba	Özellik Çubuğu 390243ba
+Property Bar d611a343	Özellik Çubuğu d611a343
 Border Selector	Kenarlık Seçici
-Property Bar bde2df13	Özellik Çubuğu bde2df13
-Property Bar a8b43e0c	Özellik Çubuğu a8b43e0c
+Property Bar 986c647a	Özellik Çubuğu 986c647a
+Property Bar ae349ea7	Özellik Çubuğu ae349ea7
 Property Bar: Variable Outline	Özellik Çubuğu: Değişken Anahat
 Property Bar: Barcode	Özellik Çubuğu: Barkod
 Property Bar: QR Code	Özellik Çubuğu: QR Kodu
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Dil Bilgisi/Yinelenen Sözcük Hataları
 Variable Outline Node Editing	Değişken Anahat Düğüm Düzenlemesi
 About {}	{} Hakkında
 Version {} - {} Release	Sürüm {} - {} Sürümü
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Ekibi.  Tüm hakları saklıdır.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Ekibi.  GNU General Public License v3.0
 Source ID:	Kaynak Kimliği:
 System Info...	Sistem Bilgileri...
 Legal Notices...	Yasal Bildirimler...

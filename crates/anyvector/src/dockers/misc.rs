@@ -1206,10 +1206,10 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
     let en = |app: &AnyVectorApp, id: &str| crate::ui::bind::enabled(app, id).unwrap_or(true);
     ui.horizontal(|ui| {
         for (icon, tip, id, c) in [
-            ("rollover_create", "Create rollover", "91dbd3be", Cmd::RolloverCreate),
-            ("rollover_edit", "Edit rollover", "54cac40e", Cmd::RolloverEdit),
-            ("rollover_extract", "Extract rollover objects", "9af6ee00", Cmd::RolloverExtract),
-            ("rollover_finish", "Finish editing rollover", "7b203f56", Cmd::RolloverFinish),
+            ("rollover_create", "Create rollover", "ef0ad94d", Cmd::RolloverCreate),
+            ("rollover_edit", "Edit rollover", "6117e874", Cmd::RolloverEdit),
+            ("rollover_extract", "Extract rollover objects", "390eece1", Cmd::RolloverExtract),
+            ("rollover_finish", "Finish editing rollover", "de07478c", Cmd::RolloverFinish),
         ] {
             let on = en(app, id);
             if crate::widgets::icon_button(&mut app.icons, ui, icon, tip, on, false).clicked() && on {
@@ -1229,7 +1229,7 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
                 crate::dialogs::object::show_state(app, s as u8);
             }
         });
-        for (icon, tip, id, c) in [("duplicate", "Duplicate rollover state", "83501505", Cmd::RolloverDuplicateState), ("delete", "Deletes rollover state", "217155e9", Cmd::RolloverDeleteState)] {
+        for (icon, tip, id, c) in [("duplicate", "Duplicate rollover state", "9361aa58", Cmd::RolloverDuplicateState), ("delete", "Deletes rollover state", "32d03ba8", Cmd::RolloverDeleteState)] {
             let on = en(app, id);
             if crate::widgets::icon_button(&mut app.icons, ui, icon, tip, on, false).clicked() && on {
                 app.run(c);
@@ -1237,12 +1237,12 @@ pub fn links(app: &mut AnyVectorApp, ui: &mut Ui) {
         }
     });
     ui.horizontal(|ui| {
-        let web = en(app, "e4f6d170");
-        let web_on = crate::ui::bind::checked(app, "e4f6d170").unwrap_or(false);
+        let web = en(app, "3399f1e8");
+        let web_on = crate::ui::bind::checked(app, "3399f1e8").unwrap_or(false);
         if crate::widgets::icon_button(&mut app.icons, ui, "web_text", "Make text Web-compatible", web, web_on).clicked() && web {
             app.run(Cmd::MakeWebCompatible);
         }
-        let enc = en(app, "63992d01");
+        let enc = en(app, "f66dcd15");
         if crate::widgets::icon_button(&mut app.icons, ui, "encode", "Encode...", enc, false).clicked() && enc {
             app.run(Cmd::EncodeText);
         }

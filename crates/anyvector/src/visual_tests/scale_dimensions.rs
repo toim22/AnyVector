@@ -170,7 +170,7 @@ fn lengths_typed_in_options_are_world_sizes() {
     assert!((o.x - 5.0 * MM).abs() < 1e-6 && o.y == 0.0 && n == steps + 1, "{o:?}, {n} steps after {steps}");
 }
 
-/// CorelDRAW's list on the property bar with nothing selected: a pick, a typed scale, one undo step
+/// The scale list on the property bar with nothing selected: a pick, a typed scale, one undo step
 /// each, and what is shown on the bar is multiplied at once.
 #[test]
 fn the_scale_is_on_the_property_bar() {
@@ -185,7 +185,7 @@ fn the_scale_is_on_the_property_bar() {
     written(&h, bar(&h), &one);
     let shown = written(&h, bar(&h), "1:1");
     let steps = undo_steps(&h);
-    // the list opens at the arrow; it holds the scales CorelDRAW lists
+    // the list opens at the arrow; it holds the usual scales
     let arrow = egui::pos2(shown.left() + 92.0 - 4.0 - 8.0, shown.center().y);
     click(&mut h, arrow);
     settle(&mut h);
@@ -367,7 +367,7 @@ fn pick_unit(h: &mut Harness<'_, AnyVectorApp>, from: Unit, to: Unit) {
 }
 
 /// Pixels have no scale: the lengths are those of the page, the list on the bar is the resolution
-/// (CorelDRAW's Drawing Scale/Resolution) and the field in Options is off. The scale is there again
+/// (Drawing Scale/Resolution) and the field in Options is off. The scale is there again
 /// with the next unit.
 #[test]
 fn pixels_have_a_resolution_instead_of_a_scale() {
@@ -840,7 +840,7 @@ fn a_dimension_follows_the_text_typed_on() {
     measures(&h, dim_id, (b.x0, b.y0), (b.x1, b.y0));
 }
 
-/// The report: "font settings available here" in CorelDRAW. The list and the size on the bar of a
+/// The report: "font settings available here". The list and the size on the bar of a
 /// selected dimension change it, and with a Dimension tool all the selected ones, one undo step
 /// each, and nothing else.
 #[test]

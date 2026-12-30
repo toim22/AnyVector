@@ -1,7 +1,6 @@
 # AnyVector user interface in Dutch (nl-NL).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW nl-NL text in corel-i18n/languages/nl-NL.md where it exists.
 # python -I xtask/i18n_check.py . nl-NL checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Eigenschappenbalk: Kromme, veelhoek 
 Property Bar: Kerning text	Eigenschappenbalk: Tekst spatiëren
 Property Bar: Eraser Tool	Eigenschappenbalk: Hulpmiddel Gum
 Property Bar: Zoom Tool	Eigenschappenbalk: Hulpmiddel Zoomen
-Property Bar 00b9d138	Eigenschappenbalk 00b9d138
+Property Bar 24d856d0	Eigenschappenbalk 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Eigenschappenbalk: Interactieve egale vulling (modelkleur)
 Property Bar: Interactive Uniform (Palette Color) Fill	Eigenschappenbalk: Interactieve egale vulling (paletkleur)
 Property Bar: Interactive Multi Color Fountain Fill	Eigenschappenbalk: Interactieve meerkleurige verloopvulling
-Property Bar c51be972	Eigenschappenbalk c51be972
+Property Bar 1ca50d79	Eigenschappenbalk 1ca50d79
 Property Bar: Interactive Pattern Fill	Eigenschappenbalk: Interactieve patroonvulling
-Property Bar 83ecaa5f	Eigenschappenbalk 83ecaa5f
+Property Bar cb1a7d35	Eigenschappenbalk cb1a7d35
 Property Bar: Interactive Hatch Fill	Eigenschappenbalk: Interactieve arceringsvulling
 Property Bar: Interactive Texture Fill	Eigenschappenbalk: Interactieve textuurvulling
 Property Bar: Interactive PostScript Fill	Eigenschappenbalk: Interactieve PostScript-vulling
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Eigenschappenbalk: Hulpmiddel 3-puntsellips
 Property Bar: Smart Drawing Tool	Eigenschappenbalk: Hulpmiddel Slim tekenen
 Property Bar: Crop	Eigenschappenbalk: Bijsnijden
 Property Bar: Smart Fill	Eigenschappenbalk: Slimme vulling
-Property Bar 1b9d2d53	Eigenschappenbalk 1b9d2d53
+Property Bar 892dac0d	Eigenschappenbalk 892dac0d
 Property Bar: Interactive Uniform Transparency	Eigenschappenbalk: Interactieve egale transparantie
 Property Bar: Interactive Fountain Transparency	Eigenschappenbalk: Interactieve verlooptransparantie
-Property Bar d1181dde	Eigenschappenbalk d1181dde
-Property Bar 97d4c5d7	Eigenschappenbalk 97d4c5d7
+Property Bar 2ca57675	Eigenschappenbalk 2ca57675
+Property Bar 2e316f48	Eigenschappenbalk 2e316f48
 Property Bar: Interactive Pattern Transparency	Eigenschappenbalk: Interactieve patroontransparantie
 Property Bar: Interactive Texture Transparency	Eigenschappenbalk: Interactieve textuurtransparantie
-Property Bar c783bf62	Eigenschappenbalk c783bf62
+Property Bar 1d36381a	Eigenschappenbalk 1d36381a
 Property Bar: Artistic Media Preset	Eigenschappenbalk: Voorinstelling artistieke media
 Property Bar: Artistic Media Brush	Eigenschappenbalk: Penseel artistieke media
 Property Bar: Artistic Media Object Spray	Eigenschappenbalk: Objectspuitbus artistieke media
 Property Bar: Artistic Media Calligraphic	Eigenschappenbalk: Kalligrafische artistieke media
 Property Bar: Artistic Media Pressure Sensitive Pen	Eigenschappenbalk: Drukgevoelige pen artistieke media
-Property Bar be98f634	Eigenschappenbalk be98f634
+Property Bar c5379b06	Eigenschappenbalk c5379b06
 Property Bar: Interactive Blend Tool	Eigenschappenbalk: Hulpmiddel Interactief overvloeien
-Property Bar 820aed33	Eigenschappenbalk 820aed33
-Property Bar f98aee2b	Eigenschappenbalk f98aee2b
-Property Bar 05586960	Eigenschappenbalk 05586960
-Property Bar a5e996d2	Eigenschappenbalk a5e996d2
-Property Bar 70618151	Eigenschappenbalk 70618151
-Property Bar 211583c4	Eigenschappenbalk 211583c4
+Property Bar d32b6153	Eigenschappenbalk d32b6153
+Property Bar 6321f1cd	Eigenschappenbalk 6321f1cd
+Property Bar 4eee830c	Eigenschappenbalk 4eee830c
+Property Bar 77712240	Eigenschappenbalk 77712240
+Property Bar 7e0bb6a6	Eigenschappenbalk 7e0bb6a6
+Property Bar 6ede74d4	Eigenschappenbalk 6ede74d4
 {} Toolbar	Werkbalk {}
-Property Bar 0c3dc487	Eigenschappenbalk 0c3dc487
-Property Bar 290f6196	Eigenschappenbalk 290f6196
+Property Bar 01751661	Eigenschappenbalk 01751661
+Property Bar 2647c990	Eigenschappenbalk 2647c990
 Property Bar: Interactive Contour Tool	Eigenschappenbalk: Hulpmiddel Interactieve contour
-Property Bar 47015b40	Eigenschappenbalk 47015b40
-Property Bar b1ae77c4	Eigenschappenbalk b1ae77c4
+Property Bar 4c4335e0	Eigenschappenbalk 4c4335e0
+Property Bar ed5f221b	Eigenschappenbalk ed5f221b
 Property Bar: Roughen tool	Eigenschappenbalk: Hulpmiddel Ruw maken
 Property Bar: Block Shadow	Eigenschappenbalk: Blokschaduw
-Property Bar 4d6bd188	Eigenschappenbalk 4d6bd188
+Property Bar 24707b5a	Eigenschappenbalk 24707b5a
 Property Bar: Polyline Tool	Eigenschappenbalk: Hulpmiddel Polylijn
 Property Bar: 3 Point Curve Tool	Eigenschappenbalk: Hulpmiddel 3-puntskromme
 Property Bar: Knife	Eigenschappenbalk: Mes
 Property Bar: Common Shapes	Eigenschappenbalk: Basisvormen
 Property Bar: Interactive Mesh Fill Tool	Eigenschappenbalk: Hulpmiddel Interactieve mesh-vulling
-Property Bar f49ca8d5	Eigenschappenbalk f49ca8d5
+Property Bar ae79ddb5	Eigenschappenbalk ae79ddb5
 Property Bar: Pen Tool	Eigenschappenbalk: Hulpmiddel Pen
 Property Bar: Free Transform Tool	Eigenschappenbalk: Hulpmiddel Vrije transformatie
 Property Bar: Rectangle	Eigenschappenbalk: Rechthoek
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Eigenschappenbalk: Aantrekken en afstoten
 Property Bar: Smooth	Eigenschappenbalk: Vloeiend maken
 Property Bar: LiveSketch	Eigenschappenbalk: LiveSketch
 Property Bar: Smudge tool	Eigenschappenbalk: Hulpmiddel Vegen
-Property Bar 390243ba	Eigenschappenbalk 390243ba
+Property Bar d611a343	Eigenschappenbalk d611a343
 Border Selector	Randkiezer
-Property Bar bde2df13	Eigenschappenbalk bde2df13
-Property Bar a8b43e0c	Eigenschappenbalk a8b43e0c
+Property Bar 986c647a	Eigenschappenbalk 986c647a
+Property Bar ae349ea7	Eigenschappenbalk ae349ea7
 Property Bar: Variable Outline	Eigenschappenbalk: Variabele omtrek
 Property Bar: Barcode	Eigenschappenbalk: Streepjescode
 Property Bar: QR Code	Eigenschappenbalk: QR-code
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Grammaticafouten/dubbele woorden
 Variable Outline Node Editing	Knooppunten van variabele omtrek bewerken
 About {}	Over {}
 Version {} - {} Release	Versie {} - {}
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Alle rechten voorbehouden.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	Bron-id:
 System Info...	Systeeminformatie...
 Legal Notices...	Juridische kennisgevingen...

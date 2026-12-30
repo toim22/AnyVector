@@ -68,7 +68,7 @@ pub struct PolygonShape {
     pub nodes: PolygonNodes,
 }
 
-/// A polygon or star reshaped with the Shape tool, as in CorelDRAW: dragging one node moves all
+/// A polygon or star reshaped with the Shape tool: dragging one node moves all
 /// its matching nodes the same way. The outer nodes (corners, star tips) and the inner nodes (the
 /// middles of the sides, star valleys) each get a radius scale and a turn (degrees, clockwise)
 /// over the regular shape.
@@ -524,7 +524,7 @@ pub struct DimensionObj {
     /// Gap between the callout text and its line or shape, points.
     #[serde(default = "callout_gap")]
     pub callout_gap: f64,
-    /// Text position: above, through or below the dimension line (CorelDRAW's `Placement`).
+    /// Text position: above, through or below the dimension line (`Placement` in `.cdr` files).
     #[serde(default)]
     pub placement: TextPlacement,
     /// Center Text Between Extension Lines (`TextCentered`); off, the text sits at the label
@@ -1487,7 +1487,7 @@ pub struct LensEffect {
     pub remove_face: bool,
     /// Viewpoint: the lens shows what is at this point instead of what is under it.
     pub viewpoint: Option<Point>,
-    /// The lens takes its color from the object's uniform fill, as in CorelDRAW (#186, see
+    /// The lens takes its color from the object's uniform fill (#186, see
     /// [`crate::lens`]). Lenses of drawings saved before that keep their own color.
     #[serde(default)]
     pub follow_fill: bool,
@@ -2273,7 +2273,7 @@ impl PolygonShape {
     }
 
     /// Shape tool: node `i` (outer or inner) dragged to local point `to`. Every node of the same
-    /// set follows, as in CorelDRAW: they all move away from (or toward) the center by the same
+    /// set follows: they all move away from (or toward) the center by the same
     /// factor and turn by the same angle. `radial_only` (Ctrl) keeps the turn.
     pub fn move_node(&mut self, inner: bool, i: usize, to: Point, radial_only: bool) {
         let (rx, ry) = (self.w / 2.0, self.h / 2.0);
@@ -2329,7 +2329,7 @@ impl EllipseShape {
         }
     }
 
-    /// Shape tool (#108): a node dragged to local point `to`, as in CorelDRAW: inside the ellipse
+    /// Shape tool (#108): a node dragged to local point `to`: inside the ellipse
     /// it makes a pie, outside an arc. `handle` is the node (true = start); `None` for the one
     /// node of a whole ellipse, which splits in two: the wedge opens on the side it is dragged to,
     /// so the node that moves is the one at that edge of the visible part. `step` (Ctrl) keeps

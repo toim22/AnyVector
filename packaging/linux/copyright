@@ -2,8 +2,8 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: AnyVector
 Source: https://github.com/toim22/AnyVector
 Comment:
- AnyVector is proprietary software. The open-source components inside the program
- are listed with their licenses and addresses in legal/third-party-licenses.txt,
+ AnyVector is free software under the GNU General Public License version 3. The
+ open-source components inside the program are listed with their licenses and addresses in legal/third-party-licenses.txt,
  next to this file, and in Help > About AnyVector > Legal Notices.
  .
  Components under the Mozilla Public License 2.0, and where to get their source:
@@ -19,7 +19,7 @@ Comment:
 
 Files: *
 Copyright: 2026 AnyVector Team
-License: AnyVector
+License: GPL-3.0-only
 
 Files: usr/share/doc/anyvector/legal/palettes.rs
 Copyright: the authors of libcdr, part of the LibreOffice project
@@ -33,9 +33,13 @@ Comment:
  The Selawik font, inside the program, is the interface's font where Segoe UI is not
  installed.
 
-License: AnyVector
- Copyright (c) 2026 AnyVector Team. All rights reserved. AnyVector is proprietary
- software.
+License: GPL-3.0-only
+ This program is free software: you can redistribute it and/or modify it under the
+ terms of the GNU General Public License version 3, as published by the Free
+ Software Foundation. It comes WITHOUT ANY WARRANTY.
+ .
+ The license text is legal/GPL-3.0.txt, next to this file, and
+ /usr/share/common-licenses/GPL-3 on Debian and Ubuntu.
 
 License: MPL-2.0
  The license text is legal/MPL-2.0.txt, next to this file, and

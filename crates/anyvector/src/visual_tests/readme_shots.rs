@@ -1,5 +1,5 @@
 //! The screenshots on the README: the showcase poster (`docs/screenshots/showcase-poster.svg`)
-//! open with the most used CorelDRAW-style tools, dockers and dialogs.
+//! open with the most used tools, dockers and dialogs.
 //! Run with `cargo test -p anyvector readme_shots -- --ignored`; the images go to
 //! `target/visual/readme/`, and the ones the README shows are copied to `docs/screenshots/`.
 

@@ -252,7 +252,7 @@ pub struct ShadowRaster {
     pub at: Rect,
 }
 
-/// Break the shadows off objects, as CorelDRAW's Break Apart does with a shadowed object (#105):
+/// Break the shadows off objects (Break Apart on a shadowed object, #105):
 /// a block shadow becomes a curve filled with its color, a drop or inner shadow a bitmap, which
 /// `raster` draws (vector-core has no renderer). Drop and block shadows go right behind their
 /// object, an inner shadow right in front of it; the object keeps everything but the shadows.
@@ -1145,7 +1145,7 @@ pub fn powerclip_centered(doc: &mut Document, contents: &[ObjId], frame: ObjId, 
 
 /// PowerClip ▸ Extract Contents: the frame becomes an ordinary object again and the contents go
 /// in front of it, in the same list (the layer, or the group or PowerClip the PowerClip is in).
-/// Gives the ids of the contents (CorelDRAW selects them).
+/// Gives the ids of the contents (they are selected next).
 pub fn extract_powerclip(doc: &mut Document, id: ObjId) -> Vec<ObjId> {
     /// The list holding the object `id`, and its index there.
     fn holder(list: &mut Vec<Object>, id: ObjId) -> Option<(&mut Vec<Object>, usize)> {
@@ -2039,7 +2039,7 @@ fn open_along(np: &NodePath, cut: &[Point], tol: f64) -> NodePath {
 /// The segment piece the Virtual Segment Delete tool removes: segment `seg` of subpath `si` of
 /// object `id`, between the parameters `t0` and `t1` where other lines cross it (`None` runs to
 /// the segment's node). `convert` when the object is a shape (rectangle, ellipse, polygon,
-/// spiral…) that becomes curves first, as CorelDRAW does (#117).
+/// spiral…) that becomes curves first (#117).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VirtualCut {
     pub id: ObjId,

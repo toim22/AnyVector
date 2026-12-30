@@ -238,11 +238,11 @@ fn issue_176_property_bar_and_docker_follow_the_selected_guideline() {
     put_guide(&mut h, 0.0, 200.0, 0.0);
     put_guide(&mut h, 300.0, 400.0, 45.0);
     h.step();
-    assert_eq!(crate::propbar::bar_id(h.state()), "232a3ed2", "No Selection");
+    assert_eq!(crate::propbar::bar_id(h.state()), "37154c29", "No Selection");
     let b = scr(&h, (300.0, 400.0));
     click(&mut h, b);
     h.step();
-    assert_eq!(crate::propbar::bar_id(h.state()), "ea0255a9");
+    assert_eq!(crate::propbar::bar_id(h.state()), "e719a3f5");
     // X, Y, the angle, the center of rotation
     let f = bar_fields(&h);
     assert_eq!(f.len(), 5, "{f:?}");
@@ -289,7 +289,7 @@ fn issue_176_property_bar_and_docker_follow_the_selected_guideline() {
     // hiding the guidelines ends the selection
     run_cmd(&mut h, Cmd::ToggleGuidelines);
     h.step();
-    assert_eq!(crate::propbar::bar_id(h.state()), "232a3ed2");
+    assert_eq!(crate::propbar::bar_id(h.state()), "37154c29");
 }
 
 /// #190: with Snap To Guidelines on, what is drawn snaps to an angled guideline and to the
@@ -324,7 +324,7 @@ fn issue_176_guidelines_options_page() {
     click(&mut h, p);
     h.step();
     let n = undo_steps(&h);
-    crate::propbar::press(h.state_mut(), "173c8845");
+    crate::propbar::press(h.state_mut(), "91363e94");
     for _ in 0..4 {
         h.step();
     }
@@ -348,7 +348,7 @@ fn issue_176_guidelines_options_page() {
     assert_eq!((g[5].kind, g[5].pos), (GuideKind::Angled(30.0), Point::new(100.0, 120.0)));
     assert_eq!((undo_steps(&h), last_step(&h).as_str(), picked(&h)), (n + 1, "Document Options", vec![5]));
     // taken off again
-    crate::propbar::press(h.state_mut(), "173c8845");
+    crate::propbar::press(h.state_mut(), "91363e94");
     for _ in 0..4 {
         h.step();
     }
@@ -488,7 +488,7 @@ fn lean(h: &mut H<'_>, id: u64) {
 /// other way, and the vanishing point can be dragged. Each drag is one undo step.
 #[test]
 fn issue_189_add_perspective_gives_corners_to_drag() {
-    const ADD: &str = "00f16820-b826-45a2-ad9a-4287b280a7b2";
+    const ADD: &str = "1f9c05cc";
     let mut h = join_harness(ToolId::Pick);
     let id = blue_rect(&mut h);
     // for one object, also in a drawing of several pages
@@ -651,7 +651,7 @@ fn issue_189_clear_effect_and_clear_perspective() {
 /// perspective of one object fit another.
 #[test]
 fn issue_189_copy_perspective_from_and_the_eyedropper() {
-    const FROM: &str = "fc31d658-6417-43cd-a621-eca747039d63";
+    const FROM: &str = "491bf259";
     let mut h = join_harness(ToolId::Pick);
     let from = blue_rect(&mut h);
     let to = square_at(&mut h, (350.0, 100.0), 100.0, (200, 0, 0));

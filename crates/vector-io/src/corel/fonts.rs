@@ -1,5 +1,5 @@
 //! Fonts embedded in drawings saved by CorelDRAW (X7 and later, "Embed fonts using
-//! CorelDRAW": `CCdrReader::ReadEmbeddedFontInternal` / `TUSRSaveFontData` in CdrCore.dll).
+//! CorelDRAW").
 //!
 //! Each font is a part of the zip container named `embed/embedding0`, `embed/embedding1`, ...
 //! (`CdrSchema::embeddedFont` = "embed/embedding%d"; the reader takes every part of `embed/`

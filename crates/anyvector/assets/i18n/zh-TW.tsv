@@ -1,7 +1,6 @@
 # AnyVector user interface in Chinese (Traditional, Taiwan) (zh-TW).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW zh-TW text in corel-i18n/languages/zh-TW.md where it exists.
 # python -I xtask/i18n_check.py . zh-TW checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	屬性列：編輯曲線、多邊形
 Property Bar: Kerning text	屬性列：文字字距微調
 Property Bar: Eraser Tool	屬性列：橡皮擦工具
 Property Bar: Zoom Tool	屬性列：縮放工具
-Property Bar 00b9d138	屬性列 00b9d138
+Property Bar 24d856d0	屬性列 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	屬性列：互動式均勻 (模型色彩) 填色
 Property Bar: Interactive Uniform (Palette Color) Fill	屬性列：互動式均勻 (調色盤色彩) 填色
 Property Bar: Interactive Multi Color Fountain Fill	屬性列：互動式多色漸層填色
-Property Bar c51be972	屬性列 c51be972
+Property Bar 1ca50d79	屬性列 1ca50d79
 Property Bar: Interactive Pattern Fill	屬性列：互動式圖樣填色
-Property Bar 83ecaa5f	屬性列 83ecaa5f
+Property Bar cb1a7d35	屬性列 cb1a7d35
 Property Bar: Interactive Hatch Fill	屬性列：互動式網紋填色
 Property Bar: Interactive Texture Fill	屬性列：互動式材質填色
 Property Bar: Interactive PostScript Fill	屬性列：互動式 PostScript 填色
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	屬性列：3 點橢圓形工具
 Property Bar: Smart Drawing Tool	屬性列：智慧繪圖工具
 Property Bar: Crop	屬性列：裁剪
 Property Bar: Smart Fill	屬性列：智慧填色
-Property Bar 1b9d2d53	屬性列 1b9d2d53
+Property Bar 892dac0d	屬性列 892dac0d
 Property Bar: Interactive Uniform Transparency	屬性列：互動式均勻透明度
 Property Bar: Interactive Fountain Transparency	屬性列：互動式漸層透明度
-Property Bar d1181dde	屬性列 d1181dde
-Property Bar 97d4c5d7	屬性列 97d4c5d7
+Property Bar 2ca57675	屬性列 2ca57675
+Property Bar 2e316f48	屬性列 2e316f48
 Property Bar: Interactive Pattern Transparency	屬性列：互動式圖樣透明度
 Property Bar: Interactive Texture Transparency	屬性列：互動式材質透明度
-Property Bar c783bf62	屬性列 c783bf62
+Property Bar 1d36381a	屬性列 1d36381a
 Property Bar: Artistic Media Preset	屬性列：藝術筆預設集
 Property Bar: Artistic Media Brush	屬性列：藝術筆筆刷
 Property Bar: Artistic Media Object Spray	屬性列：藝術筆物件噴灑
 Property Bar: Artistic Media Calligraphic	屬性列：藝術筆書法
 Property Bar: Artistic Media Pressure Sensitive Pen	屬性列：藝術筆壓力感應筆
-Property Bar be98f634	屬性列 be98f634
+Property Bar c5379b06	屬性列 c5379b06
 Property Bar: Interactive Blend Tool	屬性列：互動式調和工具
-Property Bar 820aed33	屬性列 820aed33
-Property Bar f98aee2b	屬性列 f98aee2b
-Property Bar 05586960	屬性列 05586960
-Property Bar a5e996d2	屬性列 a5e996d2
-Property Bar 70618151	屬性列 70618151
-Property Bar 211583c4	屬性列 211583c4
+Property Bar d32b6153	屬性列 d32b6153
+Property Bar 6321f1cd	屬性列 6321f1cd
+Property Bar 4eee830c	屬性列 4eee830c
+Property Bar 77712240	屬性列 77712240
+Property Bar 7e0bb6a6	屬性列 7e0bb6a6
+Property Bar 6ede74d4	屬性列 6ede74d4
 {} Toolbar	{} 工具列
-Property Bar 0c3dc487	屬性列 0c3dc487
-Property Bar 290f6196	屬性列 290f6196
+Property Bar 01751661	屬性列 01751661
+Property Bar 2647c990	屬性列 2647c990
 Property Bar: Interactive Contour Tool	屬性列：互動式輪廓圖工具
-Property Bar 47015b40	屬性列 47015b40
-Property Bar b1ae77c4	屬性列 b1ae77c4
+Property Bar 4c4335e0	屬性列 4c4335e0
+Property Bar ed5f221b	屬性列 ed5f221b
 Property Bar: Roughen tool	屬性列：粗糙工具
 Property Bar: Block Shadow	屬性列：區塊陰影
-Property Bar 4d6bd188	屬性列 4d6bd188
+Property Bar 24707b5a	屬性列 24707b5a
 Property Bar: Polyline Tool	屬性列：折線工具
 Property Bar: 3 Point Curve Tool	屬性列：3 點曲線工具
 Property Bar: Knife	屬性列：刀子
 Property Bar: Common Shapes	屬性列：常見形狀
 Property Bar: Interactive Mesh Fill Tool	屬性列：互動式網狀填色工具
-Property Bar f49ca8d5	屬性列 f49ca8d5
+Property Bar ae79ddb5	屬性列 ae79ddb5
 Property Bar: Pen Tool	屬性列：鋼筆工具
 Property Bar: Free Transform Tool	屬性列：自由變形工具
 Property Bar: Rectangle	屬性列：矩形
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	屬性列：吸引與排斥
 Property Bar: Smooth	屬性列：平滑
 Property Bar: LiveSketch	屬性列：LiveSketch
 Property Bar: Smudge tool	屬性列：沾染工具
-Property Bar 390243ba	屬性列 390243ba
+Property Bar d611a343	屬性列 d611a343
 Border Selector	框線選擇器
-Property Bar bde2df13	屬性列 bde2df13
-Property Bar a8b43e0c	屬性列 a8b43e0c
+Property Bar 986c647a	屬性列 986c647a
+Property Bar ae349ea7	屬性列 ae349ea7
 Property Bar: Variable Outline	屬性列：可變外框
 Property Bar: Barcode	屬性列：條碼
 Property Bar: QR Code	屬性列：QR 碼
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	文法/重複字錯誤
 Variable Outline Node Editing	可變外框節點編輯
 About {}	關於 {}
 Version {} - {} Release	版本 {} - {} 版
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  版權所有。
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	來源 ID：
 System Info...	系統資訊...
 Legal Notices...	法律聲明...

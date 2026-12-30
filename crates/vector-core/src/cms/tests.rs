@@ -65,11 +65,11 @@ fn adobe_rgb_matches_the_matrix_math() {
     })
 }
 
-/// A CMYK profile CorelDRAW samples (tests run without the installed profile files).
+/// A CMYK profile with a sampled grid (tests run without the installed profile files).
 const DEFAULT_SAMPLED: &str = "U.S. Web Coated (SWOP) v2";
 
 #[test]
-fn cmyk_without_a_profile_file_looks_as_in_coreldraw() {
+fn cmyk_without_a_profile_file_uses_the_sampled_grid() {
     without_installed_profiles(|| {
         let s = settings("sRGB IEC61966-2.1", DEFAULT_SAMPLED, "Dot Gain 20%");
         let e = Engine::new(&s, &CmsOptions::default());
@@ -97,7 +97,7 @@ fn cmyk_without_a_profile_file_looks_as_in_coreldraw() {
 
 #[test]
 fn swop_icc_profile_when_installed() {
-    // U.S. Web Coated (SWOP) v2 is installed with CorelDRAW and Adobe software; skip elsewhere
+    // U.S. Web Coated (SWOP) v2 is installed with some graphics software; skip elsewhere
     let s = ColorSettings::default();
     let e = Engine::new(&s, &CmsOptions::default());
     let ProfileSource::File(path) = &e.sources()[1] else {
@@ -105,7 +105,7 @@ fn swop_icc_profile_when_installed() {
         return;
     };
     eprintln!("SWOP profile: {}", path.display());
-    // the ICC profile converts the inks as CorelDRAW 2026 does (its RGB values, sampled)
+    // the ICC profile converts the inks to these RGB values
     let seen: [([f64; 4], [u8; 3]); 8] = [
         ([0.0, 100.0, 100.0, 0.0], [237, 50, 55]),
         ([100.0, 0.0, 0.0, 0.0], [0, 175, 239]),
@@ -120,7 +120,7 @@ fn swop_icc_profile_when_installed() {
         let got = e.cmyk_to_display(ink);
         assert!(close(got, want, 4), "{ink:?}: {got:?} against {want:?}");
     }
-    // and shows them as CorelDRAW paints its swatches, black point compensated
+    // and shows them with the black point compensated
     for (ink, want) in [([0.0, 0.0, 0.0, 100.0], [34, 31, 32]), ([0.0, 100.0, 100.0, 0.0], [237, 27, 35]), ([100.0, 100.0, 100.0, 100.0], [0, 0, 0]), ([0.0; 4], [255; 3])] {
         let got = e.cmyk_to_screen(ink);
         assert!(close(got, want, 4), "{ink:?}: {got:?} on screen against {want:?}");
@@ -131,9 +131,9 @@ fn swop_icc_profile_when_installed() {
     assert!(e.cmyk_icc().is_some_and(|b| &b[36..40] == b"acsp" && &b[16..20] == b"CMYK"));
 }
 
-/// The swatches of the default palette as CorelDRAW 2026 paints them (its Palette Editor, read off
-/// a screen capture), in the order of the palette.
-const COREL_SWATCHES: &str = "221f20 3f3f41 57585a 6c6d70 808184 929497 a6a9ab bbbdbf d0d2d4 e5e6e7 fefefe 2e3092 \
+/// The swatches of the default palette on screen (measured),
+/// in the order of the palette.
+const SCREEN_SWATCHES: &str = "221f20 3f3f41 57585a 6c6d70 808184 929497 a6a9ab bbbdbf d0d2d4 e5e6e7 fefefe 2e3092 \
     00adef 00a550 fff100 ed1b23 ec008b a54686 f5811e f7abad 7f6b64 c7c4e2 9a95c8 6b8bc7 \
     756fb3 817da8 475e88 4f4b69 647b98 0094d9 8dd7f7 a4c2d1 849ca9 647883 42515a 486e6d \
     3a8476 628f8e 4da391 53a175 53c5cf 45a5ae a8c0b1 cbe7d3 9ad2ad 869b8f 889975 acbc71 \
@@ -144,12 +144,12 @@ const COREL_SWATCHES: &str = "221f20 3f3f41 57585a 6c6d70 808184 929497 a6a9ab b
     7c51a1 6b4d7a 684287 000000";
 
 #[test]
-fn the_default_palette_shows_as_in_coreldraw() {
+fn the_default_palette_shows_its_screen_colors() {
     // #181: the first swatch looked dark gray, (55, 52, 53), and even all four inks were not black
     without_installed_profiles(|| {
         with_settings(&settings("sRGB IEC61966-2.1", DEFAULT_SAMPLED, "Dot Gain 20%"), || {
             let pal = crate::color::Palette::default_palette();
-            let want: Vec<Color> = COREL_SWATCHES.split_whitespace().map(|h| Color::from_hex(&format!("#{h}")).unwrap()).collect();
+            let want: Vec<Color> = SCREEN_SWATCHES.split_whitespace().map(|h| Color::from_hex(&format!("#{h}")).unwrap()).collect();
             assert_eq!(want.len(), pal.colors.len());
             let _screen = on_screen();
             for (nc, w) in pal.colors.iter().zip(&want) {
@@ -169,7 +169,7 @@ fn only_the_screen_compensates_the_black_point() {
     without_installed_profiles(|| {
         let s = settings("sRGB IEC61966-2.1", DEFAULT_SAMPLED, "Dot Gain 20%");
         with_settings(&s, || {
-            // the color itself and what is exported keep the RGB CorelDRAW converts to
+            // the color itself and what is exported keep the RGB of the conversion
             let black = Color::from_cmyk(0.0, 0.0, 0.0, 100.0);
             assert_eq!([black.r, black.g, black.b], [55, 52, 53]);
             assert!(close(display(black), [55, 52, 53], 0));

@@ -78,11 +78,11 @@ fn visual_issue_183_a_new_contour_starts_with_the_last_values() {
     let n = undo_steps(&h);
 
     // no contour yet: the bar shows what the next one starts with, and changes that
-    assert_eq!(shown_on_bar(&h, "fbe66f8d"), "1");
-    type_on_bar(&mut h, "fbe66f8d", "7");
-    type_on_bar(&mut h, "d7f2a0b0", "12 pt");
-    crate::propbar::press(h.state_mut(), "4a1ca155"); // round corners
-    crate::propbar::press(h.state_mut(), "244ade21"); // clockwise colors
+    assert_eq!(shown_on_bar(&h, "85fad016"), "1");
+    type_on_bar(&mut h, "85fad016", "7");
+    type_on_bar(&mut h, "7472cea7", "12 pt");
+    crate::propbar::press(h.state_mut(), "856cabc6"); // round corners
+    crate::propbar::press(h.state_mut(), "6961623a"); // clockwise colors
     // what picking a color in the Fill color and Outline color lists does
     crate::contour::edit(h.state_mut(), |c| (c.end_fill, c.end_outline) = (RED, GREEN));
     let set = last(&h);
@@ -102,9 +102,9 @@ fn visual_issue_183_a_new_contour_starts_with_the_last_values() {
     save(&mut h, "issue_183_02_first_contour");
 
     // other values for this one, on the bar: the next one takes them over
-    type_on_bar(&mut h, "fbe66f8d", "4");
+    type_on_bar(&mut h, "85fad016", "4");
     assert_eq!(contour_of(&h, a).unwrap().steps, 4);
-    crate::propbar::press(h.state_mut(), "f7ab2ae8"); // mitered corners
+    crate::propbar::press(h.state_mut(), "a0c2c785"); // mitered corners
     settle(&mut h);
     assert_eq!(undo_steps(&h), n + 3);
     // dragged into the second square, from its edge towards its middle
@@ -133,7 +133,7 @@ fn visual_issue_183_a_new_contour_starts_with_the_last_values() {
     // Clear Contour takes it off and leaves the values for the next one
     let before = last(&h);
     h.state_mut().doc_mut().unwrap().selection = vec![a];
-    crate::propbar::press(h.state_mut(), "60382072");
+    crate::propbar::press(h.state_mut(), "4faa58b7");
     settle(&mut h);
     assert_eq!((contour_of(&h, a), last(&h)), (None, before));
 }
@@ -149,7 +149,7 @@ fn visual_issue_183_the_bar_changes_one_value_at_a_time() {
     let c = square_at(&mut h, (500.0, 150.0), 40.0, (60, 120, 220));
     h.state_mut().settings.topts.contour = ContourEffect { steps: 3, offset: 6.0, end_fill: RED, ..last(&h) };
     h.state_mut().doc_mut().unwrap().selection = vec![a, b];
-    crate::propbar::press(h.state_mut(), "c746acef"); // outside
+    crate::propbar::press(h.state_mut(), "6675f5ea"); // outside
     settle(&mut h);
     let want = ContourEffect { dir: ContourDir::Outside, steps: 3, offset: 6.0, end_fill: RED, ..last(&h) };
     assert_eq!((contour_of(&h, a), contour_of(&h, b)), (Some(want.clone()), Some(want.clone())));
@@ -157,16 +157,16 @@ fn visual_issue_183_the_bar_changes_one_value_at_a_time() {
     h.state_mut().doc_mut().unwrap().doc.find_mut(b).unwrap().effects.contour.as_mut().unwrap().end_fill = GREEN;
     h.state_mut().doc_mut().unwrap().selection = vec![a, b, c];
     settle(&mut h);
-    type_on_bar(&mut h, "fbe66f8d", "2");
+    type_on_bar(&mut h, "85fad016", "2");
     assert_eq!(contour_of(&h, a), Some(ContourEffect { steps: 2, ..want.clone() }));
     assert_eq!(contour_of(&h, b), Some(ContourEffect { steps: 2, end_fill: GREEN, ..want.clone() }), "the other one keeps its color");
     assert_eq!(contour_of(&h, c), None);
     // to the center there is no number of steps to set
-    crate::propbar::press(h.state_mut(), "e9c835fd");
+    crate::propbar::press(h.state_mut(), "a3faa2a6");
     settle(&mut h);
     assert_eq!(contour_of(&h, b), Some(ContourEffect { dir: ContourDir::ToCenter, steps: 2, end_fill: GREEN, ..want.clone() }));
     assert_eq!(contour_of(&h, c).unwrap().dir, ContourDir::ToCenter);
-    assert_eq!(shown_on_bar(&h, "fbe66f8d"), "");
+    assert_eq!(shown_on_bar(&h, "85fad016"), "");
     save(&mut h, "issue_183_05_three_at_once");
 }
 
@@ -183,7 +183,7 @@ fn visual_issue_183_the_docker_shares_the_values() {
     settle(&mut h);
     let docker = |h: &Harness<'_, AnyVectorApp>| h.state().dockers.ui.contour.clone();
     assert_eq!(docker(&h), last(&h));
-    type_on_bar(&mut h, "fbe66f8d", "5");
+    type_on_bar(&mut h, "85fad016", "5");
     assert_eq!(docker(&h).steps, 5, "typed on the bar");
     // set in the docker, not applied yet
     let c = &mut h.state_mut().dockers.ui.contour;
@@ -380,7 +380,7 @@ fn visual_issue_183_the_frame_goes_round_the_contour() {
     h.state_mut().doc_mut().unwrap().doc.settings.unit = vector_core::units::Unit::Inches;
     settle(&mut h);
     let inches = |v: f64| format!("{:.3}", v / 72.0);
-    let shown = shown_on_bar(&h, "325d7c86");
+    let shown = shown_on_bar(&h, "12f344a5");
     let f = frame(&h);
     assert!(shown.contains(&inches(f.width())) && shown.contains(&inches(f.height())), "{shown}, not {} by {}", inches(f.width()), inches(f.height()));
     save(&mut h, "issue_183_10_frame");
@@ -416,7 +416,7 @@ fn visual_issue_183_the_frame_goes_round_the_contour() {
     save(&mut h, "issue_183_13_stretched");
 
     // a width typed on the bar is the frame's
-    let r = on_bar(&h, "325d7c86");
+    let r = on_bar(&h, "12f344a5");
     type_at(&mut h, egui::pos2(r.right() - 30.0, r.top() + r.height() * 0.25), "100 mm");
     let t = frame(&h);
     assert!((t.width() - 100.0 * 72.0 / 25.4).abs() < 0.05, "{t:?}");
@@ -681,14 +681,14 @@ fn visual_issue_184_the_property_bar() {
     let id = square_at(&mut h, (200.0, 300.0), 120.0, (60, 120, 220));
     h.state_mut().doc_mut().unwrap().selection = vec![id];
     settle(&mut h);
-    assert_eq!(shown_on_bar(&h, "bb7f7a77"), "", "no extrusion, no depth");
+    assert_eq!(shown_on_bar(&h, "b73d0402"), "", "no extrusion, no depth");
     let (p, q) = (scr(&h, (260.0, 360.0)), scr(&h, (440.0, 240.0)));
     drag(&mut h, p, q);
     settle(&mut h);
-    assert_eq!(shown_on_bar(&h, "bb7f7a77"), "20");
+    assert_eq!(shown_on_bar(&h, "b73d0402"), "20");
     let vp = handles(&h, id).0;
     let n = undo_steps(&h);
-    type_on_bar(&mut h, "bb7f7a77", "60");
+    type_on_bar(&mut h, "b73d0402", "60");
     let depth = |h: &Harness<'_, AnyVectorApp>| extrusion(h, id).unwrap().percent().map(f64::round);
     assert_eq!((depth(&h), undo_steps(&h)), (Some(60.0), n + 1));
     assert!(is_near(handles(&h, id).0, vp, 1e-6));
@@ -698,7 +698,7 @@ fn visual_issue_184_the_property_bar() {
     for (i, light) in [false, true].into_iter().enumerate() {
         let was = std::mem::replace(&mut h.state_mut().settings.theme_name, if light { "Light" } else { "Dark" }.into());
         settle(&mut h);
-        open_list(&mut h, "f43e12b3");
+        open_list(&mut h, "c4d81023");
         save(&mut h, &format!("issue_184_{}_types", 11 + i));
         assert!(TYPES.iter().all(|t| has_label(&h, t)));
         close_menu(&mut h);
@@ -707,7 +707,7 @@ fn visual_issue_184_the_property_bar() {
         h.state_mut().doc_mut().unwrap().selection = vec![id];
     }
     let pick = |h: &mut Harness<'_, AnyVectorApp>, name: &str| {
-        open_list(h, "f43e12b3");
+        open_list(h, "c4d81023");
         let p = text_pos(h, name, 0.0);
         click(h, p);
         settle(h);
@@ -717,7 +717,7 @@ fn visual_issue_184_the_property_bar() {
         assert_eq!(extrusion(&h, id).unwrap().kind as usize, kind);
         assert!(is_near(handles(&h, id).0, vp, 1e-6), "{name}");
         assert_eq!(depth(&h), if kind < 4 { Some(60.0) } else { None });
-        assert_eq!(shown_on_bar(&h, "bb7f7a77"), if kind < 4 { "60" } else { "" }, "{name}");
+        assert_eq!(shown_on_bar(&h, "b73d0402"), if kind < 4 { "60" } else { "" }, "{name}");
         save(&mut h, &format!("issue_184_13_type_{kind}"));
     }
     pick(&mut h, "Small Back");
@@ -726,13 +726,13 @@ fn visual_issue_184_the_property_bar() {
     // the vanishing point from the ruler's origin, one coordinate at a time
     h.state_mut().doc_mut().unwrap().doc.settings.ruler_origin = Point::new(100.0, 50.0);
     settle(&mut h);
-    let shown = shown_on_bar(&h, "7942470e");
+    let shown = shown_on_bar(&h, "8258a95d");
     let (x, y) = (format!("{:.0}", vp.x - 100.0), format!("{:.0}", vp.y - 50.0));
     assert!(shown.contains(&x) && shown.contains(&y), "{shown}: {x}, {y}");
-    let r = on_bar(&h, "7942470e");
+    let r = on_bar(&h, "8258a95d");
     type_at(&mut h, egui::pos2(r.right() - 30.0, r.top() + r.height() * 0.25), "20");
     assert!(is_near(handles(&h, id).0, Point::new(120.0, vp.y), 1e-3), "{:?}", handles(&h, id).0);
-    let r = on_bar(&h, "7942470e");
+    let r = on_bar(&h, "8258a95d");
     type_at(&mut h, egui::pos2(r.right() - 30.0, r.top() + r.height() * 0.75), "480");
     assert!(is_near(handles(&h, id).0, Point::new(120.0, 530.0), 1e-3), "{:?}", handles(&h, id).0);
     assert_eq!(depth(&h), Some(20.0));
@@ -835,22 +835,22 @@ fn visual_issue_184_the_panels() {
         click(h, p);
         settle(h);
     };
-    panel(&mut h, "a36ae227", "Solid fill");
+    panel(&mut h, "ae7d2ef8", "Solid fill");
     save(&mut h, "issue_184_25_colors");
     close_menu(&mut h);
     crate::exec::apply_color(h.state_mut(), Some(GREEN), false);
     settle(&mut h);
     assert!(sides(&h).len() == 4 && sides(&h).iter().all(|p| *p == extrude::Paint::Solid(blue)), "{:?}", sides(&h));
     save(&mut h, "issue_184_26_solid");
-    panel(&mut h, "a36ae227", "Shade");
+    panel(&mut h, "ae7d2ef8", "Shade");
     close_menu(&mut h);
     assert!(sides(&h).iter().all(|p| matches!(p, extrude::Paint::Fade([(_, a), (_, b)]) if *a == blue && b.r < blue.r)), "{:?}", sides(&h));
     save(&mut h, "issue_184_27_shade");
-    panel(&mut h, "a36ae227", "Use object fill");
+    panel(&mut h, "ae7d2ef8", "Use object fill");
     close_menu(&mut h);
     assert!(sides(&h).iter().all(|p| *p == extrude::Paint::Solid(GREEN)), "{:?}", sides(&h));
 
-    open_list(&mut h, "6fefe159");
+    open_list(&mut h, "ec74696e");
     let (n, p) = (undo_steps(&h), text_pos(&h, "Rotation values", 0.0) + egui::vec2(20.0, -100.0));
     drag(&mut h, p, p + egui::vec2(-25.0, 0.0));
     settle(&mut h);
@@ -880,7 +880,7 @@ fn visual_issue_184_the_presets() {
     presets.presets.insert("Extrude".into(), kinds);
     presets.preset_sel.remove("Extrude");
     settle(&mut h);
-    open_list(&mut h, "60c9692d");
+    open_list(&mut h, "8516079c");
     save(&mut h, "issue_184_18_presets");
     click_label(&mut h, "My small front");
     settle(&mut h);

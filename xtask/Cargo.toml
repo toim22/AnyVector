@@ -3,7 +3,7 @@ name = "xtask"
 version.workspace = true
 edition.workspace = true
 publish = false
-description = "Build helpers: brand assets from the SVGs, the coverage report, the reference comparison page, the menu and toolbar data"
+description = "Build helpers: brand assets from the SVGs, the Legal Notices list, the texts of the releases"
 
 [dependencies]
 resvg = { workspace = true }

@@ -13,7 +13,7 @@
 ; Updating an install made while the program was called Vector moves it from its "Vector" folder to an "AnyVector"
 ; folder and replaces the Vector shortcuts (see FindOldVector in [Code]).
 ;
-; The "Product language" page chooses the language AnyVector starts in (one of CorelDRAW's 15, Windows' display
+; The "Product language" page chooses the language AnyVector starts in (one of the program's, Windows' display
 ; language preselected); the choice is written to Software\AnyVector (Language, LanguageStamp) and AnyVector applies it once, at its next start. A silent
 ; setup (the in-app update) leaves the language alone, and /RELAUNCH=1 starts AnyVector again when it is done.
 
@@ -144,6 +144,7 @@ Source: "..\target\release\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\crates\anyvector\assets\anyvector.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; the source of AnyVector's one MPL-2.0 file (CorelDRAW palette tables from libcdr), and that license
 Source: "..\crates\vector-io\src\corel\palettes.rs"; DestDir: "{app}\legal"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}\legal"; Flags: ignoreversion
 Source: "..\crates\anyvector\assets\legal\MPL-2.0.txt"; DestDir: "{app}\legal"; Flags: ignoreversion
 
 [Icons]

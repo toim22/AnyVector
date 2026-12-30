@@ -7,7 +7,7 @@ use egui::{pos2, vec2, Color32, Rect, Response, Sense, Stroke, Ui};
 use vector_core::Unit;
 
 /// A text field that got the keyboard focus from Tab or Shift+Tab (or a command) gets its whole
-/// text selected, so typing replaces the value, as in CorelDRAW and Windows; a click places the
+/// text selected, so typing replaces the value, as in Windows; a click places the
 /// caret as usual (#121). `r` is the field's response this frame, `text` the text it shows.
 pub fn select_all_on_key_focus(ui: &Ui, r: &Response, text: &str) {
     if !r.gained_focus() || ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released()) {
@@ -234,7 +234,7 @@ pub fn color_well(ui: &mut Ui, color: Option<vector_core::Color>, size: egui::Ve
     resp
 }
 
-/// A press held on `resp` for `delay` seconds without moving (CorelDRAW's press-and-hold on a
+/// A press held on `resp` for `delay` seconds without moving (a press-and-hold on a
 /// palette swatch). Gives the held button once per press, on the frame the delay is reached;
 /// moving the pointer further than a click may before that makes the press a drag, and the hold
 /// never fires for it. While the hold is pending a repaint is scheduled for when it is due, so it

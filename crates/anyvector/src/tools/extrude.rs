@@ -1,6 +1,6 @@
 //! The Extrude tool on the canvas (#184). An extruded object that is selected shows a line to its
 //! vanishing point: the x at the end moves the point, the slider on the way changes the depth. A
-//! second click on the object shows the circle that turns the extrusion instead, as in CorelDRAW.
+//! second click on the object shows the circle that turns the extrusion instead.
 //! Dragging from the object extrudes it, or moves the vanishing point it has.
 
 use super::interact::constrain_line;

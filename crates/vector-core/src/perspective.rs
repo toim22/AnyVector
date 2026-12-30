@@ -409,7 +409,7 @@ impl Object {
         self.transform = t;
     }
 
-    /// Whether this kind of object can't be put in perspective: as in CorelDRAW paragraph text
+    /// Whether this kind of object can't be put in perspective: paragraph text
     /// and symbols, and what is drawn by rules of its own.
     fn stays_flat(&self) -> bool {
         match &self.kind {

@@ -1,4 +1,4 @@
-//! Letters changed one by one with the Shape tool (#187), as in CorelDRAW: every character of a
+//! Letters changed one by one with the Shape tool (#187): every character of a
 //! selected text has a node where it starts on the baseline. The nodes picked can be dragged or
 //! nudged, which moves their characters and no others, and the fields of the property bar and
 //! the Text docker change just those characters. `DocView::node_sel` holds them as

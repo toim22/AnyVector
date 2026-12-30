@@ -1,6 +1,6 @@
-//! CMYK as CorelDRAW 2026 converts it to RGB, sampled from CorelDRAW itself for each CMYK profile
-//! it comes with: the fallback of the color engine when the ICC profile file of a document's
-//! CMYK profile is not installed. On screen CorelDRAW shows the same colors with the black point
+//! CMYK to RGB conversions of the common CMYK profiles, sampled on a grid for each profile listed
+//! here: the fallback of the color engine when the ICC profile file of a document's
+//! CMYK profile is not installed. On screen the same colors show with the black point
 //! compensated (see [`press_black`]).
 
 /// Ink levels sampled per channel (every eighth of each ink).
@@ -8,14 +8,14 @@ pub const LEVELS: usize = 9;
 /// Bytes of one grid: RGB for every sample. Index: ((c * 9 + m) * 9 + y) * 9 + k.
 pub const GRID_LEN: usize = LEVELS * LEVELS * LEVELS * LEVELS * 3;
 
-/// U.S. Web Coated (SWOP) v2 to sRGB, CorelDRAW's default.
+/// U.S. Web Coated (SWOP) v2 to sRGB, the default.
 pub const DEFAULT_GRID: &[u8; GRID_LEN] = include_bytes!("cmyk9.bin");
 
-/// The same grid for each of the other CMYK profiles CorelDRAW 2026 comes with: the profile's
+/// The same grid for each of the other CMYK profiles: the profile's
 /// name (a length byte, then UTF-8), then its grid.
 const PROFILE_GRIDS: &[u8] = include_bytes!("cmyk-profiles.bin");
 
-/// The grid of a CMYK profile, by the name CorelDRAW gives it (`None` when it was not sampled).
+/// The grid of a CMYK profile, by its name (`None` when it was not sampled).
 pub fn profile_grid(name: &str) -> Option<&'static [u8]> {
     let name = name.trim();
     if name.eq_ignore_ascii_case(crate::document::DEFAULT_CMYK_PROFILE) {

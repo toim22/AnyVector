@@ -1,4 +1,4 @@
-//! Command bar customization, as in CorelDRAW (#124, #136): the order and the items of the
+//! Command bar customization (#124, #136): the order and the items of the
 //! toolbars, the property bars and the toolbox, the command bars the user makes, and how their
 //! buttons look.
 //!
@@ -21,7 +21,7 @@ use crate::settings::{ButtonSize, Settings};
 use crate::theme;
 use crate::ui::{self, Bar, Face, Item, Kind, NO_SUB};
 use egui::{pos2, vec2, Color32, Id, LayerId, Order, Pos2, Rect, Stroke};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -31,11 +31,13 @@ use std::sync::OnceLock;
 pub struct BarLayout {
     /// The bar: the reference bar's id, [`PROPERTY_BARS`] (the look all property bars share), or
     /// `custom:<n>` for a bar the user made.
+    #[serde(deserialize_with = "current_id")]
     pub bar: String,
     /// The name of a bar the user made.
     pub name: String,
     /// The items in order: reference item ids, "" for a separator. `None` keeps the reference
     /// order.
+    #[serde(deserialize_with = "current_ids")]
     pub items: Option<Vec<String>>,
     /// How the buttons show: [`STYLES`].
     pub style: u8,
@@ -43,6 +45,30 @@ pub struct BarLayout {
     pub size: Option<ButtonSize>,
     /// A bar the user made is open.
     pub shown: bool,
+}
+
+// Files of older versions have the ids of their time (`ui::current_id`).
+
+fn current_id<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|id| ui::current_id(&id))
+}
+
+fn current_ids<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
+    Ok(Option::<Vec<String>>::deserialize(d)?.map(|v| v.iter().map(|id| ui::current_id(id)).collect()))
+}
+
+/// Reads `Settings::toolbox_items`.
+pub fn current_toolbox<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(String, bool)>, D::Error> {
+    Ok(Vec::<(String, bool)>::deserialize(d)?.into_iter().map(|(id, on)| (ui::current_id(&id), on)).collect())
+}
+
+/// Reads `Settings::shortcuts`: the commands as text, with their keys.
+pub fn current_shortcuts<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(String, String)>, D::Error> {
+    let now = |name: String| match crate::scripting::text_to_cmd(&name) {
+        Some(c @ Cmd::BarOption(_)) => crate::scripting::cmd_to_text(&c),
+        _ => name,
+    };
+    Ok(Vec::<(String, String)>::deserialize(d)?.into_iter().map(|(name, keys)| (now(name), keys)).collect())
 }
 
 /// Prefix of the keys of the command bars the user makes.

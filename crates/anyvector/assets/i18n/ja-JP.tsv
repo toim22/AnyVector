@@ -1,7 +1,6 @@
 # AnyVector user interface in Japanese (ja-JP).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW ja-JP text in corel-i18n/languages/ja-JP.md where it exists.
 # python -I xtask/i18n_check.py . ja-JP checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	プロパティ バー: カーブ、
 Property Bar: Kerning text	プロパティ バー: テキストのカーニング
 Property Bar: Eraser Tool	プロパティ バー: 消しゴム ツール
 Property Bar: Zoom Tool	プロパティ バー: ズーム ツール
-Property Bar 00b9d138	プロパティ バー 00b9d138
+Property Bar 24d856d0	プロパティ バー 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	プロパティ バー: インタラクティブ均一 (モデル カラー) 塗りつぶし
 Property Bar: Interactive Uniform (Palette Color) Fill	プロパティ バー: インタラクティブ均一 (パレット カラー) 塗りつぶし
 Property Bar: Interactive Multi Color Fountain Fill	プロパティ バー: インタラクティブ多色グラデーション塗りつぶし
-Property Bar c51be972	プロパティ バー c51be972
+Property Bar 1ca50d79	プロパティ バー 1ca50d79
 Property Bar: Interactive Pattern Fill	プロパティ バー: インタラクティブ パターン塗りつぶし
-Property Bar 83ecaa5f	プロパティ バー 83ecaa5f
+Property Bar cb1a7d35	プロパティ バー cb1a7d35
 Property Bar: Interactive Hatch Fill	プロパティ バー: インタラクティブ ハッチ塗りつぶし
 Property Bar: Interactive Texture Fill	プロパティ バー: インタラクティブ テクスチャ塗りつぶし
 Property Bar: Interactive PostScript Fill	プロパティ バー: インタラクティブ PostScript 塗りつぶし
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	プロパティ バー: 3 点楕円形ツー�
 Property Bar: Smart Drawing Tool	プロパティ バー: スマート描画ツール
 Property Bar: Crop	プロパティ バー: トリミング
 Property Bar: Smart Fill	プロパティ バー: スマート塗りつぶし
-Property Bar 1b9d2d53	プロパティ バー 1b9d2d53
+Property Bar 892dac0d	プロパティ バー 892dac0d
 Property Bar: Interactive Uniform Transparency	プロパティ バー: インタラクティブ均一透明
 Property Bar: Interactive Fountain Transparency	プロパティ バー: インタラクティブ グラデーション透明
-Property Bar d1181dde	プロパティ バー d1181dde
-Property Bar 97d4c5d7	プロパティ バー 97d4c5d7
+Property Bar 2ca57675	プロパティ バー 2ca57675
+Property Bar 2e316f48	プロパティ バー 2e316f48
 Property Bar: Interactive Pattern Transparency	プロパティ バー: インタラクティブ パターン透明
 Property Bar: Interactive Texture Transparency	プロパティ バー: インタラクティブ テクスチャ透明
-Property Bar c783bf62	プロパティ バー c783bf62
+Property Bar 1d36381a	プロパティ バー 1d36381a
 Property Bar: Artistic Media Preset	プロパティ バー: アーティスティック メディア プリセット
 Property Bar: Artistic Media Brush	プロパティ バー: アーティスティック メディア ブラシ
 Property Bar: Artistic Media Object Spray	プロパティ バー: アーティスティック メディア オブジェクト スプレー
 Property Bar: Artistic Media Calligraphic	プロパティ バー: アーティスティック メディア カリグラフィ
 Property Bar: Artistic Media Pressure Sensitive Pen	プロパティ バー: アーティスティック メディア 筆圧感知ペン
-Property Bar be98f634	プロパティ バー be98f634
+Property Bar c5379b06	プロパティ バー c5379b06
 Property Bar: Interactive Blend Tool	プロパティ バー: インタラクティブ ブレンド ツール
-Property Bar 820aed33	プロパティ バー 820aed33
-Property Bar f98aee2b	プロパティ バー f98aee2b
-Property Bar 05586960	プロパティ バー 05586960
-Property Bar a5e996d2	プロパティ バー a5e996d2
-Property Bar 70618151	プロパティ バー 70618151
-Property Bar 211583c4	プロパティ バー 211583c4
+Property Bar d32b6153	プロパティ バー d32b6153
+Property Bar 6321f1cd	プロパティ バー 6321f1cd
+Property Bar 4eee830c	プロパティ バー 4eee830c
+Property Bar 77712240	プロパティ バー 77712240
+Property Bar 7e0bb6a6	プロパティ バー 7e0bb6a6
+Property Bar 6ede74d4	プロパティ バー 6ede74d4
 {} Toolbar	{} ツールバー
-Property Bar 0c3dc487	プロパティ バー 0c3dc487
-Property Bar 290f6196	プロパティ バー 290f6196
+Property Bar 01751661	プロパティ バー 01751661
+Property Bar 2647c990	プロパティ バー 2647c990
 Property Bar: Interactive Contour Tool	プロパティ バー: インタラクティブ輪郭ツール
-Property Bar 47015b40	プロパティ バー 47015b40
-Property Bar b1ae77c4	プロパティ バー b1ae77c4
+Property Bar 4c4335e0	プロパティ バー 4c4335e0
+Property Bar ed5f221b	プロパティ バー ed5f221b
 Property Bar: Roughen tool	プロパティ バー: 粗さツール
 Property Bar: Block Shadow	プロパティ バー: ブロック シャドウ
-Property Bar 4d6bd188	プロパティ バー 4d6bd188
+Property Bar 24707b5a	プロパティ バー 24707b5a
 Property Bar: Polyline Tool	プロパティ バー: ポリライン ツール
 Property Bar: 3 Point Curve Tool	プロパティ バー: 3 点カーブ ツール
 Property Bar: Knife	プロパティ バー: ナイフ
 Property Bar: Common Shapes	プロパティ バー: 基本シェイプ
 Property Bar: Interactive Mesh Fill Tool	プロパティ バー: インタラクティブ メッシュ塗りつぶしツール
-Property Bar f49ca8d5	プロパティ バー f49ca8d5
+Property Bar ae79ddb5	プロパティ バー ae79ddb5
 Property Bar: Pen Tool	プロパティ バー: ペン ツール
 Property Bar: Free Transform Tool	プロパティ バー: 自由変形ツール
 Property Bar: Rectangle	プロパティ バー: 矩形
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	プロパティ バー: 引き付けと反発
 Property Bar: Smooth	プロパティ バー: スムーズ
 Property Bar: LiveSketch	プロパティ バー: LiveSketch
 Property Bar: Smudge tool	プロパティ バー: にじみツール
-Property Bar 390243ba	プロパティ バー 390243ba
+Property Bar d611a343	プロパティ バー d611a343
 Border Selector	境界線セレクタ
-Property Bar bde2df13	プロパティ バー bde2df13
-Property Bar a8b43e0c	プロパティ バー a8b43e0c
+Property Bar 986c647a	プロパティ バー 986c647a
+Property Bar ae349ea7	プロパティ バー ae349ea7
 Property Bar: Variable Outline	プロパティ バー: 可変アウトライン
 Property Bar: Barcode	プロパティ バー: バーコード
 Property Bar: QR Code	プロパティ バー: QR コード
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	文法/単語の重複エラー
 Variable Outline Node Editing	可変アウトラインのノード編集
 About {}	{} について
 Version {} - {} Release	バージョン {} - {} リリース
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  All rights reserved.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	ソース ID:
 System Info...	システム情報...
 Legal Notices...	法的通知...

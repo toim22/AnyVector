@@ -91,7 +91,7 @@ fn desktop_file_is_the_app_ids() {
     let get = |tag: &str| meta.root_element().children().find(|n| n.has_tag_name(tag)).and_then(|n| n.text()).unwrap_or_default().to_string();
     assert_eq!(get("id"), id);
     assert_eq!(get("launchable"), format!("{id}.desktop"));
-    assert_eq!((get("metadata_license"), get("project_license")), ("CC0-1.0".into(), "LicenseRef-proprietary".into()));
+    assert_eq!((get("metadata_license"), get("project_license")), ("CC0-1.0".into(), "GPL-3.0-only".into()));
     // its categories are the desktop file's
     let categories: Vec<_> = meta.descendants().filter(|n| n.has_tag_name("category")).filter_map(|n| n.text()).collect();
     assert_eq!(keys["Categories"], format!("{};", categories.join(";")));
@@ -241,7 +241,7 @@ fn packages_ship_the_licenses() {
     assert!(mpl >= 4, "{mpl}");
     // and the files the Windows setup installs, plus the Linux-only font's license, are packaged
     let build = read("packaging/linux/build.sh");
-    for f in ["crates/vector-io/src/corel/palettes.rs", "crates/anyvector/assets/legal/MPL-2.0.txt", "crates/anyvector/assets/legal/Selawik-OFL.txt", "crates/anyvector/assets/legal/third-party-licenses.txt"] {
+    for f in ["LICENSE", "crates/vector-io/src/corel/palettes.rs", "crates/anyvector/assets/legal/MPL-2.0.txt", "crates/anyvector/assets/legal/Selawik-OFL.txt", "crates/anyvector/assets/legal/third-party-licenses.txt"] {
         assert!(build.contains(&format!("$root/{f}")), "{f}");
     }
 }

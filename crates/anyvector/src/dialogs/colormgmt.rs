@@ -1,4 +1,4 @@
-//! Tools ▸ Color Management: the Color Management Settings dialog of CorelDRAW 2026, with its
+//! Tools ▸ Color Management: the Color Management Settings dialog, with its
 //! Document tab (the active document's color profiles, assigned or converted to, its primary
 //! color mode and rendering intent) and its Default tab (the presets, the default profiles, the
 //! color engine and conversion options, the open and import policies and the spot color
@@ -131,7 +131,7 @@ impl CmPrefs {
     }
 }
 
-/// CorelDRAW 2026's factory presets (Color\Settings\ColorSettings.xml), by name: RGB, CMYK and
+/// The built-in presets, by name: RGB, CMYK and
 /// grayscale profiles, primary color mode CMYK?, rendering intent, color engine off?
 const PRESETS: [(&str, &str, &str, &str, bool, RenderingIntent, bool); 12] = [
     ("Europe General Purpose", "sRGB IEC61966-2.1", "ISO Coated v2 (ECI)", "Dot Gain 15%", true, RenderingIntent::RelativeColorimetric, false),
@@ -198,7 +198,7 @@ pub fn hash_view(s: &crate::settings::Settings, doc: &ColorSettings, h: &mut imp
 }
 
 /// The profile names offered for a color space: the built-in ones, the installed ones and (CMYK)
-/// those CorelDRAW's look is known for.
+/// those with a sampled grid (`vector_core::cms::grid`).
 fn profiles(space: &str) -> Vec<String> {
     let mut v: Vec<String> = match space {
         "RGB" => ["sRGB IEC61966-2.1", "Adobe RGB (1998)", "ProPhoto RGB", "Display P3"].map(String::from).to_vec(),
@@ -590,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn presets_follow_coreldraw() {
+    fn presets_have_their_settings() {
         assert_eq!(PRESETS.len(), 12);
         let off = preset("Simulate Color Management Off").unwrap();
         assert!(off.options.off());

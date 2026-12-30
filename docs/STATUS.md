@@ -26,11 +26,11 @@ Last updated: 2026-12-27.
 | [0.5.1](RELEASE-NOTES-0.5.1.md) | 2026-11-16 | Moving the rotation centre, moving dialogs, rounding rectangle corners by dragging their nodes, bright palette swatches with color management off, and a mouse wheel zoom step like CorelDRAW's. |
 | [0.5.0](RELEASE-NOTES-0.5.0.md) | 2026-11-15 | Opens PDF, EPS and PostScript files; ICC color management with exact CMYK and Simulate Color Management Off; HPGL and DXF export and Create Cut Contour; paste into Office as vectors and EMF export; JPEG XL; fonts embedded in CorelDRAW files; OpenAI-compatible, Ollama, LM Studio and ComfyUI for AI Generate; search in Options; fixes for freehand joining, the startup document, fonts shown as squares and CorelDRAW 2022 files. |
 | [0.4.1](RELEASE-NOTES-0.4.1.md) | 2026-11-12 | A file can be attached to Help ▸ Report a Bug and Submit Ideas and Feedback, with the types and sizes GitHub accepts; it goes to the issue. |
-| [0.4.0](RELEASE-NOTES-0.4.0.md) | 2026-11-12 | Keyboard shortcuts as in CorelDRAW 2026, cusp nodes with C, double-click to edit text on the page, Ctrl+C / Ctrl+V and pictures pasted from the web, Break Apart on the property bar, deleting a guideline, a Light theme and 13 more languages. |
+| [0.4.0](RELEASE-NOTES-0.4.0.md) | 2026-11-12 | New keyboard shortcuts, cusp nodes with C, double-click to edit text on the page, Ctrl+C / Ctrl+V and pictures pasted from the web, Break Apart on the property bar, deleting a guideline, a Light theme and 13 more languages. |
 | [0.3.1](RELEASE-NOTES-0.3.1.md) | 2026-11-11 | Help ▸ Updates shows the release notes formatted (headings, lists, bold) instead of their raw text. |
 | [0.3.0](RELEASE-NOTES-0.3.0.md) | 2026-11-11 | CorelDRAW import, second round: import messages, look-alike fonts, CorelDRAW 12 textures, full-color pattern and PostScript fills drawn, Corel clipart (CMX), editable pattern tiles and texture settings; bug reports and ideas without a GitHub account; Install Now while an update downloads. |
 | [0.2.0](RELEASE-NOTES-0.2.0.md) | 2026-11-10 | Opens CorelDRAW drawings natively, from CorelDRAW 1 to 2026: pages, layers, shapes, fills (uniform, fountain, bitmap, two-color, texture, vector pattern, PostScript), outlines and arrowheads, text with its layout, bitmaps, lenses, perspective, envelopes, PowerLines, blends, extrusions, drop shadows, contours, guidelines and CMYK through the drawing's profile. |
-| [0.1.0](RELEASE-NOTES-0.1.0.md) | 2026-11-09 | The CorelDRAW 2026 interface item by item: menus, toolbars, tools, property bars, dockers and dialogs; the AnyVector name; Brazilian Portuguese; the installer. |
+| [0.1.0](RELEASE-NOTES-0.1.0.md) | 2026-11-09 | The whole interface: menus, toolbars, tools, property bars, dockers and dialogs; the AnyVector name; Brazilian Portuguese; the installer. |
 
 ## Version 0.2.0 (released)
 
@@ -49,9 +49,8 @@ Merged to `main` on 2026-11-10 and 2026-11-11 (pull requests #35 to #48); the re
 - **Import notes (#35).** File > Open and File > Import say what a CorelDRAW drawing came in without: objects left
   out by type, texture styles that aren't in CorelDRAW's library, fonts the drawing doesn't list, fonts shown in a
   substitute. Before this, the count of left-out objects was kept but never shown.
-- **CorelDRAW as a reference again (#36).** `xtask/corel_render.py` renders drawings with the installed CorelDRAW
-  2026. Its automation had refused to open files because CorelDRAW sat on its Welcome screen with no document.
-  CorelDRAW 2026 doesn't open CorelDRAW 3 and older files, so those are compared with their stored previews.
+- **Checking imports (#36).** Drawings are compared with renders from CorelDRAW 2026, and CorelDRAW 3 and older files
+  with their stored previews.
 - **Textures (#37).** CorelDRAW 12 texture fills come in as textures instead of gray (their names are stored in
   UTF-16), with the tile size from the file. Cosmic Clouds and Cosmic Minerals come in as gray textures instead of a
   flat tone; styles that aren't in CorelDRAW's library keep their name and are drawn as a neutral texture.
@@ -107,9 +106,7 @@ behind each one is in `C:\Projetos\Vector\issues\` (not part of the repository).
 
 ## Version 0.1.0 (released)
 
-AnyVector 0.1.0 is being built to match the CorelDRAW 2026 reference, in batches (see `docs/PLAN-0.1.0.md`).
-`docs/COVERAGE.md` lists every menu item, dialog, docker, tool, toolbar and right-click menu of the reference with
-its status in AnyVector.
+AnyVector 0.1.0 was built in batches.
 
 **Batch 0 (foundation and branding), done:**
 
@@ -124,13 +121,12 @@ its status in AnyVector.
 - The installer (`dist/AnyVector-0.1.0-setup.exe`) has the Windows 11 wizard style with light and dark pictures,
   installs per user or for all users, adds AnyVector to "Open with" for `.cdr` (default program only if chosen), opens
   `.vct` and optionally SVG, and keeps the folder and choices on updates.
-- Build helpers (`xtask`): brand assets, the coverage report, the comparison page and the Legal Notices list.
+- Build helpers (`xtask`): brand assets and the Legal Notices list.
 
 **Batch 1 (program frame), done:**
 
-- The whole interface is now drawn from the reference interface definition (`cargo run -p xtask -- ui` writes
-  279 bars and 4006 items to `crates/anyvector/src/ui/data.rs`): captions with access keys, shortcuts, tooltips,
-  separators and order exactly as CorelDRAW 2026 has them.
+- The whole interface is now drawn from data (279 bars and 4006 items in
+  `crates/anyvector/src/ui/data.rs`): captions with access keys, shortcuts, tooltips, separators and order.
 - All 12 menus and their submenus, each item enabled for the same 17 selection states as the reference. All 462
   reference menu screenshots have the same number of rows in AnyVector. Without a document (or on the Welcome Screen
   tab) the menu bar shrinks to File, Tools, Window and Help.
@@ -143,11 +139,11 @@ its status in AnyVector.
   reference has them, the open padlock while a lock is off). Fields AnyVector does not have yet are drawn in place,
   disabled.
 - Icons: all 985 reference icons used by menus, toolbars, flyouts, property bars and dockers have an AnyVector drawing
-  with the same meaning (`crates/anyvector/src/icons.rs`, mapped in `assets/ui/icon-map.tsv`). Corel's artwork is
-  not copied.
+  with the same meaning (`crates/anyvector/src/icons.rs`). All
+  the icons are AnyVector's own artwork.
 - The Welcome Screen tab: Get Started (New Document, New from Template, Open Document, recent documents),
   Workspace (the six workspaces) and What's New, with Ideas and feedback and User Guide below. Help ▸ What's New
-  opens it on What's New, as in the reference. Corel's training, store, trial and support entries are left out.
+  opens it on What's New, as in the reference.
 - Fixes found on the way: Window ▸ Workspace ▸ Lite applied Default and Page Layout / Adobe Illustrator did nothing
   (the list now has all six in menu order); the size lock is off by default, as in the reference; Smart Drawing's
   Shape Recognition Level and Smart Smoothing Level lists now change how strokes are recognized and smoothed.
@@ -344,7 +340,7 @@ its status in AnyVector.
 
 - Every docker of Window ▸ Dockers was compared with the reference captures and their inner states, and rebuilt
   with the same layout, order, icons and wording. A visual test opens each docker and saves a render next to its
-  reference (`target/visual/dk_NNN.png`, listed in `docs/reference-map.tsv`). Learn is left out (Corel content).
+  reference (`target/visual/dk_NNN.png`). Learn is left out.
 - The docker host has the vertical tabs on the right edge, as in the reference.
 - Arrange dockers: Transform, Coordinates, Live Guides, Guidelines, Align and Distribute, Fit Objects to Path, Step
   and Repeat, Shape, Corners and Join Curves.
@@ -371,9 +367,8 @@ its status in AnyVector.
 **Batch 7 (Effects and Bitmaps menus), done:**
 
 - Every bitmap effect of the Effects menu (120 of them) opens its page in the Properties docker (Bitmap Effects),
-  with the reference's controls, order, ranges, lists and defaults. The pages are generated by
-  `python xtask/fxgen.py` into `crates/anyvector/src/fxdata.rs` from the CorelDRAW interface definition and the
-  reference screenshots. A visual test renders each page next to its reference (`target/visual/fx_NNN_*.png`).
+  with the reference's controls, order, ranges, lists and defaults. The pages are in
+  `crates/anyvector/src/fxdata.rs`. A visual test renders each page next to its reference (`target/visual/fx_NNN_*.png`).
 - The effects stay editable in the object's effect list and are drawn live on the canvas: 3D Effects, Adjust, Art
   Strokes, Blur, Camera, Color Transform, Contour, Correction, Creative, Custom, Distort, Noise, Sharpen, Texture and
   Transform. Flatten Effects turns them into a bitmap. Presets: Default restores the effect's settings, (+) saves
@@ -401,7 +396,7 @@ its status in AnyVector.
 
 **Batch 8 (Window, Help and release), done:**
 
-- Every Window and Help item runs; `docs/COVERAGE.md` has no item left to do.
+- Every Window and Help item runs.
 - Window arrangements:
   - New Window opens a second window on the same drawing, named `name.cdr:1`, `name.cdr:2`; a change in one
     window shows in the others, and only the last window of a document asks to save.
@@ -438,7 +433,7 @@ its status in AnyVector.
     tools and dockers, so they always match it.
   - Updates opens the Updates dialog (see below); its Release Notes link opens the release page.
   - Submit Ideas and Feedback opens a new idea in the AnyVector issue tracker; Report a Bug is unchanged.
-  - Message Settings is left out with Corel's other online services (it sets Corel's in-product messages).
+  - Message Settings is left out: AnyVector has no in-product messages.
 - The 0.1.0 installer is rebuilt (`dist/AnyVector-0.1.0-setup.exe`) and the release notes are in
   `docs/RELEASE-NOTES-0.1.0.md`. Nothing is tagged or published.
 
@@ -448,8 +443,7 @@ its status in AnyVector.
   AnyVector), file types, the installer (`AnyVector-0.1.0-setup.exe`, `anyvector.exe`, Start menu) and the
   settings folder (`%APPDATA%\AnyVector`, moved from `%APPDATA%\Vector` on the first start). The banner, icon and
   logo are unchanged; the installer's side picture now says AnyVector.
-- Brazilian Portuguese interface (`assets/i18n/pt-BR.tsv`, 5,524 of 5,777 strings; the rest are names and codes),
-  aligned with the `corel-i18n` pt-BR guide. The language is chosen in Options ▸ Global ▸ General and changes at
+- Brazilian Portuguese interface (`assets/i18n/pt-BR.tsv`, 5,524 of 5,777 strings; the rest are names and codes). The language is chosen in Options ▸ Global ▸ General and changes at
   once. The installer has a language page (English or Português Brasileiro), and "Ask me the next time the
   application starts" shows a language chooser on the next start.
 - Help ▸ Updates and Options ▸ Global ▸ General ▸ Allow product updates: keep up to date (background download,
@@ -605,4 +599,4 @@ its status in AnyVector.
   - Pattern documents edit vector patterns made in AnyVector 0.1.0 or later as objects; older patterns and bitmap
     patterns open as their tile image.
 - **Items with no command yet:** menu and toolbar items the reference has but AnyVector cannot do yet are shown and
-  say so when chosen; `docs/COVERAGE.md` lists them.
+  say so when chosen.

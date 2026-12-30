@@ -1510,7 +1510,7 @@ struct BarRow {
     look: bool,
 }
 
-/// The command bars, in CorelDRAW's order, then the user's.
+/// The command bars, in the program's order, then the user's.
 fn bar_rows(s: &Settings) -> Vec<BarRow> {
     use crate::app::Toolbar;
     use crate::customize as cz;

@@ -1,4 +1,4 @@
-//! Copies made while dragging with the Pick tool, as in CorelDRAW. Space leaves a copy where the
+//! Copies made while dragging with the Pick tool. Space leaves a copy where the
 //! dragged objects are now and the drag goes on (#130). A drag with the right button ends in a
 //! menu: move or copy the objects there, give the object under the pointer their fill, outline or
 //! all their properties, or place them inside it (#140).

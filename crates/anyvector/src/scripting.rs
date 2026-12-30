@@ -63,7 +63,12 @@ pub fn cmd_to_text(cmd: &Cmd) -> String {
 
 pub fn text_to_cmd(s: &str) -> Option<Cmd> {
     let s = s.trim();
-    serde_json::from_str::<Cmd>(s).ok().or_else(|| serde_json::from_value::<Cmd>(serde_json::Value::String(s.to_string())).ok())
+    let cmd = serde_json::from_str::<Cmd>(s).ok().or_else(|| serde_json::from_value::<Cmd>(serde_json::Value::String(s.to_string())).ok())?;
+    Some(match cmd {
+        // a script or a shortcut of an older version has the button's id of its time
+        Cmd::BarOption(k) => Cmd::BarOption(u32::from_str_radix(&crate::ui::current_id(&format!("{k:08x}")), 16).unwrap_or(k)),
+        c => c,
+    })
 }
 
 fn rhai_string(s: &str) -> String {

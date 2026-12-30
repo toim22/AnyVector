@@ -11,10 +11,6 @@ pub mod version;
 
 const REPO: &str = "https://github.com/toim22/AnyVector";
 
-pub fn version_on(system: &str) -> String {
-    version::version_on(&std::fs::read_to_string(root().join("Cargo.toml")).expect("Cargo.toml"), system)
-}
-
 /// A system's name and the files of its release (what the link says, the file).
 fn system(id: &str, v: &str) -> (&'static str, Vec<(&'static str, String)>) {
     match id {

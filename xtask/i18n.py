@@ -2,7 +2,7 @@
 
     python -I xtask/i18n.py <repo> [lang]          (lang: pt-BR)
 
-Lists every English string the program shows: the captions and tooltips of the generated menus,
+Lists every English string the program shows: the captions and tooltips of the menus,
 toolbars and context menus (crates/anyvector/src/ui/data.rs) and the string literals of the app's
 source that look like user interface text. Format strings keep their `{}` placeholders.
 

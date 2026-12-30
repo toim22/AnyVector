@@ -5,12 +5,12 @@ use super::*;
 use vector_core::GuideKind;
 
 /// The bar for selected guidelines.
-pub const BAR: &str = "ea0255a9";
+pub const BAR: &str = "e719a3f5";
 
 /// Draw the field `key` of the Guideline bar; false leaves it to the other bars, which have
 /// fields with the same ids.
 pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, key: &str) -> bool {
-    if !matches!(key, "a41164ff" | "8723ad52" | "067af1c1") || bar_id(app) != BAR {
+    if !matches!(key, "11b20fe0" | "85a0d42d" | "2c76d582") || bar_id(app) != BAR {
         return false;
     }
     let Some(d) = app.doc() else { return false };
@@ -24,7 +24,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, key: &str) -> boo
     // a text typed for one guideline is not for the next one clicked
     let id = ui.make_persistent_id(("propbar_guide", key, sel.iter().map(|(r, _)| (r.page, r.index)).collect::<Vec<_>>()));
     match key {
-        "a41164ff" => {
+        "11b20fe0" => {
             // a horizontal guideline has no X and a vertical one no Y
             let has = [g.kind != GuideKind::Horizontal, g.kind != GuideKind::Vertical];
             let vals = [Some(if has[0] { g.pos.x - o.x } else { 0.0 }), Some(if has[1] { g.pos.y - o.y } else { 0.0 })];
@@ -35,7 +35,7 @@ pub fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &Item, key: &str) -> boo
                 }
             }
         }
-        "8723ad52" => {
+        "85a0d42d" => {
             if let Some(a) = fields::spin(app, ui, id, Lead::Icon("rotate"), Some(g.angle()), Fmt::Num(1, ""), 52.0, "°", on, &tip(it)) {
                 if let Some(d) = app.doc_mut() {
                     crate::guides::set_angle(d, a);

@@ -146,7 +146,7 @@ impl Unit {
 
     /// The ruler of this unit at a zoom (screen px per point): the major step, its subdivisions,
     /// and whether the labels are inch fractions. Inches are divided in halves, quarters, eighths
-    /// and so on (1/2", 1/4" ... 1/64"), as CorelDRAW's imperial rulers are; the other units in
+    /// and so on (1/2", 1/4" ... 1/64"), as imperial rulers are; the other units in
     /// tenths, fifths and halves.
     pub fn ruler(self, px_per_pt: f64, m: impl Into<Measure>) -> RulerStep {
         let m = m.into();

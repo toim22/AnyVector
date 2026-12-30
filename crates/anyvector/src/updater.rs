@@ -4,7 +4,7 @@
 //! - Every start looks for a new version in the background (the start is not delayed) and shows
 //!   a message only when one is found: OK closes AnyVector, asking to save the drawings, installs
 //!   the new version and starts it again.
-//! - Tools ▸ Options ▸ Global ▸ General ▸ Allow product updates chooses how (Corel's three
+//! - Tools ▸ Options ▸ Global ▸ General ▸ Allow product updates chooses how (three
 //!   choices): keep the product up to date (downloads by itself, asks before installing), check
 //!   and let the user choose when to install, or never check.
 //! - Help ▸ Updates shows the version, checks now and installs a new version.
@@ -32,7 +32,7 @@ use std::time::Duration;
 #[cfg(target_os = "linux")]
 mod appimage;
 
-/// Allow product updates (Options ▸ Global ▸ General), in Corel's order and words.
+/// Allow product updates (Options ▸ Global ▸ General).
 pub const MODES: [&str; 3] = ["Keep the product up to date (recommended)", "Check for updates and let me choose when to install them", "Never check for updates"];
 /// What each of the [`MODES`] does where AnyVector installs new versions by itself.
 const MODE_NOTES: [&str; 3] = [

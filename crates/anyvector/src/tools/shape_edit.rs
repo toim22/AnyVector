@@ -26,8 +26,8 @@ pub enum ShapeHit {
     Letter { obj: ObjId, index: usize },
 }
 
-/// What a text spacing handle of the Shape tool changes (#110), as CorelDRAW's interactive
-/// spacing arrows: the horizontal one the character spacing, with Shift the word spacing; the
+/// What a text spacing handle of the Shape tool changes (#110):
+/// the horizontal one the character spacing, with Shift the word spacing; the
 /// vertical one the line spacing, with Shift the space after paragraphs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextSpacing {
@@ -147,7 +147,7 @@ impl TextSpacing {
     }
 }
 
-/// The spacing handles the Shape tool shows on a selected text (#110), as CorelDRAW does: the
+/// The spacing handles the Shape tool shows on a selected text (#110): the
 /// horizontal one past the lower right corner, the vertical one below the lower left corner (of
 /// the frame of paragraph text, of the lines of artistic text). Document points, each with the
 /// corner it is drawn from: [horizontal, vertical]. None for a text they don't apply to: being
@@ -195,8 +195,8 @@ pub fn selected_segment(d: &DocView) -> Option<(ObjId, usize, usize)> {
 }
 
 /// The control points the Shape tool shows and lets you drag: both control points of each curved
-/// segment on either side of a selected node, and of the selected segment, as CorelDRAW shows
-/// them (#122). (object, subpath, node, incoming)
+/// segment on either side of a selected node, and of the selected segment
+/// (#122). (object, subpath, node, incoming)
 pub fn visible_controls(d: &DocView) -> Vec<(ObjId, usize, usize, bool)> {
     let mut segs: Vec<(ObjId, usize, usize)> = vec![];
     for &(id, si, ni) in &d.node_sel {

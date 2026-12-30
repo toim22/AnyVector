@@ -21,15 +21,15 @@ pub fn current_bar() -> &'static str {
 /// The reference bar of a toolbar.
 pub fn toolbar_bar(tb: Toolbar) -> Option<u16> {
     let id = match tb {
-        Toolbar::Standard => "c2b44f69-6dec-444e-a37e-5dbf7ff43dae",
-        Toolbar::ProjectTimer => "0a1f35d2-4bc0-4ecc-b908-fbbc7b640302",
-        Toolbar::Layout => "26278692-c566-47cb-83c4-79b58ce69538",
-        Toolbar::Zoom => "3cc76550-c8c1-420f-bccb-c5ea2baf2e65",
-        Toolbar::Internet => "57ddc38e-3367-479f-8b2a-4b531ae8cf2a",
-        Toolbar::Macros => "bf935726-aeb5-4b71-8c3c-8d17ab7d53aa",
-        Toolbar::ParallelDrawing => "ca73b05f-26c8-49ee-88e2-56f4f9945bb4",
-        Toolbar::Text => "e71e8d2e-9f74-44da-8582-20f977363f5b",
-        Toolbar::Transform => "f82791a4-048c-48f1-a059-cb2c3fd0815b",
+        Toolbar::Standard => "84308001",
+        Toolbar::ProjectTimer => "31a48543",
+        Toolbar::Layout => "ee05cfd3",
+        Toolbar::Zoom => "43e50a19",
+        Toolbar::Internet => "7e0ddbac",
+        Toolbar::Macros => "b6302ba5",
+        Toolbar::ParallelDrawing => "ad9b6aae",
+        Toolbar::Text => "ec49c82e",
+        Toolbar::Transform => "f20366cf",
         _ => return None,
     };
     ui::bar_named(id).map(|(i, _)| i)
@@ -80,7 +80,7 @@ fn button(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, on: bool, chec
         let icon = match it.icon {
             "lock" | "unlock" if it.kind != Kind::Button => if checked { "lock" } else { "unlock" },
             // Snap to guidelines, next to the button of the Guidelines docker: the magnet of that docker
-            "guidelines" if key8(it.id) == "77754a6b" => "snap",
+            "guidelines" if key8(it.id) == "93cc51ec" => "snap",
             icon => icon,
         };
         return icon_button_sized(&mut app.icons, ui, icon, &tip, on, checked, s + 14.0, s);
@@ -155,8 +155,8 @@ fn popup_rows(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) {
     ui.set_min_width(180.0);
     match key8(it.id).as_str() {
         // Undo / Redo: the history, newest first; choosing one undoes everything up to it
-        "fc9524bc" | "ddc87e9c" => {
-            let undo = key8(it.id) == "fc9524bc";
+        "a48d2b1d" | "00b0ca0e" => {
+            let undo = key8(it.id) == "a48d2b1d";
             let labels = app.doc().map(|d| if undo { d.history.undo_labels() } else { d.history.redo_labels() }).unwrap_or_default();
             for (i, l) in labels.iter().enumerate().take(30) {
                 if ui.button(l).clicked() {
@@ -172,10 +172,10 @@ fn popup_rows(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item) {
 /// Whether a button's arrow has anything to show.
 fn arrow_enabled(app: &AnyVectorApp, it: &Item, on: bool) -> bool {
     match key8(it.id).as_str() {
-        "fc9524bc" => app.doc().is_some_and(|d| d.history.can_undo()),
-        "ddc87e9c" => app.doc().is_some_and(|d| d.history.can_redo()),
+        "a48d2b1d" => app.doc().is_some_and(|d| d.history.can_undo()),
+        "00b0ca0e" => app.doc().is_some_and(|d| d.history.can_redo()),
         // Open: the recent files
-        "2d9c749f" => !app.settings.recent_files.is_empty(),
+        "d5ee5f1b" => !app.settings.recent_files.is_empty(),
         _ => on,
     }
 }
@@ -316,9 +316,9 @@ fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, ctx: u32) {
     }
     match key8(it.id).as_str() {
         // Zoom Levels
-        "fc07ed64" => crate::toolbar::zoom_combo(app, ui, doc),
+        "52c3103c" => crate::toolbar::zoom_combo(app, ui, doc),
         // Snap To: the snapping modes of View ▸ Snap To
-        "9a7cfe1a" => {
+        "067b2896" => {
             let on = enabled(app, it, ctx) && doc;
             let r = dropdown_button(ui, &ui::plain(it.text), 66.0, on).on_hover_text(tooltip(app, it));
             Popup::menu(&r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -329,7 +329,7 @@ fn control(app: &mut AnyVectorApp, ui: &mut Ui, it: &'static Item, ctx: u32) {
             });
         }
         // Project Timer: the task and the time recorded on it
-        "7e6b5490" => {
+        "f1147e55" => {
             let secs = app.time() as u64;
             let text = format!("Task 1 ({:02}:{:02})", secs / 3600, (secs / 60) % 60);
             dropdown_button(ui, &text, 96.0, doc).on_hover_text(tooltip(app, it));

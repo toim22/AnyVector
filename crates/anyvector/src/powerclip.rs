@@ -1,5 +1,5 @@
 //! PowerClip on the canvas (#111, #112): the floating PowerClip toolbar under a selected
-//! PowerClip, as CorelDRAW shows it (Edit PowerClip, Select Contents, Extract Contents, Lock
+//! PowerClip (Edit PowerClip, Select Contents, Extract Contents, Lock
 //! Contents to PowerClip and, behind its arrow, where the contents sit in the frame), the one
 //! under a PowerClip being edited (Finish Editing PowerClip, Select Contents), and the frame
 //! outline drawn while its contents are edited.
@@ -17,14 +17,14 @@ use egui::{Align2, Context, Margin, Painter, Popup, Stroke};
 use vector_core::{ObjId, ObjKind};
 
 /// The reference PowerClip bar (Object ▸ PowerClip).
-const BAR: &str = "5f815cd7-d3f8-453e-8e4c-58d06a2b4f9d";
+const BAR: &str = "f31661a8";
 /// Edit PowerClip, Extract Contents, Lock Contents to PowerClip, Finish Editing PowerClip.
-const EDIT: &str = "cd3ae51f";
-const EXTRACT: &str = "6ad732d1";
-const LOCK: &str = "6ea9b15a";
-const FINISH: &str = "22eabb92";
+const EDIT: &str = "05fba88b";
+const EXTRACT: &str = "cc640243";
+const LOCK: &str = "8dbba109";
+const FINISH: &str = "41bc2824";
 /// Center, Fit Proportionally, Fill Proportionally, Stretch to Fill: behind the toolbar's arrow.
-const PLACE: [&str; 4] = ["273d95de", "a369e3ae", "56a4aae7", "8ab3326a"];
+const PLACE: [&str; 4] = ["7dcf4624", "02afe656", "38eae9c9", "3e2c1035"];
 /// The toolbar's own button: the contents selected, the PowerClip left closed.
 pub const SELECT_CONTENTS: &str = "Select Contents";
 /// The tooltip of the arrow that opens the placement menu.
@@ -148,7 +148,7 @@ fn place_menu(app: &mut AnyVectorApp, ui: &mut egui::Ui) {
 }
 
 /// While the contents of a PowerClip are edited: its frame as a blue outline (the frame itself
-/// is not drawn then, and the contents show in full), as in CorelDRAW.
+/// is not drawn then, and the contents show in full).
 pub fn draw_overlay(painter: &Painter, d: &DocView) {
     let Some(pc) = d.editing_powerclip() else { return };
     let Some(ObjKind::PowerClip { frame, .. }) = d.doc.find(pc).map(|o| &o.kind) else { return };

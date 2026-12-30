@@ -558,8 +558,8 @@ impl NodePath {
     }
 
     /// Shape tool: drag a curved segment by the point at `t`, moving that point by `d` while the
-    /// nodes stay (the control points share the move, the nearer one more), as CorelDRAW and
-    /// Inkscape do.
+    /// nodes stay (the control points share the move, the nearer one more), as
+    /// Inkscape does.
     pub fn bend_segment(&mut self, si: usize, seg: usize, t: f64, d: Vec2) {
         let Some((a, b)) = self.segment_nodes(si, seg) else { return };
         if self.node(a).is_none_or(|n| n.line_out) {

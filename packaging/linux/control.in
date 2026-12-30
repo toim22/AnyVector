@@ -29,8 +29,8 @@ Priority: optional
 Homepage: https://github.com/toim22/AnyVector
 Description: vector graphics editor
  AnyVector is a vector graphics editor for illustrations, layouts and logos.
- Its menus, toolbars, tools, property bars, dockers and dialogs follow the
- CorelDRAW layout, with the same captions, shortcuts and order.
+ Its menus, toolbars, tools, property bars, dockers and dialogs are laid out
+ the way professional designers know.
  .
  It opens drawings saved by CorelDRAW, and SVG, PDF, EPS, PostScript, Adobe
  Illustrator, DXF and CMX files, and publishes to PDF. Its interface is

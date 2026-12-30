@@ -47,19 +47,19 @@ pub enum BlendCmd {
 
 /// The items of the blend commands: the first 8 hex digits of their reference ids.
 pub const KEYS: &[(&str, BlendCmd)] = &[
-    ("42941bfb", BlendCmd::NewPath),
-    ("050d45c6", BlendCmd::ShowPath),
-    ("3726add2", BlendCmd::DetachPath),
-    ("1e32e855", BlendCmd::NewStart),
-    ("7341835a", BlendCmd::ShowStart),
-    ("db7791fd", BlendCmd::NewEnd),
-    ("1a1bed58", BlendCmd::ShowEnd),
-    ("c5cd624e", BlendCmd::MapNodes),
-    ("339589f8", BlendCmd::Split),
-    ("e022c80a", BlendCmd::FuseStart),
-    ("ba9b75cf", BlendCmd::FuseEnd),
-    ("247d0e09", BlendCmd::FullPath),
-    ("50c0c56f", BlendCmd::RotateAll),
+    ("9e9ce9b9", BlendCmd::NewPath),
+    ("001fbb34", BlendCmd::ShowPath),
+    ("32f5f1dc", BlendCmd::DetachPath),
+    ("50541f8d", BlendCmd::NewStart),
+    ("1b202487", BlendCmd::ShowStart),
+    ("20f35f09", BlendCmd::NewEnd),
+    ("085ef14c", BlendCmd::ShowEnd),
+    ("7c546d6d", BlendCmd::MapNodes),
+    ("96515468", BlendCmd::Split),
+    ("5134d984", BlendCmd::FuseStart),
+    ("3ecad126", BlendCmd::FuseEnd),
+    ("966e1f44", BlendCmd::FullPath),
+    ("96defd4f", BlendCmd::RotateAll),
 ];
 
 /// The command of the item `key`.

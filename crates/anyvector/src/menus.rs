@@ -135,7 +135,7 @@ fn raw_rows(app: &AnyVectorApp, bar: u16, ctx: u32, strict: bool) -> Vec<Row> {
             }
         }
         // Window ▸ Dockers ends with putting the dockers back where they started (#144)
-        if key8(b.id) == "3eaa9bbe" {
+        if key8(b.id) == "c7675031" {
             out.push(Row::Sep);
             out.push(cmd_row("&Reset Docker Layout", Cmd::ResetDockerLayout));
         }
@@ -154,7 +154,7 @@ fn break_contour_row(app: &AnyVectorApp, bar: &str, ctx: u32) -> Option<Row> {
     let d = app.doc()?;
     let [id] = d.selection.as_slice() else { return None };
     d.doc.find(*id).filter(|o| vector_core::contour::separable(o) || vector_core::extrude::separable(o))?;
-    let it = ui::bar_named("Graphic Object Selection")?.1.items.iter().find(|i| key8(i.id) == "d5669070")?;
+    let it = ui::bar_named("Graphic Object Selection")?.1.items.iter().find(|i| key8(i.id) == "4cc429f8")?;
     Some(Row::Item(entry(app, it, ctx, false)))
 }
 
@@ -236,13 +236,13 @@ fn placeholder(app: &AnyVectorApp, it: &'static Item, ctx: u32, strict: bool, ou
     }
     match key8(it.id).as_str() {
         // File ▸ Open Recent
-        "d35d9eb3" => {
+        "5e891644" => {
             for (i, p) in app.settings.recent_files.iter().enumerate() {
                 out.push(cmd_row(format!("&{} {}", (i + 1) % 10, p.display()), Cmd::OpenRecent(i)));
             }
         }
         // File ▸ Send To
-        "4038b5c7" => {
+        "8b6d4229" => {
             for name in send_to_links() {
                 let act = match send_to_command(&name) {
                     Some(c) => Act::Cmd(c),
@@ -252,14 +252,14 @@ fn placeholder(app: &AnyVectorApp, it: &'static Item, ctx: u32, strict: bool, ou
             }
         }
         // Window ▸ Toolbars: every toolbar but the menu and status bars
-        "1cff26b2" => {
+        "8d16d899" => {
             for tb in [Toolbar::Standard, Toolbar::PropertyBar, Toolbar::Toolbox].into_iter().chain(Toolbar::EXTRA) {
                 let on = bind::toolbar_on(app, tb);
                 out.push(Row::Item(Entry::new(tb.name(), Act::Cmd(Cmd::ToggleToolbar(tb))).mark(Mark::Check(on))));
             }
         }
         // Window ▸ Workspace
-        "a124f904" => {
+        "47944c28" => {
             let ws = app.settings.workspace.clone();
             let radio = |name: &str, i: u8| Row::Item(Entry::new(name, Act::Cmd(Cmd::Workspace(i))).mark(Mark::Radio(ws == crate::widgets::plain(name))));
             out.push(radio("&Lite", 0));
@@ -274,7 +274,7 @@ fn placeholder(app: &AnyVectorApp, it: &'static Item, ctx: u32, strict: bool, ou
             out.push(Row::Sep);
         }
         // Window ▸ Window List: the Welcome Screen, then the open documents
-        "92fa5ba8" => {
+        "144006ad" => {
             out.push(Row::Sep);
             if app.home_open {
                 out.push(Row::Item(Entry::new("Welcome Screen", Act::Cmd(Cmd::WelcomeScreen)).mark(Mark::Radio(app.active.is_none()))));
@@ -284,20 +284,20 @@ fn placeholder(app: &AnyVectorApp, it: &'static Item, ctx: u32, strict: bool, ou
             }
         }
         // Window ▸ Color Palettes: the palettes shown on screen
-        "60be24a7" => out.push(Row::Item(Entry::new("Default Palette", Act::Cmd(Cmd::ToggleDefaultPalette)).mark(Mark::Check(app.settings.default_palette_visible)))),
-        "866d09b5" => out.push(Row::Item(Entry::new("Document Palette", Act::Cmd(Cmd::ToggleDocumentPalette)).mark(Mark::Check(app.settings.doc_palette_visible)))),
-        "78f112b4" => out.push(Row::Item(Entry::new("Color Styles Palette", Act::Cmd(Cmd::ToggleColorStylesPalette)).mark(Mark::Check(app.settings.color_styles_palette_visible)))),
+        "98ff0b38" => out.push(Row::Item(Entry::new("Default Palette", Act::Cmd(Cmd::ToggleDefaultPalette)).mark(Mark::Check(app.settings.default_palette_visible)))),
+        "434cc593" => out.push(Row::Item(Entry::new("Document Palette", Act::Cmd(Cmd::ToggleDocumentPalette)).mark(Mark::Check(app.settings.doc_palette_visible)))),
+        "e98e3cce" => out.push(Row::Item(Entry::new("Color Styles Palette", Act::Cmd(Cmd::ToggleColorStylesPalette)).mark(Mark::Check(app.settings.color_styles_palette_visible)))),
         // Window ▸ Color Palettes ▸ Recent
-        "cad5a5c3" => {
+        "aa5ab82e" => {
             for n in &app.palettes.recent {
                 out.push(Row::Item(Entry::new(n.replace('&', "&&"), Act::OpenPalette(n.clone()))));
             }
         }
         // Object ▸ Object Styles ▸ Apply Style, Edit Style, New Style From
-        "44d9aafa" | "9273fe44" | "8b49f41d" => {
+        "e4588a75" | "b7f89f99" | "aecd2d9f" => {
             let which = match key8(it.id).as_str() {
-                "44d9aafa" => 0,
-                "9273fe44" => 1,
+                "e4588a75" => 0,
+                "b7f89f99" => 1,
                 _ => 2,
             };
             for (text, i, on) in crate::dockers::ostyles::menu_styles(app, which) {
@@ -310,7 +310,7 @@ fn placeholder(app: &AnyVectorApp, it: &'static Item, ctx: u32, strict: bool, ou
             }
         }
         // Bitmaps ▸ Plug-ins
-        "be2d1143" => out.push(Row::Item(Entry::new(it.text, Act::None).enabled(false))),
+        "87fe6d31" => out.push(Row::Item(Entry::new(it.text, Act::None).enabled(false))),
         _ => {}
     }
 }
@@ -445,8 +445,8 @@ thread_local! {
 /// otherwise.
 fn selection_shows(app: &AnyVectorApp, it: &Item) -> bool {
     match key8(it.id).as_str() {
-        "a0776aad" | "2daeddaf" | "7e547078" => app.has_selection(),
-        "9c0ccd48" | "4bf3be7a" | "8ed410c6" => !app.has_selection(),
+        "de75dbaa" | "6d0581aa" | "c9bc1a80" => app.has_selection(),
+        "628ec417" | "97db8b55" | "9be70ed6" => !app.has_selection(),
         _ => true,
     }
 }
@@ -455,18 +455,18 @@ fn selection_shows(app: &AnyVectorApp, it: &Item) -> bool {
 fn spot_shows(it: &Item) -> bool {
     let (spot, item) = SPOT.get();
     match key8(it.id).as_str() {
-        "107cf387" => item,
-        "ef28d52b" => spot == BarSpot::MenuBar,
-        "dde352c6" => spot == BarSpot::StatusBar,
-        "d530a686" => matches!(spot, BarSpot::Toolbar(_)),
+        "28847564" => item,
+        "5a057ad3" => spot == BarSpot::MenuBar,
+        "01143b7f" => spot == BarSpot::StatusBar,
+        "4a0c3af0" => matches!(spot, BarSpot::Toolbar(_)),
         _ => true,
     }
 }
 
 fn spot_caption(it: &Item) -> Option<String> {
     match (key8(it.id).as_str(), SPOT.get().0) {
-        ("107cf387", _) => Some("Toolbar Item".into()),
-        ("d530a686", BarSpot::Toolbar(name)) => Some(it.text.replace("%s", name)),
+        ("28847564", _) => Some("Toolbar Item".into()),
+        ("4a0c3af0", BarSpot::Toolbar(name)) => Some(it.text.replace("%s", name)),
         _ => None,
     }
 }
@@ -551,16 +551,16 @@ fn guideline_rows(app: &AnyVectorApp) -> Vec<Row> {
         Some(Row::Item(e))
     };
     let mut out: Vec<Row> = [
-        row("19ae1afb", false), // Delete
+        row("9633cb4b", false), // Delete
         Some(Row::Sep),
-        row("bfbb358f", false).filter(|_| sel.iter().any(|(_, g)| !g.locked)), // Lock
-        row("2cc02de0", false).filter(|_| sel.iter().any(|(_, g)| g.locked)),  // Unlock
+        row("93df99b7", false).filter(|_| sel.iter().any(|(_, g)| !g.locked)), // Lock
+        row("6eefcc0a", false).filter(|_| sel.iter().any(|(_, g)| g.locked)),  // Unlock
         Some(Row::Sep),
-        row("fc6531ef", true), // Show guidelines
-        row("77754a6b", true), // Snap to guidelines
+        row("42d58150", true), // Show guidelines
+        row("93cc51ec", true), // Snap to guidelines
         Some(Row::Sep),
-        row("a9c6428a", false), // Guidelines (the docker)
-        row("88ad5cd5", false), // Guidelines Setup...
+        row("97333517", false), // Guidelines (the docker)
+        row("e7e9d4ef", false), // Guidelines Setup...
     ]
     .into_iter()
     .flatten()
@@ -657,7 +657,7 @@ pub struct CatalogEntry {
 /// The menus of the menu bar, for the Commands page category list.
 pub fn catalog_menus() -> Vec<(String, u16)> {
     let mut v: Vec<(String, u16)> = ui::bar(ui::menu_bar_index(true)).map(|b| b.items.iter().filter(|i| i.sub != NO_SUB).map(|i| (ui::plain(i.text), i.sub)).collect()).unwrap_or_default();
-    // then the tools and the toolbars' own commands, as in CorelDRAW's list (#124); a toolbar
+    // then the tools and the toolbars' own commands (#124); a toolbar
     // named like a menu (Text, Layout) has that menu's commands
     v.extend(ui::bar_named("Toolbox").map(|(i, _)| ("Toolbox".to_string(), i)));
     for tb in std::iter::once(crate::app::Toolbar::Standard).chain(crate::app::Toolbar::EXTRA) {

@@ -1,7 +1,6 @@
 # AnyVector user interface in Czech (cs-CZ).
 # One pair per line: English<TAB>translation. \n and \t stand for a line break and a tab; {} are the values of a
 # format string, in order ({0}, {1} pick one). In menu captions, & goes before the access key.
-# Terms follow the official CorelDRAW cs-CZ text in corel-i18n/languages/cs-CZ.md where it exists.
 # python -I xtask/i18n_check.py . cs-CZ checks this file.
 English (United States)	English (United States)
 Português Brasileiro	Português Brasileiro
@@ -1716,13 +1715,13 @@ Property Bar: Edit curve, polygon  envelope	Panel vlastností: Úprava křivky, 
 Property Bar: Kerning text	Panel vlastností: Vyrovnání párů textu
 Property Bar: Eraser Tool	Panel vlastností: Nástroj Guma
 Property Bar: Zoom Tool	Panel vlastností: Nástroj Lupa
-Property Bar 00b9d138	Panel vlastností 00b9d138
+Property Bar 24d856d0	Panel vlastností 24d856d0
 Property Bar: Interactive Uniform (Model Color) Fill	Panel vlastností: Interaktivní jednolitá výplň (barva modelu)
 Property Bar: Interactive Uniform (Palette Color) Fill	Panel vlastností: Interaktivní jednolitá výplň (barva palety)
 Property Bar: Interactive Multi Color Fountain Fill	Panel vlastností: Interaktivní vícebarevná přechodová výplň
-Property Bar c51be972	Panel vlastností c51be972
+Property Bar 1ca50d79	Panel vlastností 1ca50d79
 Property Bar: Interactive Pattern Fill	Panel vlastností: Interaktivní vzorková výplň
-Property Bar 83ecaa5f	Panel vlastností 83ecaa5f
+Property Bar cb1a7d35	Panel vlastností cb1a7d35
 Property Bar: Interactive Hatch Fill	Panel vlastností: Interaktivní šrafovaná výplň
 Property Bar: Interactive Texture Fill	Panel vlastností: Interaktivní texturová výplň
 Property Bar: Interactive PostScript Fill	Panel vlastností: Interaktivní výplň PostScript
@@ -1748,42 +1747,42 @@ Property Bar: 3 Point Ellipse Tool	Panel vlastností: Nástroj Elipsa 3 body
 Property Bar: Smart Drawing Tool	Panel vlastností: Nástroj Inteligentní kreslení
 Property Bar: Crop	Panel vlastností: Oříznutí
 Property Bar: Smart Fill	Panel vlastností: Inteligentní výplň
-Property Bar 1b9d2d53	Panel vlastností 1b9d2d53
+Property Bar 892dac0d	Panel vlastností 892dac0d
 Property Bar: Interactive Uniform Transparency	Panel vlastností: Interaktivní jednolitá průhlednost
 Property Bar: Interactive Fountain Transparency	Panel vlastností: Interaktivní přechodová průhlednost
-Property Bar d1181dde	Panel vlastností d1181dde
-Property Bar 97d4c5d7	Panel vlastností 97d4c5d7
+Property Bar 2ca57675	Panel vlastností 2ca57675
+Property Bar 2e316f48	Panel vlastností 2e316f48
 Property Bar: Interactive Pattern Transparency	Panel vlastností: Interaktivní vzorková průhlednost
 Property Bar: Interactive Texture Transparency	Panel vlastností: Interaktivní texturová průhlednost
-Property Bar c783bf62	Panel vlastností c783bf62
+Property Bar 1d36381a	Panel vlastností 1d36381a
 Property Bar: Artistic Media Preset	Panel vlastností: Předvolba uměleckých médií
 Property Bar: Artistic Media Brush	Panel vlastností: Štětec uměleckých médií
 Property Bar: Artistic Media Object Spray	Panel vlastností: Rozprašovač objektů uměleckých médií
 Property Bar: Artistic Media Calligraphic	Panel vlastností: Kaligrafická umělecká média
 Property Bar: Artistic Media Pressure Sensitive Pen	Panel vlastností: Pero citlivé na tlak uměleckých médií
-Property Bar be98f634	Panel vlastností be98f634
+Property Bar c5379b06	Panel vlastností c5379b06
 Property Bar: Interactive Blend Tool	Panel vlastností: Nástroj Interaktivní prolnutí
-Property Bar 820aed33	Panel vlastností 820aed33
-Property Bar f98aee2b	Panel vlastností f98aee2b
-Property Bar 05586960	Panel vlastností 05586960
-Property Bar a5e996d2	Panel vlastností a5e996d2
-Property Bar 70618151	Panel vlastností 70618151
-Property Bar 211583c4	Panel vlastností 211583c4
+Property Bar d32b6153	Panel vlastností d32b6153
+Property Bar 6321f1cd	Panel vlastností 6321f1cd
+Property Bar 4eee830c	Panel vlastností 4eee830c
+Property Bar 77712240	Panel vlastností 77712240
+Property Bar 7e0bb6a6	Panel vlastností 7e0bb6a6
+Property Bar 6ede74d4	Panel vlastností 6ede74d4
 {} Toolbar	Panel nástrojů {}
-Property Bar 0c3dc487	Panel vlastností 0c3dc487
-Property Bar 290f6196	Panel vlastností 290f6196
+Property Bar 01751661	Panel vlastností 01751661
+Property Bar 2647c990	Panel vlastností 2647c990
 Property Bar: Interactive Contour Tool	Panel vlastností: Nástroj Interaktivní kontura
-Property Bar 47015b40	Panel vlastností 47015b40
-Property Bar b1ae77c4	Panel vlastností b1ae77c4
+Property Bar 4c4335e0	Panel vlastností 4c4335e0
+Property Bar ed5f221b	Panel vlastností ed5f221b
 Property Bar: Roughen tool	Panel vlastností: Nástroj Zdrsnění
 Property Bar: Block Shadow	Panel vlastností: Blokový stín
-Property Bar 4d6bd188	Panel vlastností 4d6bd188
+Property Bar 24707b5a	Panel vlastností 24707b5a
 Property Bar: Polyline Tool	Panel vlastností: Nástroj Lomená čára
 Property Bar: 3 Point Curve Tool	Panel vlastností: Nástroj Křivka 3 body
 Property Bar: Knife	Panel vlastností: Nůž
 Property Bar: Common Shapes	Panel vlastností: Základní tvary
 Property Bar: Interactive Mesh Fill Tool	Panel vlastností: Nástroj Interaktivní síťová výplň
-Property Bar f49ca8d5	Panel vlastností f49ca8d5
+Property Bar ae79ddb5	Panel vlastností ae79ddb5
 Property Bar: Pen Tool	Panel vlastností: Nástroj Pero
 Property Bar: Free Transform Tool	Panel vlastností: Nástroj Volná transformace
 Property Bar: Rectangle	Panel vlastností: Obdélník
@@ -1794,10 +1793,10 @@ Property Bar: Attract and Repel	Panel vlastností: Přitáhnout a odpudit
 Property Bar: Smooth	Panel vlastností: Vyhlazení
 Property Bar: LiveSketch	Panel vlastností: LiveSketch
 Property Bar: Smudge tool	Panel vlastností: Nástroj Rozmazání
-Property Bar 390243ba	Panel vlastností 390243ba
+Property Bar d611a343	Panel vlastností d611a343
 Border Selector	Výběr okraje
-Property Bar bde2df13	Panel vlastností bde2df13
-Property Bar a8b43e0c	Panel vlastností a8b43e0c
+Property Bar 986c647a	Panel vlastností 986c647a
+Property Bar ae349ea7	Panel vlastností ae349ea7
 Property Bar: Variable Outline	Panel vlastností: Proměnný obrys
 Property Bar: Barcode	Panel vlastností: Čárový kód
 Property Bar: QR Code	Panel vlastností: QR kód
@@ -1852,7 +1851,7 @@ Grammar/Double Word Errors	Gramatické chyby/zdvojená slova
 Variable Outline Node Editing	Úpravy uzlů proměnného obrysu
 About {}	O aplikaci {}
 Version {} - {} Release	Verze {} – vydání {}
-(C) 2026 AnyVector Team.  All rights reserved.	(C) 2026 AnyVector Team.  Všechna práva vyhrazena.
+(C) 2026 AnyVector Team.  GNU General Public License v3.0	(C) 2026 AnyVector Team.  GNU General Public License v3.0
 Source ID:	ID zdroje:
 System Info...	Informace o systému...
 Legal Notices...	Právní upozornění...

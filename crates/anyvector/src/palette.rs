@@ -23,7 +23,7 @@ pub enum Strip {
     Document,
 }
 
-/// The pop-up color picker of a palette swatch, as in CorelDRAW: holding a swatch down shows the
+/// The pop-up color picker of a palette swatch: holding a swatch down shows the
 /// variations of its color (tints, shades and nearby hues; the tints of a spot color), and a
 /// click on one applies it as the fill, a right-click as the outline.
 pub struct Variations {

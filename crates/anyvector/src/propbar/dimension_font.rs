@@ -10,7 +10,7 @@ use vector_core::text::CharFormat;
 use vector_core::ObjKind;
 
 /// The property bars of dimensions: Parallel, Horizontal or Vertical and Angular; Segment; Callout.
-const BARS: [&str; 3] = ["47015b40", "b1ae77c4", "820aed33"];
+const BARS: [&str; 3] = ["4c4335e0", "ed5f221b", "d32b6153"];
 
 /// Is the bar being drawn one of a dimension? The same fields on other bars are of text objects.
 pub fn on_bar() -> bool {
