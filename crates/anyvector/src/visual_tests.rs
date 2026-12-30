@@ -49,6 +49,35 @@ fn test_wgpu() -> eframe::egui_wgpu::WgpuSetup {
     setup
 }
 
+/// The renderer of the harnesses that do not all draw: it opens the graphics card at the first image, with
+/// `test_wgpu`. (The harness's own default opens Vulkan and GL too, and with them other programs' overlays.)
+fn test_renderer() -> egui_kittest::LazyRenderer {
+    egui_kittest::LazyRenderer::new(|| egui_kittest::wgpu::WgpuTestRenderer::from_setup(test_wgpu()))
+}
+
+/// A harness left with the default renderer loads the Vulkan layers of other programs (OBS, Steam), and one
+/// of them crashed `visual_encode_code_pages` with a stack overflow outside our code.
+#[test]
+fn every_harness_draws_with_the_test_setup() {
+    #[cfg(windows)]
+    if std::env::var_os("WGPU_BACKEND").is_none() {
+        let eframe::egui_wgpu::WgpuSetup::CreateNew(s) = test_wgpu() else { panic!("a new setup") };
+        assert_eq!(s.instance_descriptor.backends, eframe::egui_wgpu::wgpu::Backends::DX12);
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("visual_tests.rs")];
+    files.extend(std::fs::read_dir(src.join("visual_tests")).unwrap().map(|f| f.unwrap().path()));
+    let builder = concat!("Harness::", "builder()");
+    let mut seen = 0;
+    for f in files {
+        for (i, line) in std::fs::read_to_string(&f).unwrap().lines().enumerate().filter(|(_, l)| l.contains(builder)) {
+            seen += 1;
+            assert!(["test_wgpu()", "test_renderer()", "drawn_with("].iter().any(|r| line.contains(r)), "{}:{}: a harness without the test renderer", f.display(), i + 1);
+        }
+    }
+    assert!(seen > 10, "{seen} harnesses found");
+}
+
 /// Whether wgpu finds a Vulkan adapter (asked once).
 #[cfg(target_os = "linux")]
 fn has_vulkan_adapter() -> bool {
@@ -367,7 +396,7 @@ fn visual_splash_opaque() {
 #[test]
 fn main_window_is_maximized_again_on_x11() {
     for (transparent, wanted) in [(false, true), (false, false), (true, true)] {
-        let mut h = Harness::builder().with_accessibility_check(false).with_size(crate::splash::SPLASH_SIZE).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(crate::splash::SPLASH_SIZE).renderer(test_renderer()).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.pending.clear();
             app.settings.window_maximized = wanted;
@@ -400,7 +429,7 @@ fn main_window_is_maximized_again_on_x11() {
 /// limits), opaque, main window size, maximized.
 #[test]
 fn splash_turns_into_the_main_window() {
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(crate::splash::SPLASH_SIZE).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(crate::splash::SPLASH_SIZE).renderer(test_renderer()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.pending.clear();
         app.settings.window_maximized = true;
@@ -969,7 +998,7 @@ fn status_bar_texts(h: &Harness<'_, AnyVectorApp>) -> Vec<(String, egui::Rect)> 
 fn status_bar_texts_never_overlap() {
     use crate::tools::ToolId;
     for (width, lang) in [(1920.0, "en-US"), (1200.0, "en-US"), (1200.0, "pt-BR"), (1200.0, "de-DE"), (900.0, "en-US"), (640.0, "de-DE"), (480.0, "en-US"), (480.0, "de-DE")] {
-        let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 700.0)).build_eframe(|cc| {
+        let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 700.0)).renderer(test_renderer()).build_eframe(|cc| {
             let mut app = AnyVectorApp::new(cc);
             app.splash = None;
             app.pending.clear();
@@ -1016,7 +1045,7 @@ fn document_palette_hint_never_covers_its_arrows() {
     let mut cut = 0;
     for lang in crate::i18n::Lang::ALL.iter().map(|l| l.code().to_string()).chain(["en-US".into()]) {
         for width in [1400.0f32, 640.0, 480.0] {
-            let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 700.0)).build_eframe(|cc| {
+            let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(width, 700.0)).renderer(test_renderer()).build_eframe(|cc| {
                 let mut app = AnyVectorApp::new(cc);
                 app.splash = None;
                 app.pending.clear();
@@ -2194,7 +2223,7 @@ fn noisy_bitmap(h: &mut Harness<'_, AnyVectorApp>, w: u32, ht: u32) {
 }
 
 fn plain_harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 1000.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 1000.0)).renderer(test_renderer()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -2696,7 +2725,7 @@ fn visual_delete_guideline() {
 
 /// A harness without a GPU, so these tests run with a plain `cargo test`; one selected rectangle.
 fn clip_harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).renderer(test_renderer()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -3684,7 +3713,7 @@ fn assert_page_fitted(h: &Harness<'_, AnyVectorApp>) {
 #[test]
 fn startup_document_fits_and_centres_page() {
     let a4 = vector_core::units::page_presets().into_iter().find(|p| p.0 == "A4").unwrap();
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(620.0, 380.0)).with_pixels_per_point(1.25).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(620.0, 380.0)).with_pixels_per_point(1.25).renderer(test_renderer()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -3732,7 +3761,7 @@ fn startup_document_fits_and_centres_page() {
 
 /// A document with snapping off (so drawn points land where the pointer is) and `tool` active.
 fn join_harness<'a>(tool: crate::tools::ToolId) -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).renderer(test_renderer()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();
@@ -3963,7 +3992,7 @@ fn ungroup_of_a_large_drawing_stays_responsive() {
 // saves a picture of each with the other visual tests.
 
 fn dialog_harness<'a>() -> Harness<'a, AnyVectorApp> {
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).build_eframe(|cc| {
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(1600.0, 900.0)).renderer(test_renderer()).build_eframe(|cc| {
         let mut app = AnyVectorApp::new(cc);
         app.splash = None;
         app.pending.clear();

@@ -173,7 +173,7 @@ fn a_click_on_the_drawing_takes_the_typed_value() {
 #[test]
 fn a_length_typed_in_millimeters_keeps_its_decimals() {
     for (typed, unit, want) in [("7.5", 72.0 / 25.4, 7.5), ("7,5", 72.0 / 25.4, 7.5), ("12.5", 612.0 / 100.0, 12.5), ("1234,5", 1.0, 1234.5)] {
-        let mut h = Harness::builder().with_accessibility_check(false).build_ui_state(
+        let mut h = Harness::builder().with_accessibility_check(false).renderer(test_renderer()).build_ui_state(
             |ui, v: &mut f64| {
                 let mut x = *v / unit;
                 if ui.add(egui::DragValue::new(&mut x).max_decimals(0)).changed() {
@@ -199,7 +199,7 @@ fn a_length_typed_in_millimeters_keeps_its_decimals() {
 
 #[test]
 fn escape_closes_the_open_list_and_not_its_dialog() {
-    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(800.0, 600.0)).build_ui_state(
+    let mut h = Harness::builder().with_accessibility_check(false).with_size(egui::vec2(800.0, 600.0)).renderer(test_renderer()).build_ui_state(
         |ui, closed: &mut bool| {
             let ((), dismissed) = crate::dialogs::window(ui.ctx(), "esc_list", "Test", egui::vec2(300.0, 200.0), |ui| {
                 egui::ComboBox::from_id_salt("list").selected_text("shown").show_ui(ui, |ui| {
